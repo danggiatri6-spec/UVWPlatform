@@ -1,0 +1,82 @@
+#pragma once
+
+#include <memory>
+#include <string>
+
+#include <uvw/asset/AvatarAsset.hpp>
+
+#include "AvatarInstanceId.hpp"
+#include "AvatarRuntimeCapabilities.hpp"
+#include "AvatarSaveData.hpp"
+#include "RuntimeAppearanceState.hpp"
+#include "RuntimeMorphState.hpp"
+#include "RuntimePoseState.hpp"
+
+namespace uvw::runtime::avatar {
+
+enum class InstanceLifecycleState : std::uint8_t {
+    Uninitialized = 0,
+    Ready,
+    Invalid,
+    Destroyed,
+};
+
+/**
+ * Isolated mutable runtime instance created from a shared read-only AvatarAsset.
+ * Non-copyable to guarantee unique AvatarInstanceId identity; movable with moved-from reset.
+ */
+class AvatarInstance {
+public:
+    AvatarInstance() = default;
+    AvatarInstance(const AvatarInstance&) = delete;
+    AvatarInstance& operator=(const AvatarInstance&) = delete;
+    AvatarInstance(AvatarInstance&& other) noexcept;
+    AvatarInstance& operator=(AvatarInstance&& other) noexcept;
+    ~AvatarInstance() = default;
+
+    [[nodiscard]] static AvatarInstance create(
+        std::shared_ptr<const uvw::asset::AvatarAsset> asset,
+        std::string* errorOut = nullptr,
+        AvatarInstanceId explicitId = kInvalidAvatarInstanceId);
+
+    void destroy() noexcept;
+
+    [[nodiscard]] AvatarInstanceId id() const noexcept { return _id; }
+    [[nodiscard]] InstanceLifecycleState lifecycleState() const noexcept { return _state; }
+    [[nodiscard]] bool isReady() const noexcept { return _state == InstanceLifecycleState::Ready; }
+    [[nodiscard]] bool hasValidAsset() const noexcept { return _asset != nullptr && isReady(); }
+
+    [[nodiscard]] std::shared_ptr<const uvw::asset::AvatarAsset> asset() const noexcept { return _asset; }
+    [[nodiscard]] const AvatarRuntimeCapabilities& capabilities() const noexcept { return _capabilities; }
+    [[nodiscard]] const AvatarCapabilities& avatarCapabilities() const noexcept { return _capabilities.avatar; }
+    [[nodiscard]] uvw::asset::AvatarOrigin origin() const noexcept { return _capabilities.origin; }
+
+    [[nodiscard]] bool canShowBodyMorphUI() const noexcept { return isReady() && _capabilities.canShowBodyMorphUI(); }
+    [[nodiscard]] bool canShowFaceMorphUI() const noexcept { return isReady() && _capabilities.canShowFaceMorphUI(); }
+    [[nodiscard]] bool canShowMuscleMorphUI() const noexcept { return isReady() && _capabilities.canShowMuscleMorphUI(); }
+    [[nodiscard]] bool canShowExpressionUI() const noexcept { return isReady() && _capabilities.canShowExpressionUI(); }
+    [[nodiscard]] bool canUseAnimation() const noexcept { return isReady() && _capabilities.canUseAnimation(); }
+
+    [[nodiscard]] AvatarSaveData exportSaveData() const;
+    bool applySaveData(const AvatarSaveData& saveData, std::string* errorOut = nullptr);
+
+    [[nodiscard]] RuntimePoseState& poseState() noexcept { return _poseState; }
+    [[nodiscard]] const RuntimePoseState& poseState() const noexcept { return _poseState; }
+
+    [[nodiscard]] RuntimeMorphState& morphState() noexcept { return _morphState; }
+    [[nodiscard]] const RuntimeMorphState& morphState() const noexcept { return _morphState; }
+
+    [[nodiscard]] RuntimeAppearanceState& appearanceState() noexcept { return _appearanceState; }
+    [[nodiscard]] const RuntimeAppearanceState& appearanceState() const noexcept { return _appearanceState; }
+
+private:
+    AvatarInstanceId _id = kInvalidAvatarInstanceId;
+    InstanceLifecycleState _state = InstanceLifecycleState::Uninitialized;
+    std::shared_ptr<const uvw::asset::AvatarAsset> _asset;
+    AvatarRuntimeCapabilities _capabilities;
+    RuntimePoseState _poseState;
+    RuntimeMorphState _morphState;
+    RuntimeAppearanceState _appearanceState;
+};
+
+} // namespace uvw::runtime::avatar

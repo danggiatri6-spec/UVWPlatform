@@ -1,0 +1,382 @@
+#include "uvw/asset/AvatarAsset.hpp"
+
+#include <cmath>
+#include <unordered_set>
+
+#include <uvw/avatar/SkeletonValidator.hpp>
+
+namespace uvw::asset {
+
+namespace {
+
+bool isFiniteVec2(const glm::vec2& v) noexcept {
+    return std::isfinite(v.x) && std::isfinite(v.y);
+}
+
+bool isFiniteVec3(const glm::vec3& v) noexcept {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+bool isFiniteVec4(const glm::vec4& v) noexcept {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) && std::isfinite(v.w);
+}
+
+void checkTexRef(
+    const TextureRef& ref,
+    const std::unordered_set<ResourceId>& validResources,
+    const std::string& label,
+    AssetValidationResult& out) {
+    if (!ref.resourceId.empty() && !validResources.contains(ref.resourceId)) {
+        out.valid = false;
+        out.errors.push_back(label + " references missing texture resourceId: " + ref.resourceId);
+    }
+}
+
+void validateMesh(
+    std::size_t meshIdx,
+    const MeshData& mesh,
+    std::size_t materialCount,
+    const std::unordered_set<ResourceId>& validResources,
+    AssetValidationResult& out) {
+    if (!mesh.resourceId.empty() && !validResources.contains(mesh.resourceId)) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " references missing resourceId: " + mesh.resourceId);
+    }
+
+    if (mesh.positions.empty()) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has empty positions.");
+        return;
+    }
+
+    const std::size_t vCount = mesh.positions.size();
+    for (std::size_t v = 0; v < vCount; ++v) {
+        if (!isFiniteVec3(mesh.positions[v])) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite position.");
+            break;
+        }
+    }
+
+    if (!mesh.normals.empty()) {
+        if (mesh.normals.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " normals count mismatch.");
+        } else {
+            for (const auto& n : mesh.normals) {
+                if (!isFiniteVec3(n)) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite normal.");
+                    break;
+                }
+            }
+        }
+    }
+
+    if (!mesh.tangents.empty() && mesh.tangents.size() != vCount) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " tangents count mismatch.");
+    }
+
+    auto checkUv = [&](const std::vector<glm::vec2>& uvs, const char* name) {
+        if (!uvs.empty()) {
+            if (uvs.size() != vCount) {
+                out.valid = false;
+                out.errors.push_back("Mesh " + std::to_string(meshIdx) + " " + name + " count mismatch.");
+            } else {
+                for (const auto& uv : uvs) {
+                    if (!isFiniteVec2(uv)) {
+                        out.valid = false;
+                        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite " + name + ".");
+                        break;
+                    }
+                }
+            }
+        }
+    };
+    checkUv(mesh.texCoords0, "texCoords0");
+    checkUv(mesh.texCoords1, "texCoords1");
+
+    if (!mesh.vertexColors.empty() && mesh.vertexColors.size() != vCount) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " vertexColors count mismatch.");
+    }
+
+    if (mesh.indices.empty() || (mesh.indices.size() % 3) != 0) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has empty or non-triangle indices.");
+    } else {
+        for (const std::uint32_t idx : mesh.indices) {
+            if (idx >= vCount) {
+                out.valid = false;
+                out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has out-of-range vertex index.");
+                break;
+            }
+        }
+    }
+
+    if (mesh.submeshes.empty()) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has no submeshes.");
+    }
+    for (const auto& sub : mesh.submeshes) {
+        if (sub.indexCount == 0 ||
+            static_cast<std::size_t>(sub.indexOffset) + sub.indexCount > mesh.indices.size()) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has invalid submesh index range.");
+        }
+        if (sub.materialIndex >= materialCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " submesh references out-of-range materialIndex.");
+        }
+    }
+
+    if (!mesh.boundingBox.isValid()) {
+        out.valid = false;
+        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has invalid bounding box.");
+    }
+}
+
+void validateSkinning(
+    std::size_t skinIdx,
+    const SkinningData& skin,
+    const std::vector<MeshData>& meshes,
+    std::size_t jointCount,
+    const std::unordered_set<ResourceId>& validResources,
+    AssetValidationResult& out) {
+    if (!skin.resourceId.empty() && !validResources.contains(skin.resourceId)) {
+        out.valid = false;
+        out.errors.push_back("Skinning " + std::to_string(skinIdx) + " references missing resourceId: " + skin.resourceId);
+    }
+    if (skin.meshIndex >= meshes.size()) {
+        out.valid = false;
+        out.errors.push_back("Skinning " + std::to_string(skinIdx) + " references out-of-range meshIndex.");
+        return;
+    }
+
+    const std::size_t vCount = meshes[skin.meshIndex].vertexCount();
+    if (skin.vertexInfluenceOffsets.size() != vCount + 1) {
+        out.valid = false;
+        out.errors.push_back("Skinning " + std::to_string(skinIdx) + " vertexCount does not match mesh vertexCount.");
+        return;
+    }
+    if (skin.vertexInfluenceOffsets.front() != 0 ||
+        skin.vertexInfluenceOffsets.back() != skin.influences.size()) {
+        out.valid = false;
+        out.errors.push_back("Skinning " + std::to_string(skinIdx) + " CSR offsets are malformed.");
+        return;
+    }
+
+    for (std::size_t v = 0; v < vCount; ++v) {
+        const std::uint32_t begin = skin.vertexInfluenceOffsets[v];
+        const std::uint32_t end = skin.vertexInfluenceOffsets[v + 1];
+        if (begin > end) {
+            out.valid = false;
+            out.errors.push_back("Skinning " + std::to_string(skinIdx) + " CSR offsets are not monotonic.");
+            return;
+        }
+        float sum = 0.0f;
+        for (std::uint32_t k = begin; k < end; ++k) {
+            const SkinInfluence& inf = skin.influences[k];
+            if (!std::isfinite(inf.weight) || inf.weight < 0.0f || inf.weight > 1.0f) {
+                out.valid = false;
+                out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has invalid weight.");
+                return;
+            }
+            if (inf.weight > 0.0f &&
+                (inf.jointIndex < 0 || static_cast<std::size_t>(inf.jointIndex) >= jointCount)) {
+                out.valid = false;
+                out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has out-of-range JointIndex.");
+                return;
+            }
+            sum += inf.weight;
+        }
+        if (std::abs(sum - 1.0f) > 1e-3f) {
+            out.valid = false;
+            out.errors.push_back("Skinning " + std::to_string(skinIdx) + " vertex weights do not sum to 1.0 (zero-weight or unnormalized vertex).");
+            return;
+        }
+    }
+}
+
+} // namespace
+
+AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
+    AssetValidationResult res;
+
+    if (asset.identity.avatarUuid.empty() || asset.identity.schemaVersion.empty()) {
+        res.valid = false;
+        res.errors.emplace_back("AvatarAsset identity missing avatarUuid or schemaVersion.");
+    }
+
+    if (asset.origin == AvatarOrigin::NativeMakeHuman) {
+        if (!asset.nativeManifest.isComplete()) {
+            res.valid = false;
+            res.errors.emplace_back(
+                "NativeMakeHuman AvatarAsset requires a complete NativeAvatarManifest "
+                "(manifestId, topologyStandard, skeletonStandard, morphTargetSetVersion).");
+        }
+        if (asset.sourceProvenance.sourceFormat != "native" &&
+            asset.sourceProvenance.sourceFormat != "makehuman") {
+            res.valid = false;
+            res.errors.push_back(
+                "NativeMakeHuman AvatarAsset has incompatible sourceFormat: " +
+                asset.sourceProvenance.sourceFormat);
+        }
+        if (asset.identity.assetVersion.empty() || asset.identity.morphParamVersion.empty()) {
+            res.valid = false;
+            res.errors.emplace_back(
+                "NativeMakeHuman AvatarAsset identity missing assetVersion or morphParamVersion.");
+        }
+        if ((asset.nativeManifest.hasBodyMorphSliders ||
+             asset.nativeManifest.hasFaceMorphSliders ||
+             asset.nativeManifest.hasMuscleMorphSliders) &&
+            asset.morphTargets.empty()) {
+            res.valid = false;
+            res.errors.emplace_back(
+                "NativeMakeHuman AvatarAsset declares morph sliders in manifest but has no morphTargets.");
+        }
+    }
+
+    std::unordered_set<ResourceId> validResources;
+    for (const auto& r : asset.resources) {
+        if (r.resourceId.empty() || !validResources.insert(r.resourceId).second) {
+            res.valid = false;
+            res.errors.push_back("Duplicate or empty resourceId: " + r.resourceId);
+        }
+    }
+
+    const bool allowStaticExternalWithoutSkeleton =
+        (asset.origin == AvatarOrigin::ImportedExternal) &&
+        asset.deformSkeleton.isEmpty() &&
+        asset.skinning.empty();
+
+    if (!allowStaticExternalWithoutSkeleton) {
+        const auto skelVal = uvw::avatar::SkeletonValidator::validate(asset.deformSkeleton);
+        if (!skelVal.valid) {
+            res.valid = false;
+            for (const auto& e : skelVal.errors) {
+                res.errors.push_back("DeformSkeleton: " + e);
+            }
+        }
+
+        if (!asset.bindPose.isValid() || asset.bindPose.jointCount() != asset.deformSkeleton.jointCount()) {
+            res.valid = false;
+            res.errors.emplace_back("BindPose is invalid or jointCount mismatches DeformSkeleton.");
+        }
+
+        std::vector<std::string> rigErrors;
+        if (!asset.canonicalRig.validate(asset.deformSkeleton, &rigErrors)) {
+            res.valid = false;
+            res.errors.insert(res.errors.end(), rigErrors.begin(), rigErrors.end());
+        }
+    }
+
+    if (asset.meshes.empty()) {
+        res.valid = false;
+        res.errors.emplace_back("AvatarAsset must contain at least one MeshData.");
+    }
+    if (asset.materials.empty()) {
+        res.valid = false;
+        res.errors.emplace_back("AvatarAsset must contain at least one MaterialData.");
+    }
+
+    for (std::size_t i = 0; i < asset.meshes.size(); ++i) {
+        validateMesh(i, asset.meshes[i], asset.materials.size(), validResources, res);
+    }
+
+    for (std::size_t m = 0; m < asset.materials.size(); ++m) {
+        const auto& mat = asset.materials[m];
+        if (!isFiniteVec4(mat.baseColorFactor) || !isFiniteVec3(mat.emissiveFactor) ||
+            !std::isfinite(mat.metallicFactor) || !std::isfinite(mat.roughnessFactor)) {
+            res.valid = false;
+            res.errors.push_back("Material " + std::to_string(m) + " has non-finite PBR factor.");
+        }
+        const std::string prefix = "Material " + std::to_string(m);
+        checkTexRef(mat.baseColorTexture, validResources, prefix + " baseColorTexture", res);
+        checkTexRef(mat.metallicRoughnessTexture, validResources, prefix + " metallicRoughnessTexture", res);
+        checkTexRef(mat.normalTexture, validResources, prefix + " normalTexture", res);
+        checkTexRef(mat.occlusionTexture, validResources, prefix + " occlusionTexture", res);
+        checkTexRef(mat.emissiveTexture, validResources, prefix + " emissiveTexture", res);
+    }
+
+    for (std::size_t i = 0; i < asset.skinning.size(); ++i) {
+        validateSkinning(i, asset.skinning[i], asset.meshes, asset.deformSkeleton.jointCount(), validResources, res);
+    }
+
+    std::unordered_set<std::string> seenMorphIds;
+    for (std::size_t i = 0; i < asset.morphTargets.size(); ++i) {
+        const auto& mt = asset.morphTargets[i];
+        if (mt.morphId.empty() || !seenMorphIds.insert(mt.morphId).second) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + std::to_string(i) + " has empty or duplicate morphId.");
+        }
+        if (mt.meshIndex >= asset.meshes.size()) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + std::to_string(i) + " references out-of-range meshIndex.");
+            continue;
+        }
+        const std::size_t vCount = asset.meshes[mt.meshIndex].vertexCount();
+        if (mt.positionDeltas.size() != vCount) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " positionDeltas count mismatch.");
+        }
+        for (const auto& d : mt.positionDeltas) {
+            if (!isFiniteVec3(d)) {
+                res.valid = false;
+                res.errors.push_back("MorphTarget " + mt.morphId + " has non-finite delta.");
+                break;
+            }
+        }
+        if (!mt.normalDeltas.empty() && mt.normalDeltas.size() != vCount) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " normalDeltas count mismatch.");
+        }
+        if (!mt.tangentDeltas.empty() && mt.tangentDeltas.size() != vCount) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " tangentDeltas count mismatch.");
+        }
+        if (!mt.hasValidWeightRange()) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " has invalid weight range.");
+        }
+    }
+
+    std::unordered_set<std::string> seenExprIds;
+    for (const auto& expr : asset.expressions) {
+        if (expr.expressionId.empty() || !seenExprIds.insert(expr.expressionId).second) {
+            res.valid = false;
+            res.errors.push_back("Duplicate or empty expressionId: " + expr.expressionId);
+        }
+        for (const auto& b : expr.bindings) {
+            if (!seenMorphIds.contains(b.morphId)) {
+                res.valid = false;
+                res.errors.push_back("Expression '" + expr.expressionId + "' references missing morphId: " + b.morphId);
+            }
+            if (!std::isfinite(b.weightMultiplier)) {
+                res.valid = false;
+                res.errors.push_back("Expression '" + expr.expressionId + "' has non-finite weightMultiplier.");
+            }
+        }
+    }
+
+    for (const auto& entry : asset.appearance.entries) {
+        for (const auto mIdx : entry.meshIndices) {
+            if (mIdx >= asset.meshes.size()) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' references out-of-range meshIndex.");
+            }
+        }
+        for (const auto& ov : entry.materialOverrides) {
+            if (ov.targetMaterialIndex >= asset.materials.size() ||
+                ov.overrideMaterialIndex >= asset.materials.size()) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' has out-of-range materialOverride.");
+            }
+        }
+    }
+
+    return res;
+}
+
+} // namespace uvw::asset

@@ -1,0 +1,235 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <memory>
+#include <string>
+
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "uvw/asset/AvatarAsset.hpp"
+#include "uvw/avatar/CanonicalBoneRegistry.hpp"
+#include "uvw/avatar/MathTypes.hpp"
+#include "uvw/avatar/PoseBuffer.hpp"
+#include "uvw/import/AvatarAssetBuilder.hpp"
+#include "uvw/import/MockAvatarImporters.hpp"
+#include "uvw/runtime/avatar/AvatarInstance.hpp"
+
+using Catch::Matchers::WithinAbs;
+using namespace uvw::avatar;
+using namespace uvw::asset;
+using namespace uvw::import;
+using namespace uvw::runtime::avatar;
+
+namespace {
+
+void expectMat4Near(const glm::mat4& actual, const glm::mat4& expected, float eps = 1e-4f) {
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            REQUIRE_THAT(actual[col][row], WithinAbs(expected[col][row], eps));
+        }
+    }
+}
+
+void expectVec3Near(const glm::vec3& actual, const glm::vec3& expected, float eps = 1e-4f) {
+    REQUIRE_THAT(actual.x, WithinAbs(expected.x, eps));
+    REQUIRE_THAT(actual.y, WithinAbs(expected.y, eps));
+    REQUIRE_THAT(actual.z, WithinAbs(expected.z, eps));
+}
+
+} // namespace
+
+TEST_CASE("Overte-migrated Transform::inverse satisfies T * T^-1 = I", "[phase1][math]") {
+    Transform t;
+    t.translation = glm::vec3(1.25f, -0.4f, 2.75f);
+    t.rotation = glm::normalize(glm::angleAxis(0.85f, glm::normalize(glm::vec3(1.0f, 2.0f, -0.5f))));
+    // TRS inverse is exact in pure TRS space for rigid + uniform-scale transforms
+    t.scale = glm::vec3(1.5f, 1.5f, 1.5f);
+
+    const Transform inv = t.inverse();
+    const Transform identity = Transform::compose(t, inv);
+
+    expectVec3Near(identity.translation, glm::vec3(0.0f));
+    expectVec3Near(identity.scale, glm::vec3(1.0f));
+    expectMat4Near(identity.toMatrix(), glm::mat4(1.0f));
+    expectMat4Near(t.toMatrix() * inv.toMatrix(), glm::mat4(1.0f));
+}
+
+TEST_CASE("Overte-migrated Transform::blend interpolates T/S linearly and R via shortest-arc SLERP", "[phase1][math]") {
+    Transform a;
+    a.translation = glm::vec3(0.0f, 1.0f, 0.0f);
+    a.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    a.scale = glm::vec3(1.0f, 1.0f, 1.0f);
+
+    Transform b;
+    b.translation = glm::vec3(2.0f, 3.0f, -4.0f);
+    // Use negative hemisphere to verify shortest-arc SLERP avoids 360-degree flip
+    const glm::quat rot90Y = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.0f, 1.0f, 0.0f));
+    b.rotation = -rot90Y;
+    b.scale = glm::vec3(3.0f, 2.0f, 1.0f);
+
+    const Transform mid = Transform::blend(a, b, 0.5f);
+    expectVec3Near(mid.translation, glm::vec3(1.0f, 2.0f, -2.0f));
+    expectVec3Near(mid.scale, glm::vec3(2.0f, 1.5f, 1.0f));
+
+    const glm::quat expectedMidRot = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(0.0f, 1.0f, 0.0f));
+    const float dotProduct = std::abs(glm::dot(glm::normalize(mid.rotation), glm::normalize(expectedMidRot)));
+    REQUIRE_THAT(dotProduct, WithinAbs(1.0f, 1e-4f));
+
+    // Endpoints
+    const Transform at0 = Transform::blend(a, b, 0.0f);
+    const Transform at1 = Transform::blend(a, b, 1.0f);
+    expectVec3Near(at0.translation, a.translation);
+    expectVec3Near(at1.translation, b.translation);
+}
+
+TEST_CASE("Overte-migrated Transform::mirrorX mirrors X translation and rotation without negative scale", "[phase1][math]") {
+    Transform left;
+    left.translation = glm::vec3(0.35f, 1.2f, 0.1f);
+    left.rotation = glm::angleAxis(0.6f, glm::vec3(0.0f, 0.0f, 1.0f));
+    left.scale = glm::vec3(1.2f, 1.0f, 0.9f);
+
+    const Transform right = left.mirrorX();
+    expectVec3Near(right.translation, glm::vec3(-0.35f, 1.2f, 0.1f));
+    expectVec3Near(right.scale, left.scale);
+    REQUIRE(right.scale.x > 0.0f);
+
+    // Double mirrorX restores original transform
+    const Transform restored = right.mirrorX();
+    expectVec3Near(restored.translation, left.translation);
+    const float rotDot = std::abs(glm::dot(glm::normalize(restored.rotation), glm::normalize(left.rotation)));
+    REQUIRE_THAT(rotDot, WithinAbs(1.0f, 1e-4f));
+}
+
+TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", "[phase1][skeleton]") {
+    MockVrmImporter importer;
+    const ImportResult res = importer.importFromMemory("fk_test");
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+
+    const auto& skel = res.asset->deformSkeleton;
+    PoseBuffer pose;
+    pose.resize(skel.jointCount());
+    pose.resetToBindPose(res.asset->bindPose);
+
+    // Rotate Spine and LeftUpperArm
+    const JointIndex spineIdx = res.asset->canonicalRig.findJoint(CanonicalBones::Spine);
+    const JointIndex armIdx = res.asset->canonicalRig.findJoint(CanonicalBones::LeftUpperArm);
+    REQUIRE(spineIdx != kInvalidJointIndex);
+    REQUIRE(armIdx != kInvalidJointIndex);
+
+    Transform spineLocal = pose.localTransform(spineIdx);
+    spineLocal.rotation = glm::angleAxis(0.3f, glm::vec3(1.0f, 0.0f, 0.0f));
+    pose.setLocalTransform(spineIdx, spineLocal);
+
+    Transform armLocal = pose.localTransform(armIdx);
+    armLocal.rotation = glm::angleAxis(-0.5f, glm::vec3(0.0f, 0.0f, 1.0f));
+    pose.setLocalTransform(armIdx, armLocal);
+
+    REQUIRE(pose.evaluateFK(skel));
+
+    for (JointIndex i = 0; i < static_cast<JointIndex>(skel.jointCount()); ++i) {
+        const Transform absPose = pose.evaluateAbsolutePose(skel, i);
+        expectMat4Near(absPose.toMatrix(), pose.modelMatrix(i), 1e-3f);
+    }
+}
+
+TEST_CASE("Mock VRM, glTF, and SL Bento importers produce consistent valid AvatarAssets", "[phase1][import]") {
+    MockVrmImporter vrm;
+    MockGltfImporter gltf;
+    MockSlBentoImporter sl;
+
+    const ImportResult vrmRes = vrm.importFromMemory("vrm_unit");
+    const ImportResult gltfRes = gltf.importFromMemory("gltf_unit");
+    const ImportResult slRes = sl.importFromMemory("sl_unit");
+
+    REQUIRE(vrmRes.success);
+    REQUIRE(gltfRes.success);
+    REQUIRE(slRes.success);
+
+    REQUIRE(vrmRes.asset != nullptr);
+    REQUIRE(gltfRes.asset != nullptr);
+    REQUIRE(slRes.asset != nullptr);
+
+    // Every mock builds a multi-joint humanoid rig with valid validator output
+    for (const auto& asset : {vrmRes.asset, gltfRes.asset, slRes.asset}) {
+        REQUIRE(asset->deformSkeleton.jointCount() >= 15);
+        REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Hips));
+        REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Spine));
+        REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Head));
+        REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::LeftUpperArm));
+        REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::RightUpperArm));
+
+        const auto validation = AvatarAssetValidator::validate(*asset);
+        REQUIRE(validation.valid);
+    }
+
+    // All three mocks produce identical canonical joint counts (15 core + Neck = 16)
+    REQUIRE(vrmRes.asset->deformSkeleton.jointCount() == 16);
+    REQUIRE(gltfRes.asset->deformSkeleton.jointCount() == 16);
+    REQUIRE(slRes.asset->deformSkeleton.jointCount() == 16);
+}
+
+TEST_CASE("MockGltfImporter no_neck variant tolerates missing optional Neck bone", "[phase1][import][mapping]") {
+    MockGltfImporter gltf;
+    const ImportResult res = gltf.importFromMemory("no_neck");
+
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+    REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
+    REQUIRE_FALSE(res.asset->canonicalRig.hasBone(CanonicalBones::Neck));
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Head));
+    REQUIRE(AvatarAssetValidator::validate(*res.asset).valid);
+}
+
+TEST_CASE("AvatarAssetBuilder rejects invalid asset with Error diagnostics", "[phase1][import][diagnostics]") {
+    AvatarAssetBuilder builder;
+    builder.setIdentity(AssetIdentity{"invalid-test-id", "BrokenAsset"});
+    // Deliberately add no joints / no Hips / no meshes
+    const ImportResult res = builder.build();
+
+    REQUIRE_FALSE(res.success);
+    REQUIRE(res.asset == nullptr);
+    REQUIRE_FALSE(res.diagnostics.empty());
+
+    bool hasError = false;
+    for (const auto& diag : res.diagnostics) {
+        if (diag.severity == DiagnosticSeverity::Error) {
+            hasError = true;
+        }
+    }
+    REQUIRE(hasError);
+}
+
+TEST_CASE("Multiple AvatarInstances share AvatarAsset while isolating Pose, Morph, and Appearance state", "[phase1][runtime]") {
+    MockVrmImporter importer;
+    const ImportResult res = importer.importFromMemory("shared_rig");
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+
+    std::string errA;
+    std::string errB;
+    AvatarInstance instA = AvatarInstance::create(res.asset, &errA);
+    AvatarInstance instB = AvatarInstance::create(res.asset, &errB);
+
+    REQUIRE(instA.isReady());
+    REQUIRE(instB.isReady());
+    REQUIRE(instA.id() != instB.id());
+    REQUIRE(instA.asset().get() == res.asset.get());
+    REQUIRE(instB.asset().get() == res.asset.get());
+
+    // Mutate pose on A only
+    const JointIndex headIdx = instA.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(headIdx != kInvalidJointIndex);
+    Transform headPose = instA.poseState().localTransform(headIdx);
+    headPose.rotation = glm::angleAxis(0.45f, glm::vec3(0.0f, 1.0f, 0.0f));
+    REQUIRE(instA.poseState().setLocalTransform(headIdx, headPose));
+    REQUIRE(instA.poseState().evaluateModelPose());
+    REQUIRE(instB.poseState().evaluateModelPose());
+
+    // B's Head local transform must remain untouched (bind pose identity)
+    const Transform& bHead = instB.poseState().localTransform(headIdx);
+    REQUIRE_THAT(bHead.rotation.w, WithinAbs(1.0f, 1e-4f));
+    REQUIRE_THAT(instA.poseState().localTransform(headIdx).rotation.w, WithinAbs(headPose.rotation.w, 1e-4f));
+}

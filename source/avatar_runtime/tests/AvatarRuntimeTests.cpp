@@ -1,0 +1,424 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <memory>
+#include <type_traits>
+
+#include <glm/gtc/constants.hpp>
+
+#include "uvw/runtime/avatar/AvatarInstance.hpp"
+
+static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
+static_assert(!std::is_copy_assignable_v<uvw::runtime::avatar::AvatarInstance>);
+static_assert(std::is_move_constructible_v<uvw::runtime::avatar::AvatarInstance>);
+static_assert(std::is_move_assignable_v<uvw::runtime::avatar::AvatarInstance>);
+
+using namespace uvw::runtime::avatar;
+using namespace uvw::asset;
+using namespace uvw::avatar;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+
+MeshData makeTriMesh(const std::string& name) {
+    MeshData m;
+    m.name = name;
+    m.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    m.normals = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
+    m.indices = {0, 1, 2};
+    m.submeshes = {SubmeshRange{0, 3, 0}};
+    m.recomputeBoundingBox();
+    return m;
+}
+
+std::shared_ptr<AvatarAsset> makeSharedTestAsset() {
+    auto asset = std::make_shared<AvatarAsset>();
+    asset->identity.avatarUuid = "00000000-0000-4000-8000-0000000000bb";
+    asset->identity.schemaVersion = "1.0.0";
+    asset->metadata.displayName = "RuntimeTestAvatar";
+
+    auto& skel = asset->deformSkeleton;
+    const JointIndex hips = skel.addJoint("Hips", kInvalidJointIndex, Transform{{0.0f, 1.0f, 0.0f}});
+    const JointIndex spine = skel.addJoint("Spine", hips, Transform{{0.0f, 0.2f, 0.0f}});
+    const JointIndex head = skel.addJoint("Head", spine, Transform{{0.0f, 0.4f, 0.0f}});
+    const JointIndex lua = skel.addJoint("LeftUpperArm", spine, Transform{{0.2f, 0.3f, 0.0f}});
+    const JointIndex lla = skel.addJoint("LeftLowerArm", lua, Transform{{0.3f, 0.0f, 0.0f}});
+    const JointIndex lh = skel.addJoint("LeftHand", lla, Transform{{0.25f, 0.0f, 0.0f}});
+    const JointIndex rua = skel.addJoint("RightUpperArm", spine, Transform{{-0.2f, 0.3f, 0.0f}});
+    const JointIndex rla = skel.addJoint("RightLowerArm", rua, Transform{{-0.3f, 0.0f, 0.0f}});
+    const JointIndex rh = skel.addJoint("RightHand", rla, Transform{{-0.25f, 0.0f, 0.0f}});
+    const JointIndex lul = skel.addJoint("LeftUpperLeg", hips, Transform{{0.1f, -0.05f, 0.0f}});
+    const JointIndex lll = skel.addJoint("LeftLowerLeg", lul, Transform{{0.0f, -0.45f, 0.0f}});
+    const JointIndex lf = skel.addJoint("LeftFoot", lll, Transform{{0.0f, -0.45f, 0.0f}});
+    const JointIndex rul = skel.addJoint("RightUpperLeg", hips, Transform{{-0.1f, -0.05f, 0.0f}});
+    const JointIndex rll = skel.addJoint("RightLowerLeg", rul, Transform{{0.0f, -0.45f, 0.0f}});
+    const JointIndex rf = skel.addJoint("RightFoot", rll, Transform{{0.0f, -0.45f, 0.0f}});
+
+    asset->canonicalRig.bind(CanonicalBones::Hips, hips);
+    asset->canonicalRig.bind(CanonicalBones::Spine, spine);
+    asset->canonicalRig.bind(CanonicalBones::Head, head);
+    asset->canonicalRig.bind(CanonicalBones::LeftUpperArm, lua);
+    asset->canonicalRig.bind(CanonicalBones::LeftLowerArm, lla);
+    asset->canonicalRig.bind(CanonicalBones::LeftHand, lh);
+    asset->canonicalRig.bind(CanonicalBones::RightUpperArm, rua);
+    asset->canonicalRig.bind(CanonicalBones::RightLowerArm, rla);
+    asset->canonicalRig.bind(CanonicalBones::RightHand, rh);
+    asset->canonicalRig.bind(CanonicalBones::LeftUpperLeg, lul);
+    asset->canonicalRig.bind(CanonicalBones::LeftLowerLeg, lll);
+    asset->canonicalRig.bind(CanonicalBones::LeftFoot, lf);
+    asset->canonicalRig.bind(CanonicalBones::RightUpperLeg, rul);
+    asset->canonicalRig.bind(CanonicalBones::RightLowerLeg, rll);
+    asset->canonicalRig.bind(CanonicalBones::RightFoot, rf);
+
+    REQUIRE(asset->bindPose.buildFromSkeleton(asset->deformSkeleton));
+    // Intentionally set CanonicalReferencePose to T-Pose while BindPose has its own skeleton transforms
+    asset->canonicalRefPose = CanonicalReferencePose::buildCanonicalTPose();
+
+    MaterialData m0;
+    m0.name = "DefaultJacket";
+    MaterialData m1;
+    m1.name = "RedJacket";
+    asset->materials.push_back(m0);
+    asset->materials.push_back(m1);
+
+    asset->meshes.push_back(makeTriMesh("HeadMesh"));
+    asset->meshes.push_back(makeTriMesh("TeethMesh"));
+
+    SkinningData skin;
+    skin.meshIndex = 0;
+    for (int v = 0; v < 3; ++v) {
+        const SkinInfluence inf[1] = {{head, 1.0f}};
+        skin.addVertexInfluences(inf);
+    }
+    asset->skinning.push_back(skin);
+
+    MorphTargetData mtHead;
+    mtHead.morphId = "head.smile";
+    mtHead.name = "Head Smile";
+    mtHead.meshIndex = 0;
+    mtHead.positionDeltas = {{0, 0.01f, 0}, {0, 0.01f, 0}, {0, 0.01f, 0}};
+    mtHead.defaultWeight = 0.0f;
+
+    MorphTargetData mtTeeth;
+    mtTeeth.morphId = "teeth.smile";
+    mtTeeth.name = "Teeth Smile";
+    mtTeeth.meshIndex = 1;
+    mtTeeth.positionDeltas = {{0, 0.005f, 0}, {0, 0.005f, 0}, {0, 0.005f, 0}};
+    mtTeeth.defaultWeight = 0.1f;
+
+    asset->morphTargets.push_back(mtHead);
+    asset->morphTargets.push_back(mtTeeth);
+
+    LogicalExpression smile;
+    smile.expressionId = "happy";
+    smile.displayName = "Happy";
+    smile.bindings = {{"head.smile", 1.0f}, {"teeth.smile", 0.8f}};
+    asset->expressions.push_back(smile);
+
+    AppearanceEntry jacket;
+    jacket.itemId = "jacket_01";
+    jacket.slot = AppearanceSlot::Clothing;
+    jacket.visible = true;
+    asset->appearance.entries.push_back(jacket);
+
+    return asset;
+}
+
+} // namespace
+
+TEST_CASE("1-6, 12. Two AvatarInstances share read-only AvatarAsset with full state isolation", "[runtime][isolation]") {
+    const std::shared_ptr<const AvatarAsset> sharedAsset = makeSharedTestAsset();
+
+    std::string errA, errB;
+    AvatarInstance instA = AvatarInstance::create(sharedAsset, &errA);
+    AvatarInstance instB = AvatarInstance::create(sharedAsset, &errB);
+
+    REQUIRE(instA.isReady());
+    REQUIRE(instB.isReady());
+    REQUIRE(instA.id() != instB.id());
+    REQUIRE(instA.asset().get() == sharedAsset.get());
+    REQUIRE(instB.asset().get() == sharedAsset.get());
+
+    // 3. Modifying A's Pose does not affect B
+    const JointIndex lArm = instA.poseState().findJoint(CanonicalBones::LeftUpperArm);
+    REQUIRE(lArm != kInvalidJointIndex);
+    Transform armTx = instA.poseState().localTransform(lArm);
+    armTx.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3{0, 1, 0});
+    REQUIRE(instA.poseState().setLocalTransform(lArm, armTx));
+    REQUIRE(instA.poseState().evaluateModelPose());
+    REQUIRE(instA.poseState().computeSkinMatrices());
+
+    REQUIRE_THAT(instA.poseState().localTransform(lArm).rotation.w, WithinAbs(std::cos(glm::half_pi<float>() * 0.5f), 1e-5f));
+    REQUIRE_THAT(instB.poseState().localTransform(lArm).rotation.w, WithinAbs(1.0f, 1e-5f));
+
+    // 4 & 11. Modifying A's multi-mesh Morph weights does not affect B
+    REQUIRE(instA.morphState().setMorphWeight("head.smile", 0.9f));
+    REQUIRE(instA.morphState().setMorphWeight("teeth.smile", 0.75f));
+    REQUIRE(instA.morphState().setExpressionWeight("happy", 0.85f));
+    REQUIRE_THAT(*instA.morphState().morphWeight("head.smile"), WithinAbs(0.9f, 1e-6f));
+    REQUIRE_THAT(*instB.morphState().morphWeight("head.smile"), WithinAbs(0.0f, 1e-6f));
+    REQUIRE_THAT(*instB.morphState().morphWeight("teeth.smile"), WithinAbs(0.1f, 1e-6f));
+    REQUIRE_THAT(*instB.morphState().expressionWeight("happy"), WithinAbs(0.0f, 1e-6f));
+
+    // 5. Modifying A's Appearance does not affect B or original AvatarAsset
+    REQUIRE(instA.appearanceState().setItemVisible("jacket_01", false));
+    REQUIRE(instA.appearanceState().setMaterialOverride("jacket_01", 0, 1, *sharedAsset));
+    REQUIRE(*instA.appearanceState().isItemVisible("jacket_01") == false);
+    REQUIRE(*instB.appearanceState().isItemVisible("jacket_01") == true);
+    REQUIRE(sharedAsset->appearance.entries[0].visible == true);
+    REQUIRE(sharedAsset->appearance.entries[0].materialOverrides.empty());
+
+    // 6. Destroying A does not affect B
+    instA.destroy();
+    REQUIRE(instA.lifecycleState() == InstanceLifecycleState::Destroyed);
+    REQUIRE_FALSE(instA.hasValidAsset());
+    REQUIRE(instB.isReady());
+    REQUIRE(instB.hasValidAsset());
+    REQUIRE(instB.poseState().evaluateModelPose());
+}
+
+TEST_CASE("7. Invalid or null AvatarAsset properly reports error", "[runtime][lifecycle]") {
+    std::string err;
+    AvatarInstance nullInst = AvatarInstance::create(nullptr, &err);
+    REQUIRE(nullInst.lifecycleState() == InstanceLifecycleState::Invalid);
+    REQUIRE_FALSE(nullInst.isReady());
+    REQUIRE_FALSE(err.empty());
+
+    auto badAsset = makeSharedTestAsset();
+    badAsset->meshes.clear(); // Invalid!
+    err.clear();
+    AvatarInstance badInst = AvatarInstance::create(badAsset, &err);
+    REQUIRE(badInst.lifecycleState() == InstanceLifecycleState::Invalid);
+    REQUIRE_FALSE(err.empty());
+}
+
+TEST_CASE("8-10. BindPose initialization, ReferencePose isolation, and missing Extended Rig capabilities", "[runtime][capabilities]") {
+    const std::shared_ptr<const AvatarAsset> asset = makeSharedTestAsset();
+    AvatarInstance inst = AvatarInstance::create(asset);
+    REQUIRE(inst.isReady());
+
+    // 8 & 9. Initialized to BindPose (skin matrices == Identity), unaffected by CanonicalReferencePose
+    const JointIndex headIdx = inst.poseState().findJoint(CanonicalBones::Head);
+    const glm::mat4 skinHead = inst.poseState().poseBuffer().skinMatrix(headIdx);
+    REQUIRE_THAT(skinHead[0][0], WithinAbs(1.0f, 1e-5f));
+    REQUIRE_THAT(skinHead[3][1], WithinAbs(0.0f, 1e-5f));
+
+    // 10. Missing Extended Rig (no Jaw, no fingers, no eyes) still creates Ready instance with accurate capabilities
+    const auto& caps = inst.capabilities();
+    REQUIRE(caps.rig.hasCoreComplete);
+    REQUIRE_FALSE(caps.rig.hasJaw);
+    REQUIRE_FALSE(caps.rig.hasLeftFingers);
+    REQUIRE_FALSE(caps.hasExtendedRig);
+    REQUIRE(caps.hasMorphTargets);
+    REQUIRE(caps.hasLogicalExpressions);
+    REQUIRE(caps.hasSkinning);
+    REQUIRE(caps.meshCount == 2);
+    REQUIRE(caps.skinnedMeshCount == 1);
+    REQUIRE(caps.staticMeshCount == 1);
+    REQUIRE(caps.hasValidAppearance);
+}
+
+TEST_CASE("11-12. AvatarInstance move resets source ID and supports independent external Head/Body Skin Override", "[runtime][skin_override]") {
+    const std::shared_ptr<const AvatarAsset> sharedAsset = makeSharedTestAsset();
+
+    AvatarInstance instA = AvatarInstance::create(sharedAsset);
+    AvatarInstance instB = AvatarInstance::create(sharedAsset);
+    const AvatarInstanceId origIdA = instA.id();
+
+    // Move semantics reset source object identity
+    AvatarInstance movedA = std::move(instA);
+    REQUIRE(movedA.id() == origIdA);
+    REQUIRE(movedA.isReady());
+    REQUIRE(instA.id() == kInvalidAvatarInstanceId);
+    REQUIRE(instA.lifecycleState() == InstanceLifecycleState::Uninitialized);
+
+    // Instance A overrides Head Skin (material 0) and Body Skin (material 1) with EXTERNAL ResourceRefs
+    RuntimeSkinOverride headSkin;
+    headSkin.targetMaterialIndex = 0;
+    headSkin.zone = SkinZone::Head;
+    headSkin.baseColorTexture = ResourceRef{"ext_head_photo_albedo", "runtime/skins/user_head_2048.ktx2", 4096, std::string(64, 'c'), "image/ktx2"};
+    headSkin.normalTexture = ResourceRef{"ext_head_photo_normal", "runtime/skins/user_head_nrm_2048.ktx2", 4096, std::string(64, 'd'), "image/ktx2"};
+    headSkin.roughnessFactor = 0.55f;
+
+    RuntimeSkinOverride bodySkin;
+    bodySkin.targetMaterialIndex = 1;
+    bodySkin.zone = SkinZone::Body;
+    bodySkin.baseColorTexture = ResourceRef{"ext_body_albedo", "runtime/skins/body_tan_1024.ktx2", 2048, std::string(64, 'e'), "image/ktx2"};
+
+    REQUIRE(movedA.appearanceState().setSkinOverride(headSkin, *sharedAsset));
+    REQUIRE(movedA.appearanceState().setSkinOverride(bodySkin, *sharedAsset));
+
+    // Verify A has overrides, B has none, and sharedAsset was NOT modified
+    REQUIRE(movedA.appearanceState().skinOverrides().size() == 2);
+    REQUIRE(movedA.appearanceState().findSkinOverride(0)->baseColorTexture->resourceId == "ext_head_photo_albedo");
+    REQUIRE(movedA.appearanceState().findSkinOverride(1)->zone == SkinZone::Body);
+    REQUIRE(instB.appearanceState().skinOverrides().empty());
+    REQUIRE(sharedAsset->resources.empty());
+    REQUIRE(sharedAsset->materials[0].baseColorTexture.resourceId.empty());
+
+    // Out-of-range material index or empty ResourceRef rejected
+    RuntimeSkinOverride badMat = headSkin;
+    badMat.targetMaterialIndex = 99;
+    REQUIRE_FALSE(movedA.appearanceState().setSkinOverride(badMat, *sharedAsset));
+
+    RuntimeSkinOverride badTex = headSkin;
+    badTex.baseColorTexture->uri.clear();
+    REQUIRE_FALSE(movedA.appearanceState().setSkinOverride(badTex, *sharedAsset));
+
+    // Clear Head Skin override leaves Body Skin intact
+    REQUIRE(movedA.appearanceState().clearSkinOverride(0));
+    REQUIRE(movedA.appearanceState().findSkinOverride(0) == nullptr);
+    REQUIRE(movedA.appearanceState().findSkinOverride(1) != nullptr);
+}
+
+TEST_CASE("13. AvatarInstance move construction, move assignment, and shared_ptr release", "[runtime][move]") {
+    const std::shared_ptr<const AvatarAsset> asset1 = makeSharedTestAsset();
+    const std::shared_ptr<const AvatarAsset> asset2 = makeSharedTestAsset();
+    REQUIRE(asset1.use_count() == 1);
+    REQUIRE(asset2.use_count() == 1);
+
+    AvatarInstance a = AvatarInstance::create(asset1);
+    AvatarInstance b = AvatarInstance::create(asset2);
+    const AvatarInstanceId idA = a.id();
+    const AvatarInstanceId idB = b.id();
+    REQUIRE(idA != idB);
+    // 1 caller ref + 1 AvatarInstance::_asset + 1 RuntimePoseState::_asset = 3
+    REQUIRE(asset1.use_count() == 3);
+    REQUIRE(asset2.use_count() == 3);
+
+    // Move-assign a into b: b's original asset2 refs must all be released!
+    b = std::move(a);
+    REQUIRE(b.id() == idA);
+    REQUIRE(b.isReady());
+    REQUIRE(b.asset().get() == asset1.get());
+    REQUIRE(asset2.use_count() == 1); // asset2 fully released by target b
+    REQUIRE(asset1.use_count() == 3);
+
+    // Moved-from a must be reset and hold no asset reference
+    REQUIRE(a.id() == kInvalidAvatarInstanceId);
+    REQUIRE(a.lifecycleState() == InstanceLifecycleState::Uninitialized);
+    REQUIRE(a.asset() == nullptr);
+    REQUIRE_FALSE(a.isReady());
+}
+
+TEST_CASE("14. Dual-track AvatarOrigin capabilities, UI queries, and save data serialization", "[runtime][origin]") {
+    SECTION("NativeMakeHuman enables all native morph sliders, skeleton, animation, and UI queries") {
+        auto nativeAsset = makeSharedTestAsset();
+        nativeAsset->origin = AvatarOrigin::NativeMakeHuman;
+        nativeAsset->sourceProvenance.sourceFormat = "makehuman";
+        nativeAsset->identity.assetVersion = "1.2.0";
+        nativeAsset->identity.morphParamVersion = "2.1.0";
+        nativeAsset->nativeManifest.manifestId = "mh_native_v1";
+        nativeAsset->nativeManifest.topologyStandard = "makehuman-base-v1";
+        nativeAsset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+        nativeAsset->nativeManifest.morphTargetSetVersion = "2.1.0";
+        nativeAsset->nativeManifest.hasBodyMorphSliders = true;
+        nativeAsset->nativeManifest.hasFaceMorphSliders = true;
+        nativeAsset->nativeManifest.hasMuscleMorphSliders = true;
+
+        AvatarInstance inst = AvatarInstance::create(nativeAsset);
+        REQUIRE(inst.isReady());
+        REQUIRE(inst.origin() == AvatarOrigin::NativeMakeHuman);
+        REQUIRE(inst.avatarCapabilities().bodyMorphSliders);
+        REQUIRE(inst.avatarCapabilities().faceMorphSliders);
+        REQUIRE(inst.avatarCapabilities().muscleMorphSliders);
+        REQUIRE(inst.avatarCapabilities().nativeSkeleton);
+        REQUIRE(inst.avatarCapabilities().animationRetargeting);
+        REQUIRE(inst.avatarCapabilities().expressionControls);
+
+        REQUIRE(inst.canShowBodyMorphUI());
+        REQUIRE(inst.canShowFaceMorphUI());
+        REQUIRE(inst.canShowMuscleMorphUI());
+        REQUIRE(inst.canShowExpressionUI());
+        REQUIRE(inst.canUseAnimation());
+
+        REQUIRE(inst.morphState().setMorphWeight("head.smile", 0.65f));
+        REQUIRE(inst.morphState().setExpressionWeight("happy", 0.4f));
+
+        const AvatarSaveData exported = inst.exportSaveData();
+        REQUIRE(exported.origin == AvatarOrigin::NativeMakeHuman);
+        REQUIRE(exported.assetVersion == "1.2.0");
+        REQUIRE(exported.morphParamVersion == "2.1.0");
+        REQUIRE_THAT(exported.morphWeights.at("head.smile"), WithinAbs(0.65f, 1e-5f));
+        REQUIRE_THAT(exported.expressionWeights.at("happy"), WithinAbs(0.4f, 1e-5f));
+
+        const std::string json = serializeAvatarSaveData(exported);
+        AvatarSaveData restored;
+        std::string parseErr;
+        REQUIRE(deserializeAvatarSaveData(json, restored, &parseErr));
+        REQUIRE(restored.origin == AvatarOrigin::NativeMakeHuman);
+        REQUIRE(restored.assetVersion == "1.2.0");
+        REQUIRE(restored.morphParamVersion == "2.1.0");
+        REQUIRE_THAT(restored.morphWeights.at("head.smile"), WithinAbs(0.65f, 1e-5f));
+
+        AvatarInstance inst2 = AvatarInstance::create(nativeAsset);
+        REQUIRE(inst2.applySaveData(restored));
+        REQUIRE_THAT(*inst2.morphState().morphWeight("head.smile"), WithinAbs(0.65f, 1e-5f));
+        REQUIRE_THAT(*inst2.morphState().expressionWeight("happy"), WithinAbs(0.4f, 1e-5f));
+    }
+
+    SECTION("ImportedExternal with BlendShapes and bones never enables MakeHuman morph sliders") {
+        auto vrmAsset = makeSharedTestAsset();
+        vrmAsset->origin = AvatarOrigin::ImportedExternal;
+        vrmAsset->sourceProvenance.sourceFormat = "vrm";
+        // Even if morphTargets have Body category, ImportedExternal must NOT enable native sliders
+        vrmAsset->morphTargets[0].category = MorphCategory::Body;
+
+        AvatarInstance inst = AvatarInstance::create(vrmAsset);
+        REQUIRE(inst.isReady());
+        REQUIRE(inst.origin() == AvatarOrigin::ImportedExternal);
+        REQUIRE_FALSE(inst.avatarCapabilities().bodyMorphSliders);
+        REQUIRE_FALSE(inst.avatarCapabilities().faceMorphSliders);
+        REQUIRE_FALSE(inst.avatarCapabilities().muscleMorphSliders);
+        REQUIRE_FALSE(inst.avatarCapabilities().nativeSkeleton);
+        REQUIRE(inst.avatarCapabilities().animationRetargeting);
+        REQUIRE(inst.avatarCapabilities().expressionControls);
+
+        REQUIRE_FALSE(inst.canShowBodyMorphUI());
+        REQUIRE_FALSE(inst.canShowFaceMorphUI());
+        REQUIRE_FALSE(inst.canShowMuscleMorphUI());
+        REQUIRE(inst.canShowExpressionUI());
+        REQUIRE(inst.canUseAnimation());
+
+        AvatarSaveData wrongOriginSave;
+        wrongOriginSave.origin = AvatarOrigin::NativeMakeHuman;
+        wrongOriginSave.assetVersion = vrmAsset->identity.assetVersion;
+        wrongOriginSave.morphParamVersion = vrmAsset->identity.morphParamVersion;
+        std::string applyErr;
+        REQUIRE_FALSE(inst.applySaveData(wrongOriginSave, &applyErr));
+        REQUIRE_FALSE(applyErr.empty());
+    }
+
+    SECTION("ImportedExternal static OBJ without skeleton is non-animatable") {
+        auto objAsset = std::make_shared<AvatarAsset>();
+        objAsset->origin = AvatarOrigin::ImportedExternal;
+        objAsset->sourceProvenance.sourceFormat = "obj";
+        objAsset->identity.avatarUuid = "00000000-0000-4000-8000-0000000000dd";
+        objAsset->identity.schemaVersion = "1.0.0";
+        MaterialData mat;
+        mat.name = "StaticMat";
+        objAsset->materials.push_back(mat);
+        objAsset->meshes.push_back(makeTriMesh("StaticMesh"));
+
+        std::string err;
+        AvatarInstance inst = AvatarInstance::create(objAsset, &err);
+        REQUIRE(inst.isReady());
+        REQUIRE_FALSE(inst.avatarCapabilities().nativeSkeleton);
+        REQUIRE_FALSE(inst.avatarCapabilities().animationRetargeting);
+        REQUIRE_FALSE(inst.avatarCapabilities().bodyMorphSliders);
+        REQUIRE_FALSE(inst.canUseAnimation());
+        REQUIRE_FALSE(inst.canShowBodyMorphUI());
+    }
+
+    SECTION("Invalid NativeMakeHuman missing manifest fails AvatarInstance::create") {
+        auto fakeNative = makeSharedTestAsset();
+        fakeNative->origin = AvatarOrigin::NativeMakeHuman;
+        // Missing nativeManifest!
+        std::string err;
+        AvatarInstance inst = AvatarInstance::create(fakeNative, &err);
+        REQUIRE(inst.lifecycleState() == InstanceLifecycleState::Invalid);
+        REQUIRE_FALSE(inst.isReady());
+        REQUIRE_FALSE(err.empty());
+    }
+}

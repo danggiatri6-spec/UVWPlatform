@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="440" viewBox="0 0 880 440" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect width="880" height="440" fill="#f8fafc" rx="8"/>
+  <text x="440" y="30" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">UVW Phase 1 CMake Target Dependency Graph (from phase1_deps.dot)</text>
+
+  <!-- Executables -->
+  <rect x="355" y="55" width="170" height="42" rx="21" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <text x="440" y="81" text-anchor="middle" font-size="13" font-weight="600" fill="#1e3a8a">avatar-inspector (CLI)</text>
+
+  <rect x="640" y="140" width="200" height="38" rx="19" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="740" y="164" text-anchor="middle" font-size="12" fill="#312e81">uvw_avatar_import_tests</text>
+
+  <rect x="40" y="140" width="200" height="38" rx="19" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="140" y="164" text-anchor="middle" font-size="12" fill="#312e81">uvw_avatar_runtime_tests</text>
+
+  <rect x="40" y="235" width="200" height="38" rx="19" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="140" y="259" text-anchor="middle" font-size="12" fill="#312e81">uvw_avatar_asset_tests</text>
+
+  <rect x="40" y="330" width="200" height="38" rx="19" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="140" y="354" text-anchor="middle" font-size="12" fill="#312e81">uvw_avatar_core_tests</text>
+
+  <!-- Static Libraries -->
+  <rect x="480" y="140" width="140" height="42" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="550" y="166" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">uvw::avatar_import</text>
+
+  <rect x="275" y="140" width="155" height="42" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="352" y="166" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">uvw::avatar_runtime</text>
+
+  <rect x="365" y="235" width="150" height="42" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="440" y="261" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">uvw::avatar_asset</text>
+
+  <rect x="365" y="330" width="150" height="42" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="440" y="356" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">uvw::avatar_core</text>
+
+  <!-- External deps -->
+  <rect x="650" y="330" width="180" height="42" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="740" y="356" text-anchor="middle" font-size="12" fill="#78350f">glm::glm (header-only)</text>
+
+  <rect x="650" y="235" width="180" height="42" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="740" y="261" text-anchor="middle" font-size="12" fill="#78350f">Catch2::Catch2WithMain</text>
+
+  <!-- Edges -->
+  <line x1="410" y1="97" x2="365" y2="138" stroke="#334155" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="470" y1="97" x2="535" y2="138" stroke="#334155" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="530" y1="182" x2="465" y2="233" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="365" y1="182" x2="418" y2="233" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="440" y1="277" x2="440" y2="328" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="515" y1="351" x2="648" y2="351" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <line x1="240" y1="159" x2="273" y2="159" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="240" y1="256" x2="363" y2="256" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="240" y1="351" x2="363" y2="351" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="640" y1="159" x2="622" y2="159" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+  <line x1="740" y1="178" x2="740" y2="233" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-dashed)"/>
+
+  <text x="440" y="415" text-anchor="middle" font-size="11" fill="#475569">0 Qt / 0 OpenGL / 0 Overte Viewer dependencies (verified by llvm-nm &amp; header scan)</text>
+</svg>

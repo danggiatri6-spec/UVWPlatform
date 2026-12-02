@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uvw.dev/schemas/1.0.0/rig_mapping.schema.json",
+  "title": "UVW External Rig Mapping Schema",
+  "description": "Schema for mapping external formats (VRM 0.x/1.0, glTF, SL Bento, SL Classic) to Canonical Rig. Conflict and unmapped preservation rules are checked by the Python validator.",
+  "type": "object",
+  "required": ["schemaVersion", "sourceFormat", "mappings"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9.-]+)?$"
+    },
+    "sourceFormat": {
+      "type": "string",
+      "enum": ["native", "vrm1", "vrm0", "gltf", "bento", "classic"]
+    },
+    "appliedCoordTransform": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 16,
+      "maxItems": 16
+    },
+    "mappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sourceJointName", "sourceJointIndex", "canonicalBoneId", "tier", "mappingQuality"],
+        "properties": {
+          "sourceJointName": { "type": "string", "minLength": 1 },
+          "sourceJointIndex": { "type": "integer", "minimum": 0 },
+          "canonicalBoneId": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "tier": { "type": "string", "enum": ["Core", "Extended", "Custom"] },
+          "mappingQuality": { "type": "string", "enum": ["direct", "converted", "approximate"] },
+          "mergePolicy": { "type": "string", "enum": ["additive_rotation", "weighted_blend", "proxy_target"] }
+        },
+        "additionalProperties": true
+      }
+    },
+    "unmappedJoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sourceJointName", "sourceJointIndex"],
+        "properties": {
+          "sourceJointName": { "type": "string", "minLength": 1 },
+          "sourceJointIndex": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": true
+      }
+    },
+    "extras": { "type": "object", "additionalProperties": true }
+  }
+}

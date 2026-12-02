@@ -1,0 +1,9 @@
+reference/
+tools/
+build/
+cache/
+temp/
+.DS_Store
+Thumbs.db
+
+research/hifi_asset_corpus/

@@ -1,0 +1,10 @@
+digraph "Catch2::Catch2" {
+node [
+  fontsize = "12"
+];
+    "node9" [ label = "Catch2::Catch2", shape = octagon ];
+    "node8" [ label = "Catch2::Catch2WithMain", shape = octagon ];
+    "node8" -> "node9" [ style = dashed ] // Catch2::Catch2WithMain -> Catch2::Catch2
+    "node7" [ label = "uvw_avatar_asset_tests", shape = egg ];
+    "node7" -> "node8" [ style = dotted ] // uvw_avatar_asset_tests -> Catch2::Catch2WithMain
+}

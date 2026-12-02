@@ -1,0 +1,11 @@
+digraph "uvw_avatar_import" {
+node [
+  fontsize = "12"
+];
+    "node1" [ label = "uvw_avatar_import\n(uvw::avatar_import)", shape = octagon ];
+    "node0" [ label = "avatar-inspector", shape = egg ];
+    "node0" -> "node1" [ style = dotted ] // avatar-inspector -> uvw_avatar_import
+    "node0" -> "node0"  // avatar-inspector -> avatar-inspector
+    "node11" [ label = "uvw_avatar_import_tests", shape = egg ];
+    "node11" -> "node1" [ style = dotted ] // uvw_avatar_import_tests -> uvw_avatar_import
+}

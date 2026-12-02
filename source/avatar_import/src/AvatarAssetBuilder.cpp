@@ -1,0 +1,126 @@
+#include "uvw/import/AvatarAssetBuilder.hpp"
+
+#include <uvw/avatar/CanonicalReferencePose.hpp>
+
+namespace uvw::import {
+
+AvatarAssetBuilder::AvatarAssetBuilder()
+    : _asset(std::make_shared<uvw::asset::AvatarAsset>()) {}
+
+void AvatarAssetBuilder::setIdentity(uvw::asset::AssetIdentity identity) {
+    _asset->identity = std::move(identity);
+}
+
+void AvatarAssetBuilder::setMetadata(uvw::asset::AssetMetadata metadata) {
+    _asset->metadata = std::move(metadata);
+}
+
+void AvatarAssetBuilder::setSourceProvenance(uvw::asset::SourceProvenance provenance) {
+    _asset->sourceProvenance = std::move(provenance);
+}
+
+uvw::avatar::JointIndex AvatarAssetBuilder::addJoint(
+    std::string name,
+    uvw::avatar::JointIndex parentIndex,
+    const uvw::avatar::Transform& localBindTransform) {
+    return _asset->deformSkeleton.addJoint(std::move(name), parentIndex, localBindTransform);
+}
+
+bool AvatarAssetBuilder::bindCanonicalBone(uvw::avatar::BoneID boneId, uvw::avatar::JointIndex jointIndex) {
+    if (!_asset->canonicalRig.bind(boneId, jointIndex)) {
+        _diagnostics.push_back(ImportDiagnostic{
+            DiagnosticSeverity::Warning,
+            "IMP-BIND-01",
+            "Failed to bind BoneID " + std::to_string(boneId) + " to JointIndex " + std::to_string(jointIndex),
+        });
+        return false;
+    }
+    return true;
+}
+
+bool AvatarAssetBuilder::addCustomBone(uvw::avatar::CustomBoneEntry entry) {
+    if (!_asset->canonicalRig.addCustomBone(std::move(entry))) {
+        _diagnostics.push_back(ImportDiagnostic{
+            DiagnosticSeverity::Warning,
+            "IMP-CUSTOM-01",
+            "Failed to register custom bone.",
+        });
+        return false;
+    }
+    return true;
+}
+
+void AvatarAssetBuilder::addMesh(uvw::asset::MeshData mesh) {
+    mesh.recomputeBoundingBox();
+    _asset->meshes.push_back(std::move(mesh));
+}
+
+void AvatarAssetBuilder::addMaterial(uvw::asset::MaterialData material) {
+    _asset->materials.push_back(std::move(material));
+}
+
+void AvatarAssetBuilder::addSkinning(uvw::asset::SkinningData skinning) {
+    _asset->skinning.push_back(std::move(skinning));
+}
+
+void AvatarAssetBuilder::addMorphTarget(uvw::asset::MorphTargetData morphTarget) {
+    _asset->morphTargets.push_back(std::move(morphTarget));
+}
+
+void AvatarAssetBuilder::addLogicalExpression(uvw::asset::LogicalExpression expr) {
+    _asset->expressions.push_back(std::move(expr));
+}
+
+void AvatarAssetBuilder::addResource(uvw::asset::ResourceRef resource) {
+    _asset->resources.push_back(std::move(resource));
+}
+
+ImportResult AvatarAssetBuilder::build() {
+    ImportResult result;
+    result.diagnostics = _diagnostics;
+
+    if (!_asset->bindPose.buildFromSkeleton(_asset->deformSkeleton)) {
+        result.diagnostics.push_back(ImportDiagnostic{
+            DiagnosticSeverity::Error,
+            "IMP-BINDPOSE-01",
+            "Failed to build BindPose from DeformSkeleton.",
+        });
+        return result;
+    }
+
+    if (!_asset->canonicalRefPose.buildFromSkeleton(_asset->deformSkeleton, _asset->canonicalRig)) {
+        result.diagnostics.push_back(ImportDiagnostic{
+            DiagnosticSeverity::Warning,
+            "IMP-REFPOSE-01",
+            "Could not capture CanonicalReferencePose from skeleton; falling back to canonical T-Pose.",
+        });
+        _asset->canonicalRefPose = uvw::avatar::CanonicalReferencePose::buildCanonicalTPose();
+    }
+
+    const auto caps = _asset->canonicalRig.computeCapabilities();
+    if (!caps.hasNeck) {
+        result.diagnostics.push_back(ImportDiagnostic{
+            DiagnosticSeverity::Info,
+            "IMP-OPT-NECK",
+            "Optional Core bone 'Neck' is absent; runtime will use virtual Neck anchor at Head pivot.",
+        });
+    }
+
+    const auto val = uvw::asset::AvatarAssetValidator::validate(*_asset);
+    if (!val.valid) {
+        for (const auto& err : val.errors) {
+            result.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Error,
+                "IMP-VAL-ERR",
+                err,
+            });
+        }
+        return result;
+    }
+
+    result.success = true;
+    result.asset = _asset;
+    return result;
+}
+
+} // namespace uvw::import

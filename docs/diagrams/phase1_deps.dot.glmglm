@@ -1,0 +1,8 @@
+digraph "glm::glm" {
+node [
+  fontsize = "12"
+];
+    "node4" [ label = "glm::glm", shape = octagon ];
+    "node5" [ label = "glm::glm-header-only", shape = pentagon ];
+    "node4" -> "node5" [ style = dashed ] // glm::glm -> glm::glm-header-only
+}
