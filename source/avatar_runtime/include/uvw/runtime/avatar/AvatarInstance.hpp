@@ -8,6 +8,7 @@
 #include "AvatarInstanceId.hpp"
 #include "AvatarRuntimeCapabilities.hpp"
 #include "AvatarSaveData.hpp"
+#include "ClothingFitEvaluator.hpp"
 #include "RuntimeAppearanceState.hpp"
 #include "RuntimeMorphEvaluator.hpp"
 #include "RuntimeMorphState.hpp"
@@ -62,6 +63,10 @@ public:
     bool applySaveData(const AvatarSaveData& saveData, std::string* errorOut = nullptr);
 
     [[nodiscard]] bool evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const;
+    [[nodiscard]] bool evaluateClothingPositions(
+        std::string_view itemId,
+        std::size_t fitIndex,
+        std::vector<glm::vec3>& outPositions) const;
 
     [[nodiscard]] RuntimePoseState& poseState() noexcept { return _poseState; }
     [[nodiscard]] const RuntimePoseState& poseState() const noexcept { return _poseState; }

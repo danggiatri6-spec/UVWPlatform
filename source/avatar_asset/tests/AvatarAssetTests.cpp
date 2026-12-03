@@ -345,3 +345,29 @@ TEST_CASE("14. MaterialSemanticRole and HiddenFaceGroup clothing mask validation
     asset.appearance.entries[0].hiddenFaceGroups[0].indexCount = 6;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
 }
+
+TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[asset][clothing]") {
+    AvatarAsset asset = makeMinimalValidAvatarAsset();
+    asset.meshes.push_back(makeTriangleMesh("JacketMesh", 0));
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 1;
+    fit.bodyMeshIndex = 0;
+    fit.vertexFits = {
+        ClothingVertexFit{{0, 1, 2}, {0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 0.5f, 0.5f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.5f, 0.0f, 0.5f}, {0.0f, 0.0f, 0.02f}},
+    };
+
+    AppearanceEntry jacket;
+    jacket.itemId = "jacket_01";
+    jacket.slot = AppearanceSlot::Clothing;
+    jacket.meshIndices = {1};
+    jacket.clothingFits.push_back(fit);
+    asset.appearance.entries.push_back(jacket);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    // Unnormalized barycentric weights must fail
+    asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+}

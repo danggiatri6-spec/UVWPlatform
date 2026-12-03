@@ -139,6 +139,29 @@ bool AvatarInstance::evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBu
         *_asset, _morphState, _capabilities.avatar, meshIndex, outDeltas);
 }
 
+bool AvatarInstance::evaluateClothingPositions(
+    std::string_view itemId,
+    std::size_t fitIndex,
+    std::vector<glm::vec3>& outPositions) const {
+    if (!isReady() || !_asset) {
+        return false;
+    }
+    for (const auto& entry : _asset->appearance.entries) {
+        if (entry.itemId == itemId) {
+            if (fitIndex >= entry.clothingFits.size()) {
+                return false;
+            }
+            const auto& fit = entry.clothingFits[fitIndex];
+            MeshMorphDeltaBuffer bodyDeltas;
+            if (!evaluateMorphDeltas(fit.bodyMeshIndex, bodyDeltas)) {
+                return false;
+            }
+            return ClothingFitEvaluator::evaluateClothingMesh(*_asset, fit, &bodyDeltas, outPositions);
+        }
+    }
+    return false;
+}
+
 void AvatarInstance::destroy() noexcept {
     _poseState.clear();
     _morphState.clear();

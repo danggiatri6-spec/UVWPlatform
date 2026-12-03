@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include <glm/glm.hpp>
+
 #include "AssetTypes.hpp"
 
 namespace uvw::asset {
@@ -31,6 +33,19 @@ struct HiddenFaceGroup {
     std::string maskTag;
 };
 
+/// Per-vertex barycentric surface-fitting reference to a base body mesh (MakeHuman .mhclo style).
+struct ClothingVertexFit {
+    std::uint32_t bodyVertexIndices[3] = {0, 0, 0};
+    float weights[3] = {1.0f, 0.0f, 0.0f};
+    glm::vec3 normalOffset{0.0f, 0.0f, 0.0f};
+};
+
+struct ClothingFitBinding {
+    std::uint32_t clothingMeshIndex = 0;
+    std::uint32_t bodyMeshIndex = 0;
+    std::vector<ClothingVertexFit> vertexFits;
+};
+
 struct AppearanceEntry {
     std::string itemId;
     AppearanceSlot slot = AppearanceSlot::Clothing;
@@ -38,6 +53,7 @@ struct AppearanceEntry {
     std::vector<std::uint32_t> meshIndices;
     std::vector<MaterialOverride> materialOverrides;
     std::vector<HiddenFaceGroup> hiddenFaceGroups;
+    std::vector<ClothingFitBinding> clothingFits;
     AssetExtensions extensions;
 };
 

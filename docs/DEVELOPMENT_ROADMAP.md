@@ -158,3 +158,11 @@
 - 新增 [AnimationClip.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AnimationClip.hpp) / [AnimationClip.cpp](file:///K:/UVW/source/avatar_runtime/src/AnimationClip.cpp) 与 [AnimationPlayer.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AnimationPlayer.hpp) / [AnimationPlayer.cpp](file:///K:/UVW/source/avatar_runtime/src/AnimationPlayer.cpp)：基于稳定 Canonical `BoneID` 关键帧插值（线性平移/缩放 + 最短路径四元数 SLERP），自动受 `AvatarInstance::canUseAnimation()` 门禁约束。
 - 在 [ARCHITECTURE_DECISIONS.md](file:///K:/UVW/docs/ARCHITECTURE_DECISIONS.md) 记录 `ADR-012`（一体式模板编辑 → 两段式标准导出；`MakeSkinStudio` 共享 UVW 原生骨骼与动作系统）。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
+
+
+---
+
+## Milestone 1D-3D：服装自动拟合系统（`ClothingFitBinding` + `ClothingFitEvaluator`）（已完成）
+- 在 [AppearanceData.hpp](file:///K:/UVW/source/avatar_asset/include/uvw/asset/AppearanceData.hpp) 新增 `ClothingVertexFit` 与 `ClothingFitBinding`（MakeHuman `.mhclo` 重心表面拟合机制），并在 [AvatarAssetValidator.cpp](file:///K:/UVW/source/avatar_asset/src/AvatarAssetValidator.cpp) 增加网格索引、顶点数量与重心权重归一化校验。
+- 新增 [ClothingFitEvaluator.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/ClothingFitEvaluator.hpp) / [ClothingFitEvaluator.cpp](file:///K:/UVW/source/avatar_runtime/src/ClothingFitEvaluator.cpp) 及 `AvatarInstance::evaluateClothingPositions()`：服装自动跟随人体 Morph 变形结果 + 法线偏移实时更新。
+- Debug / Release 双版本 `ctest` `4/4` 全部通过。

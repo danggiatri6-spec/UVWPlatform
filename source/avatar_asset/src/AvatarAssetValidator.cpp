@@ -386,6 +386,38 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup index range exceeds mesh indices.");
             }
         }
+        for (const auto& fit : entry.clothingFits) {
+            if (fit.clothingMeshIndex >= asset.meshes.size() ||
+                fit.bodyMeshIndex >= asset.meshes.size() ||
+                fit.clothingMeshIndex == fit.bodyMeshIndex) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit has invalid mesh indices.");
+                continue;
+            }
+            const std::size_t clothVCount = asset.meshes[fit.clothingMeshIndex].vertexCount();
+            const std::size_t bodyVCount = asset.meshes[fit.bodyMeshIndex].vertexCount();
+            if (fit.vertexFits.size() != clothVCount) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit vertexFits count mismatch.");
+                continue;
+            }
+            for (const auto& vf : fit.vertexFits) {
+                float wSum = 0.0f;
+                bool badVert = !isFiniteVec3(vf.normalOffset);
+                for (int k = 0; k < 3; ++k) {
+                    if (vf.bodyVertexIndices[k] >= bodyVCount || !std::isfinite(vf.weights[k])) {
+                        badVert = true;
+                        break;
+                    }
+                    wSum += vf.weights[k];
+                }
+                if (badVert || std::abs(wSum - 1.0f) > 1e-3f) {
+                    res.valid = false;
+                    res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit has invalid vertex reference or unnormalized weights.");
+                    break;
+                }
+            }
+        }
     }
 
     return res;

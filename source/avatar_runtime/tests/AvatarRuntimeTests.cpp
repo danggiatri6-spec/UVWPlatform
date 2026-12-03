@@ -553,3 +553,51 @@ TEST_CASE("16. AnimationClip and AnimationPlayer drive NativeMakeHuman and Impor
     REQUIRE_FALSE(objInst.canUseAnimation());
     REQUIRE_FALSE(player.update(0.1f, objInst));
 }
+
+TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMakeHuman body", "[runtime][clothing]") {
+    auto asset = makeSharedTestAsset();
+    asset->origin = AvatarOrigin::NativeMakeHuman;
+    asset->sourceProvenance.sourceFormat = "native";
+    asset->nativeManifest.manifestId = "mh_cloth_v1";
+    asset->nativeManifest.topologyStandard = "makehuman-base-v1";
+    asset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    asset->nativeManifest.morphTargetSetVersion = "1.0.0";
+    asset->nativeManifest.hasBodyMorphSliders = true;
+    asset->nativeManifest.hasFaceMorphSliders = true;
+    asset->nativeManifest.hasMuscleMorphSliders = true;
+
+    // Mesh 2 = JacketMesh fitted to Mesh 0 (Body/Head triangle)
+    asset->meshes.push_back(makeTriMesh("JacketMesh"));
+
+    MorphTargetData bodyChest;
+    bodyChest.morphId = "body.chest";
+    bodyChest.name = "Body Chest";
+    bodyChest.category = MorphCategory::Body;
+    bodyChest.meshIndex = 0;
+    bodyChest.positionDeltas = {{0, 0, 0.1f}, {0, 0, 0.1f}, {0, 0, 0.1f}};
+    asset->morphTargets.push_back(bodyChest);
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 2;
+    fit.bodyMeshIndex = 0;
+    fit.vertexFits = {
+        ClothingVertexFit{{0, 1, 2}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.02f}},
+    };
+    asset->appearance.entries[0].meshIndices = {2};
+    asset->appearance.entries[0].clothingFits.push_back(fit);
+
+    AvatarInstance inst = AvatarInstance::create(asset);
+    REQUIRE(inst.isReady());
+    REQUIRE(inst.morphState().setMorphWeight("body.chest", 0.5f));
+
+    std::vector<glm::vec3> fittedPos;
+    REQUIRE(inst.evaluateClothingPositions("jacket_01", 0, fittedPos));
+    REQUIRE(fittedPos.size() == 3);
+    // Body vertex 0 moves +0.05 in Z (0.5 * 0.1) + 0.02 normalOffset = 0.07
+    REQUIRE_THAT(fittedPos[0].z, WithinAbs(0.07f, 1e-5f));
+    // Vertex 1 is midpoint of body v0 (0,0,0) and v1 (1,0,0) -> x = 0.5, z = 0.07
+    REQUIRE_THAT(fittedPos[1].x, WithinAbs(0.5f, 1e-5f));
+    REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
+}
