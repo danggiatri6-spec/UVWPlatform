@@ -7,6 +7,7 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include "uvw/runtime/avatar/AnimationPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
@@ -480,4 +481,75 @@ TEST_CASE("15. RuntimeMorphEvaluator capability gating and MaterialSemanticRole 
     MeshMorphDeltaBuffer extDeltas;
     REQUIRE(extInst.evaluateMorphDeltas(0, extDeltas));
     REQUIRE_THAT(extDeltas.positionDeltas[0].y, WithinAbs(0.005f, 1e-5f));
+}
+
+TEST_CASE("16. AnimationClip and AnimationPlayer drive NativeMakeHuman and ImportedExternal rigs", "[runtime][animation]") {
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "anim.wave";
+    clip->displayName = "Wave";
+    clip->durationSeconds = 1.0f;
+
+    BoneTrack armTrack;
+    armTrack.targetBoneId = CanonicalBones::LeftUpperArm;
+    armTrack.rotations = {
+        {0.0f, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}},
+        {1.0f, glm::angleAxis(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f})},
+    };
+    clip->tracks.push_back(armTrack);
+
+    // 1. NativeMakeHuman plays the clip and interpolates at t = 0.5s (45 deg)
+    auto nativeAsset = makeSharedTestAsset();
+    nativeAsset->origin = AvatarOrigin::NativeMakeHuman;
+    nativeAsset->sourceProvenance.sourceFormat = "native";
+    nativeAsset->nativeManifest.manifestId = "mh_anim_v1";
+    nativeAsset->nativeManifest.topologyStandard = "makehuman-base-v1";
+    nativeAsset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    nativeAsset->nativeManifest.morphTargetSetVersion = "1.0.0";
+
+    AvatarInstance nativeInst = AvatarInstance::create(nativeAsset);
+    REQUIRE(nativeInst.canUseAnimation());
+
+    AnimationPlayer player;
+    player.setClip(clip, false);
+    player.play();
+    REQUIRE(player.update(0.5f, nativeInst));
+
+    const JointIndex lArm = nativeInst.poseState().findJoint(CanonicalBones::LeftUpperArm);
+    REQUIRE(lArm != kInvalidJointIndex);
+    const glm::quat expectedHalf = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f});
+    REQUIRE_THAT(nativeInst.poseState().localTransform(lArm).rotation.z, WithinAbs(expectedHalf.z, 1e-4f));
+    REQUIRE_THAT(nativeInst.poseState().localTransform(lArm).rotation.w, WithinAbs(expectedHalf.w, 1e-4f));
+
+    // Skin matrix for rotated LeftUpperArm is no longer Identity
+    const glm::mat4 skinMat = nativeInst.poseState().poseBuffer().skinMatrix(lArm);
+    REQUIRE(std::abs(skinMat[0][0] - 1.0f) > 0.1f);
+
+    // 2. ImportedExternal rigged VRM plays the exact same Canonical BoneID clip
+    auto vrmAsset = makeSharedTestAsset();
+    vrmAsset->origin = AvatarOrigin::ImportedExternal;
+    vrmAsset->sourceProvenance.sourceFormat = "vrm";
+    AvatarInstance vrmInst = AvatarInstance::create(vrmAsset);
+    REQUIRE(vrmInst.canUseAnimation());
+
+    AnimationPlayer vrmPlayer;
+    vrmPlayer.setClip(clip, true);
+    vrmPlayer.play();
+    REQUIRE(vrmPlayer.update(1.5f, vrmInst)); // wraps to t = 0.5s
+    REQUIRE_THAT(vrmInst.poseState().localTransform(lArm).rotation.z, WithinAbs(expectedHalf.z, 1e-4f));
+
+    // 3. Static OBJ without skeleton safely rejects animation
+    auto objAsset = std::make_shared<AvatarAsset>();
+    objAsset->origin = AvatarOrigin::ImportedExternal;
+    objAsset->sourceProvenance.sourceFormat = "obj";
+    objAsset->identity.avatarUuid = "00000000-0000-4000-8000-0000000000ee";
+    objAsset->identity.schemaVersion = "1.0.0";
+    MaterialData mat;
+    mat.name = "StaticMat";
+    objAsset->materials.push_back(mat);
+    objAsset->meshes.push_back(makeTriMesh("StaticObj"));
+
+    AvatarInstance objInst = AvatarInstance::create(objAsset);
+    REQUIRE(objInst.isReady());
+    REQUIRE_FALSE(objInst.canUseAnimation());
+    REQUIRE_FALSE(player.update(0.1f, objInst));
 }

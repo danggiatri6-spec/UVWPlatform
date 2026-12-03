@@ -103,3 +103,11 @@
 ## ADR-011: Native Avatar 与 Imported Avatar 双轨架构 (Milestone 1D-3A)
 - **决策**：在 `uvw::asset` 与 `uvw::runtime::avatar` 中确立 `AvatarOrigin::NativeMakeHuman` 与 `AvatarOrigin::ImportedExternal` 双轨制；外部模型即使带有 BlendShapes 或骨骼也不得开启 MakeHuman 原生 Morph Sliders；骨骼动画能力独立评估；存档显式记录 `origin`、`assetVersion` 与 `morphParamVersion`。
 - **依据**：详见 [NATIVE_AND_IMPORTED_AVATAR_POLICY.md](file:///K:/UVW/docs/architecture/NATIVE_AND_IMPORTED_AVATAR_POLICY.md)。
+
+
+---
+
+## ADR-012: 一体式模板编辑 → 两段式标准导出与 `MakeSkinStudio` 共享动作系统
+- **决策**：
+  1. 皮肤编辑模板阶段（`MakeSkinStudio`）继续采用 MakeHuman 一体式 UV 布局，直接兼容 CC0 `skins01`/`skins02` 与照片图层融合；导出阶段自动通过三角面重映射与边缘扩边输出 **两段式 `HeadSkin` + `BodySkin` 2K 贴图** 及 `skin_override.json`。
+  2. `MakeSkinStudio` 直接链接纯 C++20 的 `uvw::avatar_core`、`uvw::avatar_asset`、`uvw::avatar_runtime`（单向依赖，UVW 核心保持零 Qt 依赖），共用 UVW Canonical 64 骨标准与 `AnimationClip`/`AnimationPlayer` 动作系统。

@@ -150,3 +150,11 @@
 - **核心骨架扩展（`uvw_avatar_core`）**：在 [canonical_bones.json](file:///K:/UVW/source/avatar_core/schema/canonical_bones.json) 增补 8 根四肢 Twist 骨（扩展至 64 骨，`ID 576..583`）与 `RigCapabilities::hasTwistBones`；在 `CanonicalReferencePose` 新增 `BodyProportionProfile` 与 `buildScaledTPose()` 支持男女骨长比例缩放。
 - **资产语义与防穿模（`uvw_avatar_asset`）**：新增 `MaterialSemanticRole`（`HeadSkin`、`BodySkin`、`Eyes`、`Teeth` 等）、`MorphCategory::Muscle`、`HiddenFaceGroup` 服装遮罩元数据与索引越界校验。
 - **运行时 Morph 求值与换肤语义保护（`uvw_avatar_runtime`）**：新增 `RuntimeMorphEvaluator`（严格按 `AvatarCapabilities` 分组求值并叠加 `LogicalExpression`），`RuntimeAppearanceState::setSkinOverride` 校验材质语义角色，Debug / Release CTest `4/4` 全部通过。
+
+
+---
+
+## Milestone 1D-3C：动作系统基线（`AnimationClip` / `AnimationPlayer`）与皮肤管线决策（已完成）
+- 新增 [AnimationClip.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AnimationClip.hpp) / [AnimationClip.cpp](file:///K:/UVW/source/avatar_runtime/src/AnimationClip.cpp) 与 [AnimationPlayer.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AnimationPlayer.hpp) / [AnimationPlayer.cpp](file:///K:/UVW/source/avatar_runtime/src/AnimationPlayer.cpp)：基于稳定 Canonical `BoneID` 关键帧插值（线性平移/缩放 + 最短路径四元数 SLERP），自动受 `AvatarInstance::canUseAnimation()` 门禁约束。
+- 在 [ARCHITECTURE_DECISIONS.md](file:///K:/UVW/docs/ARCHITECTURE_DECISIONS.md) 记录 `ADR-012`（一体式模板编辑 → 两段式标准导出；`MakeSkinStudio` 共享 UVW 原生骨骼与动作系统）。
+- Debug / Release 双版本 `ctest` `4/4` 全部通过。

@@ -8,6 +8,8 @@ if(NOT TARGET uvw::avatar_asset)
 endif()
 
 add_library(uvw_avatar_runtime STATIC
+    src/AnimationClip.cpp
+    src/AnimationPlayer.cpp
     src/AvatarInstance.cpp
     src/AvatarSaveData.cpp
     src/RuntimeAppearanceState.cpp
