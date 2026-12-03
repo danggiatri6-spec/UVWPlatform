@@ -142,3 +142,11 @@
 
 ## Milestone 1D-3A：Native Avatar 与 Imported Avatar 双轨架构（已完成）
 - 完成 `AvatarOrigin`、`NativeAvatarManifest`、`AvatarCapabilities`、UI 能力查询接口与 `AvatarSaveData` 序列化实现，并通过 Debug / Release 全量 CTest 验收（详见 [MILESTONE_1D_3A_ACCEPTANCE_REPORT.md](file:///K:/UVW/docs/MILESTONE_1D_3A_ACCEPTANCE_REPORT.md)）。
+
+
+---
+
+## Milestone 1D-3B：标准骨架 Twist 骨/比例、材质语义、服装遮罩与 Morph 求值（已完成）
+- **核心骨架扩展（`uvw_avatar_core`）**：在 [canonical_bones.json](file:///K:/UVW/source/avatar_core/schema/canonical_bones.json) 增补 8 根四肢 Twist 骨（扩展至 64 骨，`ID 576..583`）与 `RigCapabilities::hasTwistBones`；在 `CanonicalReferencePose` 新增 `BodyProportionProfile` 与 `buildScaledTPose()` 支持男女骨长比例缩放。
+- **资产语义与防穿模（`uvw_avatar_asset`）**：新增 `MaterialSemanticRole`（`HeadSkin`、`BodySkin`、`Eyes`、`Teeth` 等）、`MorphCategory::Muscle`、`HiddenFaceGroup` 服装遮罩元数据与索引越界校验。
+- **运行时 Morph 求值与换肤语义保护（`uvw_avatar_runtime`）**：新增 `RuntimeMorphEvaluator`（严格按 `AvatarCapabilities` 分组求值并叠加 `LogicalExpression`），`RuntimeAppearanceState::setSkinOverride` 校验材质语义角色，Debug / Release CTest `4/4` 全部通过。

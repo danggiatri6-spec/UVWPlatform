@@ -5,10 +5,37 @@
 namespace uvw::avatar {
 
 CanonicalReferencePose CanonicalReferencePose::buildCanonicalTPose() {
+    return buildScaledTPose(BodyProportionProfile{});
+}
+
+CanonicalReferencePose CanonicalReferencePose::buildScaledTPose(const BodyProportionProfile& profile) {
     CanonicalReferencePose pose;
     for (const auto& b : CanonicalBoneRegistry::allBones()) {
         Transform local;
-        local.translation = b.defaultLocalTranslation;
+        glm::vec3 pos = b.defaultLocalTranslation;
+
+        if (b.id == CanonicalBones::LeftShoulder || b.id == CanonicalBones::RightShoulder ||
+            b.id == CanonicalBones::LeftUpperArm || b.id == CanonicalBones::RightUpperArm) {
+            pos.x *= profile.shoulderWidthScale;
+            pos.y *= profile.heightScale;
+        } else if (b.id == CanonicalBones::LeftLowerArm || b.id == CanonicalBones::RightLowerArm ||
+                   b.id == CanonicalBones::LeftHand || b.id == CanonicalBones::RightHand ||
+                   b.id == CanonicalBones::LeftUpperArmTwist || b.id == CanonicalBones::LeftLowerArmTwist ||
+                   b.id == CanonicalBones::RightUpperArmTwist || b.id == CanonicalBones::RightLowerArmTwist) {
+            pos.x *= profile.armLengthScale;
+        } else if (b.id == CanonicalBones::LeftUpperLeg || b.id == CanonicalBones::RightUpperLeg) {
+            pos.x *= profile.pelvisWidthScale;
+            pos.y *= profile.legLengthScale;
+        } else if (b.id == CanonicalBones::LeftLowerLeg || b.id == CanonicalBones::RightLowerLeg ||
+                   b.id == CanonicalBones::LeftFoot || b.id == CanonicalBones::RightFoot ||
+                   b.id == CanonicalBones::LeftUpperLegTwist || b.id == CanonicalBones::LeftLowerLegTwist ||
+                   b.id == CanonicalBones::RightUpperLegTwist || b.id == CanonicalBones::RightLowerLegTwist) {
+            pos.y *= profile.legLengthScale;
+        } else if (b.tier == BoneTier::Core) {
+            pos.y *= profile.heightScale;
+        }
+
+        local.translation = pos;
         pose._localTransforms.emplace(b.id, local);
 
         const glm::mat4 localMat = local.toMatrix();

@@ -131,6 +131,14 @@ bool AvatarInstance::applySaveData(const AvatarSaveData& saveData, std::string* 
     return true;
 }
 
+bool AvatarInstance::evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const {
+    if (!isReady() || !_asset) {
+        return false;
+    }
+    return RuntimeMorphEvaluator::evaluateMeshDeltas(
+        *_asset, _morphState, _capabilities.avatar, meshIndex, outDeltas);
+}
+
 void AvatarInstance::destroy() noexcept {
     _poseState.clear();
     _morphState.clear();

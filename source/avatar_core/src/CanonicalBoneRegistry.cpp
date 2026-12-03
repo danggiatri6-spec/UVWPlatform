@@ -100,6 +100,14 @@ RigCapabilities CanonicalRigBinding::computeCapabilities() const noexcept {
     caps.hasRightFingers = hasBone(CanonicalBones::RightIndexProximal);
     caps.hasEyes = hasBone(CanonicalBones::LeftEye) && hasBone(CanonicalBones::RightEye);
     caps.hasJaw = hasBone(CanonicalBones::Jaw);
+    caps.hasTwistBones = hasBone(CanonicalBones::LeftUpperArmTwist) &&
+                         hasBone(CanonicalBones::LeftLowerArmTwist) &&
+                         hasBone(CanonicalBones::RightUpperArmTwist) &&
+                         hasBone(CanonicalBones::RightLowerArmTwist) &&
+                         hasBone(CanonicalBones::LeftUpperLegTwist) &&
+                         hasBone(CanonicalBones::LeftLowerLegTwist) &&
+                         hasBone(CanonicalBones::RightUpperLegTwist) &&
+                         hasBone(CanonicalBones::RightLowerLegTwist);
     caps.customBoneCount = static_cast<std::uint32_t>(_customBones.size());
     return caps;
 }

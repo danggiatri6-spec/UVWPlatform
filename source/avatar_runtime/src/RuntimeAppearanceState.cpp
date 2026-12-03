@@ -81,6 +81,20 @@ bool RuntimeAppearanceState::setSkinOverride(RuntimeSkinOverride skinOverride, c
     if (skinOverride.targetMaterialIndex >= asset.materials.size()) {
         return false;
     }
+    const auto role = asset.materials[skinOverride.targetMaterialIndex].semanticRole;
+    if (role != uvw::asset::MaterialSemanticRole::Generic) {
+        if (skinOverride.zone == SkinZone::Head && role != uvw::asset::MaterialSemanticRole::HeadSkin) {
+            return false;
+        }
+        if (skinOverride.zone == SkinZone::Body && role != uvw::asset::MaterialSemanticRole::BodySkin) {
+            return false;
+        }
+        if (skinOverride.zone == SkinZone::FullBody &&
+            role != uvw::asset::MaterialSemanticRole::HeadSkin &&
+            role != uvw::asset::MaterialSemanticRole::BodySkin) {
+            return false;
+        }
+    }
     if (!isValidExternalTexture(skinOverride.baseColorTexture) ||
         !isValidExternalTexture(skinOverride.normalTexture) ||
         !isValidExternalTexture(skinOverride.metallicRoughnessTexture) ||

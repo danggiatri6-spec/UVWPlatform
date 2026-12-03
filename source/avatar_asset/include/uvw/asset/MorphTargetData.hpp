@@ -15,6 +15,7 @@ enum class MorphCategory : std::uint8_t {
     Face,
     Expression,
     Custom,
+    Muscle,
 };
 
 /// Morph target data bound to a specific MeshData (1:1 vertex order).

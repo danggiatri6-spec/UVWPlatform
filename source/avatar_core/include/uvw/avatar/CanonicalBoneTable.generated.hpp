@@ -88,9 +88,17 @@ namespace CanonicalBones {
     inline constexpr BoneID RightEye = 513u;
     inline constexpr BoneID Jaw = 514u;
     inline constexpr BoneID Tongue = 515u;
+    inline constexpr BoneID LeftUpperArmTwist = 576u;
+    inline constexpr BoneID LeftLowerArmTwist = 577u;
+    inline constexpr BoneID RightUpperArmTwist = 578u;
+    inline constexpr BoneID RightLowerArmTwist = 579u;
+    inline constexpr BoneID LeftUpperLegTwist = 580u;
+    inline constexpr BoneID LeftLowerLegTwist = 581u;
+    inline constexpr BoneID RightUpperLegTwist = 582u;
+    inline constexpr BoneID RightLowerLegTwist = 583u;
 } // namespace CanonicalBones
 
-inline constexpr std::array<BoneDefinition, 56> kCanonicalBoneTable{{
+inline constexpr std::array<BoneDefinition, 64> kCanonicalBoneTable{{
     BoneDefinition{1u, "Hips", BoneTier::Core, true, 0u, 0u, glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f}},
     BoneDefinition{2u, "Spine", BoneTier::Core, true, 1u, 0u, glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{0.0f, 0.15f, 0.0f}},
     BoneDefinition{3u, "Chest", BoneTier::Core, false, 2u, 0u, glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{0.0f, 0.15f, 0.0f}},
@@ -147,6 +155,14 @@ inline constexpr std::array<BoneDefinition, 56> kCanonicalBoneTable{{
     BoneDefinition{513u, "RightEye", BoneTier::Extended, false, 6u, 512u, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec3{-0.03f, 0.08f, 0.08f}},
     BoneDefinition{514u, "Jaw", BoneTier::Extended, false, 6u, 0u, glm::vec3{0.0f, -0.5f, 1.0f}, glm::vec3{0.0f, 0.02f, 0.04f}},
     BoneDefinition{515u, "Tongue", BoneTier::Extended, false, 514u, 0u, glm::vec3{0.0f, 0.0f, 1.0f}, glm::vec3{0.0f, 0.0f, 0.04f}},
+    BoneDefinition{576u, "LeftUpperArmTwist", BoneTier::Extended, false, 10u, 578u, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.14f, 0.0f, 0.0f}},
+    BoneDefinition{577u, "LeftLowerArmTwist", BoneTier::Extended, false, 11u, 579u, glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{0.125f, 0.0f, 0.0f}},
+    BoneDefinition{578u, "RightUpperArmTwist", BoneTier::Extended, false, 14u, 576u, glm::vec3{-1.0f, 0.0f, 0.0f}, glm::vec3{-0.14f, 0.0f, 0.0f}},
+    BoneDefinition{579u, "RightLowerArmTwist", BoneTier::Extended, false, 15u, 577u, glm::vec3{-1.0f, 0.0f, 0.0f}, glm::vec3{-0.125f, 0.0f, 0.0f}},
+    BoneDefinition{580u, "LeftUpperLegTwist", BoneTier::Extended, false, 18u, 582u, glm::vec3{0.0f, -1.0f, 0.0f}, glm::vec3{0.0f, -0.225f, 0.0f}},
+    BoneDefinition{581u, "LeftLowerLegTwist", BoneTier::Extended, false, 19u, 583u, glm::vec3{0.0f, -1.0f, 0.0f}, glm::vec3{0.0f, -0.225f, 0.0f}},
+    BoneDefinition{582u, "RightUpperLegTwist", BoneTier::Extended, false, 22u, 580u, glm::vec3{0.0f, -1.0f, 0.0f}, glm::vec3{0.0f, -0.225f, 0.0f}},
+    BoneDefinition{583u, "RightLowerLegTwist", BoneTier::Extended, false, 23u, 581u, glm::vec3{0.0f, -1.0f, 0.0f}, glm::vec3{0.0f, -0.225f, 0.0f}},
 }};
 
 } // namespace uvw::avatar

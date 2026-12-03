@@ -14,6 +14,20 @@ enum class AlphaMode : std::uint8_t {
     Blend,
 };
 
+enum class MaterialSemanticRole : std::uint8_t {
+    Generic = 0,
+    HeadSkin,
+    BodySkin,
+    Eyes,
+    Eyelashes,
+    Eyebrows,
+    Teeth,
+    Tongue,
+    Hair,
+    Clothing,
+    Accessory,
+};
+
 struct TextureRef {
     ResourceId resourceId;
     std::uint32_t texCoordSet = 0;
@@ -22,6 +36,7 @@ struct TextureRef {
 /// Renderer-agnostic PBR material description (independent of Vulkan/Diligent/bgfx).
 struct MaterialData {
     std::string name;
+    MaterialSemanticRole semanticRole = MaterialSemanticRole::Generic;
     glm::vec4 baseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     float metallicFactor = 0.0f;
     float roughnessFactor = 0.8f;

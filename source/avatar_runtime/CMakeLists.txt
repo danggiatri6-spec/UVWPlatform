@@ -10,9 +10,10 @@ endif()
 add_library(uvw_avatar_runtime STATIC
     src/AvatarInstance.cpp
     src/AvatarSaveData.cpp
-    src/RuntimePoseState.cpp
-    src/RuntimeMorphState.cpp
     src/RuntimeAppearanceState.cpp
+    src/RuntimeMorphEvaluator.cpp
+    src/RuntimeMorphState.cpp
+    src/RuntimePoseState.cpp
 )
 
 add_library(uvw::avatar_runtime ALIAS uvw_avatar_runtime)

@@ -9,6 +9,7 @@
 #include "AvatarRuntimeCapabilities.hpp"
 #include "AvatarSaveData.hpp"
 #include "RuntimeAppearanceState.hpp"
+#include "RuntimeMorphEvaluator.hpp"
 #include "RuntimeMorphState.hpp"
 #include "RuntimePoseState.hpp"
 
@@ -59,6 +60,8 @@ public:
 
     [[nodiscard]] AvatarSaveData exportSaveData() const;
     bool applySaveData(const AvatarSaveData& saveData, std::string* errorOut = nullptr);
+
+    [[nodiscard]] bool evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const;
 
     [[nodiscard]] RuntimePoseState& poseState() noexcept { return _poseState; }
     [[nodiscard]] const RuntimePoseState& poseState() const noexcept { return _poseState; }

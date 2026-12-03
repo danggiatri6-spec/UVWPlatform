@@ -65,6 +65,15 @@
     { "id": 512, "name": "LeftEye",  "tier": "Extended", "required": false, "parentId": 6, "symmetryPairId": 513, "refDir": [0.0, 0.0, 1.0], "refLocalPos": [ 0.03, 0.08, 0.08] },
     { "id": 513, "name": "RightEye", "tier": "Extended", "required": false, "parentId": 6, "symmetryPairId": 512, "refDir": [0.0, 0.0, 1.0], "refLocalPos": [-0.03, 0.08, 0.08] },
     { "id": 514, "name": "Jaw",      "tier": "Extended", "required": false, "parentId": 6, "symmetryPairId": 0,   "refDir": [0.0,-0.5, 1.0], "refLocalPos": [ 0.0,  0.02, 0.04] },
-    { "id": 515, "name": "Tongue",   "tier": "Extended", "required": false, "parentId": 514,"symmetryPairId": 0,  "refDir": [0.0, 0.0, 1.0], "refLocalPos": [ 0.0,  0.00, 0.04] }
+    { "id": 515, "name": "Tongue",   "tier": "Extended", "required": false, "parentId": 514,"symmetryPairId": 0,  "refDir": [0.0, 0.0, 1.0], "refLocalPos": [ 0.0,  0.00, 0.04] },
+
+    { "id": 576, "name": "LeftUpperArmTwist",  "tier": "Extended", "required": false, "parentId": 10, "symmetryPairId": 578, "refDir": [ 1.0,  0.0, 0.0], "refLocalPos": [ 0.14,  0.0,   0.0] },
+    { "id": 577, "name": "LeftLowerArmTwist",  "tier": "Extended", "required": false, "parentId": 11, "symmetryPairId": 579, "refDir": [ 1.0,  0.0, 0.0], "refLocalPos": [ 0.125, 0.0,   0.0] },
+    { "id": 578, "name": "RightUpperArmTwist", "tier": "Extended", "required": false, "parentId": 14, "symmetryPairId": 576, "refDir": [-1.0,  0.0, 0.0], "refLocalPos": [-0.14,  0.0,   0.0] },
+    { "id": 579, "name": "RightLowerArmTwist", "tier": "Extended", "required": false, "parentId": 15, "symmetryPairId": 577, "refDir": [-1.0,  0.0, 0.0], "refLocalPos": [-0.125, 0.0,   0.0] },
+    { "id": 580, "name": "LeftUpperLegTwist",  "tier": "Extended", "required": false, "parentId": 18, "symmetryPairId": 582, "refDir": [ 0.0, -1.0, 0.0], "refLocalPos": [ 0.0,  -0.225, 0.0] },
+    { "id": 581, "name": "LeftLowerLegTwist",  "tier": "Extended", "required": false, "parentId": 19, "symmetryPairId": 583, "refDir": [ 0.0, -1.0, 0.0], "refLocalPos": [ 0.0,  -0.225, 0.0] },
+    { "id": 582, "name": "RightUpperLegTwist", "tier": "Extended", "required": false, "parentId": 22, "symmetryPairId": 580, "refDir": [ 0.0, -1.0, 0.0], "refLocalPos": [ 0.0,  -0.225, 0.0] },
+    { "id": 583, "name": "RightLowerLegTwist", "tier": "Extended", "required": false, "parentId": 23, "symmetryPairId": 581, "refDir": [ 0.0, -1.0, 0.0], "refLocalPos": [ 0.0,  -0.225, 0.0] }
   ]
 }

@@ -12,6 +12,23 @@
 
 namespace uvw::avatar {
 
+/// Parameterized bone-length proportion profile for sharing the Canonical Skeleton across body types/genders.
+struct BodyProportionProfile {
+    float heightScale = 1.0f;
+    float shoulderWidthScale = 1.0f;
+    float pelvisWidthScale = 1.0f;
+    float armLengthScale = 1.0f;
+    float legLengthScale = 1.0f;
+
+    [[nodiscard]] static constexpr BodyProportionProfile maleDefault() noexcept {
+        return BodyProportionProfile{1.03f, 1.06f, 0.96f, 1.02f, 1.02f};
+    }
+
+    [[nodiscard]] static constexpr BodyProportionProfile femaleDefault() noexcept {
+        return BodyProportionProfile{0.96f, 0.92f, 1.04f, 0.96f, 0.97f};
+    }
+};
+
 /**
  * CanonicalReferencePose defines the standard T-Pose reference used for
  * bone semantics, animation retargeting, and skeleton calibration.
@@ -21,6 +38,9 @@ class CanonicalReferencePose {
 public:
     /// Builds the standard canonical T-Pose for all registered Core + Extended bones.
     [[nodiscard]] static CanonicalReferencePose buildCanonicalTPose();
+
+    /// Builds a proportion-scaled canonical T-Pose for male/female/custom body proportions.
+    [[nodiscard]] static CanonicalReferencePose buildScaledTPose(const BodyProportionProfile& profile);
 
     /// Captures reference transforms from a SkeletonDefinition + CanonicalRigBinding.
     [[nodiscard]] bool buildFromSkeleton(const SkeletonDefinition& skeleton, const CanonicalRigBinding& binding);

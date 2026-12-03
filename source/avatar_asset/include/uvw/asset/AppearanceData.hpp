@@ -23,12 +23,21 @@ struct MaterialOverride {
     std::uint32_t overrideMaterialIndex = 0;
 };
 
+/// Defines body mesh triangles/submeshes hidden underneath clothing to prevent skin poke-through.
+struct HiddenFaceGroup {
+    std::uint32_t targetMeshIndex = 0;
+    std::uint32_t firstIndex = 0;
+    std::uint32_t indexCount = 0;
+    std::string maskTag;
+};
+
 struct AppearanceEntry {
     std::string itemId;
     AppearanceSlot slot = AppearanceSlot::Clothing;
     bool visible = true;
     std::vector<std::uint32_t> meshIndices;
     std::vector<MaterialOverride> materialOverrides;
+    std::vector<HiddenFaceGroup> hiddenFaceGroups;
     AssetExtensions extensions;
 };
 

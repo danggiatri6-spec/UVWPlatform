@@ -47,6 +47,7 @@ struct RigCapabilities {
     bool hasRightFingers = false;
     bool hasEyes = false;
     bool hasJaw = false;
+    bool hasTwistBones = false;
     std::uint32_t customBoneCount = 0;
 };
 

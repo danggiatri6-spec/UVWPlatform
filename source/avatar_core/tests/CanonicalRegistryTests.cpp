@@ -59,13 +59,22 @@ SkeletonDefinition buildMinimal15Skeleton(CanonicalRigBinding* bindingOut = null
 
 TEST_CASE("CanonicalBoneRegistry stable BoneIDs and counts", "[registry]") {
     REQUIRE(CanonicalBoneRegistry::requiredCoreCount() == 15);
-    REQUIRE(CanonicalBoneRegistry::allBones().size() == 56);
+    REQUIRE(CanonicalBoneRegistry::allBones().size() == 64);
 
     REQUIRE(CanonicalBones::Hips == 1u);
     REQUIRE(CanonicalBones::Head == 6u);
     REQUIRE(CanonicalBones::LeftThumbProximal == 0x0100u);
     REQUIRE(CanonicalBones::RightLittleDistal == 0x011Du);
     REQUIRE(CanonicalBones::LeftEye == 0x0200u);
+    REQUIRE(CanonicalBones::LeftUpperArmTwist == 576u);
+    REQUIRE(CanonicalBones::RightLowerLegTwist == 583u);
+
+    const CanonicalReferencePose malePose = CanonicalReferencePose::buildScaledTPose(BodyProportionProfile::maleDefault());
+    const CanonicalReferencePose femalePose = CanonicalReferencePose::buildScaledTPose(BodyProportionProfile::femaleDefault());
+    REQUIRE(malePose.localTransform(CanonicalBones::LeftUpperArm)->translation.x >
+            femalePose.localTransform(CanonicalBones::LeftUpperArm)->translation.x);
+    REQUIRE(femalePose.localTransform(CanonicalBones::LeftUpperLeg)->translation.x >
+            malePose.localTransform(CanonicalBones::LeftUpperLeg)->translation.x);
 
     const BoneDefinition* headDef = CanonicalBoneRegistry::findById(CanonicalBones::Head);
     REQUIRE(headDef != nullptr);

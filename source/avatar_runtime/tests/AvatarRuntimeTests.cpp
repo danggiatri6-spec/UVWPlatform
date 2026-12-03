@@ -422,3 +422,62 @@ TEST_CASE("14. Dual-track AvatarOrigin capabilities, UI queries, and save data s
         REQUIRE_FALSE(err.empty());
     }
 }
+
+TEST_CASE("15. RuntimeMorphEvaluator capability gating and MaterialSemanticRole skin protection", "[runtime][morph][skin]") {
+    auto asset = makeSharedTestAsset();
+    asset->origin = AvatarOrigin::NativeMakeHuman;
+    asset->sourceProvenance.sourceFormat = "native";
+    asset->nativeManifest.manifestId = "mh_eval_v1";
+    asset->nativeManifest.topologyStandard = "makehuman-base-v1";
+    asset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    asset->nativeManifest.morphTargetSetVersion = "1.0.0";
+    asset->nativeManifest.hasBodyMorphSliders = true;
+    asset->nativeManifest.hasFaceMorphSliders = true;
+    asset->nativeManifest.hasMuscleMorphSliders = true;
+
+    asset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    asset->materials[1].semanticRole = MaterialSemanticRole::Teeth;
+
+    MorphTargetData bodyMorph;
+    bodyMorph.morphId = "body.height";
+    bodyMorph.name = "Body Height";
+    bodyMorph.category = MorphCategory::Body;
+    bodyMorph.meshIndex = 0;
+    bodyMorph.positionDeltas = {{0, 0.1f, 0}, {0, 0.1f, 0}, {0, 0.1f, 0}};
+    asset->morphTargets.push_back(bodyMorph);
+
+    AvatarInstance nativeInst = AvatarInstance::create(asset);
+    REQUIRE(nativeInst.isReady());
+    REQUIRE(nativeInst.morphState().setMorphWeight("body.height", 0.5f));
+    REQUIRE(nativeInst.morphState().setExpressionWeight("happy", 0.5f));
+
+    MeshMorphDeltaBuffer deltas;
+    REQUIRE(nativeInst.evaluateMorphDeltas(0, deltas));
+    // head.smile (0.01 * 0.5) + body.height (0.1 * 0.5) = 0.055
+    REQUIRE_THAT(deltas.positionDeltas[0].y, WithinAbs(0.055f, 1e-5f));
+
+    // Skin override succeeds on HeadSkin, rejected on Teeth
+    RuntimeSkinOverride headOv;
+    headOv.targetMaterialIndex = 0;
+    headOv.zone = SkinZone::Head;
+    headOv.baseColorTexture = ResourceRef{"skin_h", "skins/head.png", 1024, std::string(64, 'a'), "image/png"};
+    REQUIRE(nativeInst.appearanceState().setSkinOverride(headOv, *asset));
+
+    RuntimeSkinOverride teethOv = headOv;
+    teethOv.targetMaterialIndex = 1;
+    REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(teethOv, *asset));
+
+    // ImportedExternal ignores Body morph deltas even if present in asset
+    auto extAsset = makeSharedTestAsset();
+    extAsset->origin = AvatarOrigin::ImportedExternal;
+    extAsset->sourceProvenance.sourceFormat = "vrm";
+    extAsset->morphTargets.push_back(bodyMorph);
+    AvatarInstance extInst = AvatarInstance::create(extAsset);
+    REQUIRE(extInst.isReady());
+    REQUIRE(extInst.morphState().setMorphWeight("body.height", 1.0f));
+    REQUIRE(extInst.morphState().setExpressionWeight("happy", 0.5f));
+
+    MeshMorphDeltaBuffer extDeltas;
+    REQUIRE(extInst.evaluateMorphDeltas(0, extDeltas));
+    REQUIRE_THAT(extDeltas.positionDeltas[0].y, WithinAbs(0.005f, 1e-5f));
+}

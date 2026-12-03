@@ -374,6 +374,18 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' has out-of-range materialOverride.");
             }
         }
+        for (const auto& hfg : entry.hiddenFaceGroups) {
+            if (hfg.targetMeshIndex >= asset.meshes.size()) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup references out-of-range meshIndex.");
+                continue;
+            }
+            const auto& targetMesh = asset.meshes[hfg.targetMeshIndex];
+            if (static_cast<std::size_t>(hfg.firstIndex) + static_cast<std::size_t>(hfg.indexCount) > targetMesh.indices.size()) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup index range exceeds mesh indices.");
+            }
+        }
     }
 
     return res;

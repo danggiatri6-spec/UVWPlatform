@@ -329,3 +329,19 @@ TEST_CASE("13. Dual-track AvatarOrigin validation (NativeMakeHuman vs ImportedEx
         REQUIRE(AvatarAssetValidator::validate(objAsset).valid);
     }
 }
+
+TEST_CASE("14. MaterialSemanticRole and HiddenFaceGroup clothing mask validation", "[asset][appearance]") {
+    AvatarAsset asset = makeMinimalValidAvatarAsset();
+    asset.materials[0].semanticRole = MaterialSemanticRole::BodySkin;
+
+    AppearanceEntry shirt;
+    shirt.itemId = "tshirt_01";
+    shirt.slot = AppearanceSlot::Clothing;
+    shirt.hiddenFaceGroups.push_back(HiddenFaceGroup{0, 0, 3, "torso_upper"});
+    asset.appearance.entries.push_back(shirt);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    // Out-of-range index range in HiddenFaceGroup must fail
+    asset.appearance.entries[0].hiddenFaceGroups[0].indexCount = 6;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+}
