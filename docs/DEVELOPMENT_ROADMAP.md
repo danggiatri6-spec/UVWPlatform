@@ -186,3 +186,11 @@
 - 在 [AvatarSaveData.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AvatarSaveData.hpp) / [AvatarSaveData.cpp](file:///K:/UVW/source/avatar_runtime/src/AvatarSaveData.cpp) 增补 `activeSkinId` 持久化字段。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
 - 新增 `exportSkinPackageFromInstance()`、`serializeSkinPackageJson()`、`saveSkinPackageToFile()` 与 `loadSkinPackageFromFile()`：支持将 `AvatarInstance` 上导入的 `HeadSkin` / `BodySkin` 贴图导出并保存为独立 `uvw-skin-override-v1` Skin 商品文件，往返加载测试通过。
+
+
+---
+
+## Milestone 1E-A：真实 `.obj` 与 `.glb` / `.vrm` 导入转换器（`uvw_avatar_import`）（已完成）
+- 新增 [ObjImporter.hpp](file:///K:/UVW/source/avatar_import/include/uvw/import/ObjImporter.hpp) / [ObjImporter.cpp](file:///K:/UVW/source/avatar_import/src/ObjImporter.cpp)：真实解析 Wavefront OBJ（`v`/`vt`/`vn`/`f`、负索引、多边形三角化、`usemtl` 材质分组），输出静态 `ImportedExternal` `AvatarAsset`。
+- 新增 [GlbVrmImporter.hpp](file:///K:/UVW/source/avatar_import/include/uvw/import/GlbVrmImporter.hpp) / [GlbVrmImporter.cpp](file:///K:/UVW/source/avatar_import/src/GlbVrmImporter.cpp)：纯 C++20 零外部依赖解析 GLB v2 容器（`JSON` + `BIN` chunk）、PBR 材质、网格几何、拓扑排序骨骼、`JOINTS_0`/`WEIGHTS_0` 蒙皮权重与 Canonical 骨骼名匹配，自动区分 `vrm` 与 `gltf`。
+- Debug / Release 双版本 `ctest` `4/4` 全部通过。

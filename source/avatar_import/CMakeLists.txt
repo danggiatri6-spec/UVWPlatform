@@ -9,7 +9,9 @@ endif()
 
 add_library(uvw_avatar_import STATIC
     src/AvatarAssetBuilder.cpp
+    src/GlbVrmImporter.cpp
     src/MockAvatarImporters.cpp
+    src/ObjImporter.cpp
 )
 
 add_library(uvw::avatar_import ALIAS uvw_avatar_import)

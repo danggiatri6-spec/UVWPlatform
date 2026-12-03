@@ -12,6 +12,9 @@ enum class AvatarSourceFormat : std::uint8_t {
     MockVRM = 0,
     MockGLTF,
     MockSLBento,
+    WavefrontOBJ,
+    GltfBinary,
+    VrmBinary,
 };
 
 /// Unified importer interface (Phase 1 uses Mock importers; real binary VRM/glTF/SL parsers are Planned).

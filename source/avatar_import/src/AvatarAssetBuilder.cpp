@@ -7,6 +7,10 @@ namespace uvw::import {
 AvatarAssetBuilder::AvatarAssetBuilder()
     : _asset(std::make_shared<uvw::asset::AvatarAsset>()) {}
 
+void AvatarAssetBuilder::setOrigin(uvw::asset::AvatarOrigin origin) {
+    _asset->origin = origin;
+}
+
 void AvatarAssetBuilder::setIdentity(uvw::asset::AssetIdentity identity) {
     _asset->identity = std::move(identity);
 }
@@ -79,31 +83,38 @@ ImportResult AvatarAssetBuilder::build() {
     ImportResult result;
     result.diagnostics = _diagnostics;
 
-    if (!_asset->bindPose.buildFromSkeleton(_asset->deformSkeleton)) {
-        result.diagnostics.push_back(ImportDiagnostic{
-            DiagnosticSeverity::Error,
-            "IMP-BINDPOSE-01",
-            "Failed to build BindPose from DeformSkeleton.",
-        });
-        return result;
-    }
+    const bool staticExternalWithoutSkeleton =
+        (_asset->origin == uvw::asset::AvatarOrigin::ImportedExternal) &&
+        _asset->deformSkeleton.isEmpty() &&
+        _asset->skinning.empty();
 
-    if (!_asset->canonicalRefPose.buildFromSkeleton(_asset->deformSkeleton, _asset->canonicalRig)) {
-        result.diagnostics.push_back(ImportDiagnostic{
-            DiagnosticSeverity::Warning,
-            "IMP-REFPOSE-01",
-            "Could not capture CanonicalReferencePose from skeleton; falling back to canonical T-Pose.",
-        });
-        _asset->canonicalRefPose = uvw::avatar::CanonicalReferencePose::buildCanonicalTPose();
-    }
+    if (!staticExternalWithoutSkeleton) {
+        if (!_asset->bindPose.buildFromSkeleton(_asset->deformSkeleton)) {
+            result.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Error,
+                "IMP-BINDPOSE-01",
+                "Failed to build BindPose from DeformSkeleton.",
+            });
+            return result;
+        }
 
-    const auto caps = _asset->canonicalRig.computeCapabilities();
-    if (!caps.hasNeck) {
-        result.diagnostics.push_back(ImportDiagnostic{
-            DiagnosticSeverity::Info,
-            "IMP-OPT-NECK",
-            "Optional Core bone 'Neck' is absent; runtime will use virtual Neck anchor at Head pivot.",
-        });
+        if (!_asset->canonicalRefPose.buildFromSkeleton(_asset->deformSkeleton, _asset->canonicalRig)) {
+            result.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Warning,
+                "IMP-REFPOSE-01",
+                "Could not capture CanonicalReferencePose from skeleton; falling back to canonical T-Pose.",
+            });
+            _asset->canonicalRefPose = uvw::avatar::CanonicalReferencePose::buildCanonicalTPose();
+        }
+
+        const auto caps = _asset->canonicalRig.computeCapabilities();
+        if (!caps.hasNeck) {
+            result.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Info,
+                "IMP-OPT-NECK",
+                "Optional Core bone 'Neck' is absent; runtime will use virtual Neck anchor at Head pivot.",
+            });
+        }
     }
 
     const auto val = uvw::asset::AvatarAssetValidator::validate(*_asset);

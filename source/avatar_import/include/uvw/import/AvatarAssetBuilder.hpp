@@ -15,6 +15,7 @@ class AvatarAssetBuilder {
 public:
     AvatarAssetBuilder();
 
+    void setOrigin(uvw::asset::AvatarOrigin origin);
     void setIdentity(uvw::asset::AssetIdentity identity);
     void setMetadata(uvw::asset::AssetMetadata metadata);
     void setSourceProvenance(uvw::asset::SourceProvenance provenance);

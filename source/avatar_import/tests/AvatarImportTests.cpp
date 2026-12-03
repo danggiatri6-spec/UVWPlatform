@@ -13,7 +13,9 @@
 #include "uvw/avatar/MathTypes.hpp"
 #include "uvw/avatar/PoseBuffer.hpp"
 #include "uvw/import/AvatarAssetBuilder.hpp"
+#include "uvw/import/GlbVrmImporter.hpp"
 #include "uvw/import/MockAvatarImporters.hpp"
+#include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
 using Catch::Matchers::WithinAbs;
@@ -232,4 +234,134 @@ TEST_CASE("Multiple AvatarInstances share AvatarAsset while isolating Pose, Morp
     const Transform& bHead = instB.poseState().localTransform(headIdx);
     REQUIRE_THAT(bHead.rotation.w, WithinAbs(1.0f, 1e-4f));
     REQUIRE_THAT(instA.poseState().localTransform(headIdx).rotation.w, WithinAbs(headPose.rotation.w, 1e-4f));
+}
+
+TEST_CASE("Real Wavefront ObjImporter parses quad, materials, and creates non-animatable static AvatarInstance", "[import][obj]") {
+    const char* objText = R"(
+# Simple quad with two materials
+v 0.0 0.0 0.0
+v 1.0 0.0 0.0
+v 1.0 1.0 0.0
+v 0.0 1.0 0.0
+vt 0.0 0.0
+vt 1.0 0.0
+vt 1.0 1.0
+vt 0.0 1.0
+vn 0.0 0.0 1.0
+usemtl BodyMat
+f 1/1/1 2/2/1 3/3/1 4/4/1
+)";
+
+    ObjImporter importer;
+    const ImportResult res = importer.importFromMemory(objText);
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+    REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
+    REQUIRE(res.asset->sourceProvenance.sourceFormat == "obj");
+    REQUIRE(res.asset->meshes.size() == 1);
+    REQUIRE(res.asset->meshes[0].positions.size() == 4);
+    REQUIRE(res.asset->meshes[0].indices.size() == 6); // Quad fan-triangulated to 2 triangles
+    REQUIRE(res.asset->materials.size() == 1);
+    REQUIRE(res.asset->materials[0].name == "BodyMat");
+
+    AvatarInstance inst = AvatarInstance::create(res.asset);
+    REQUIRE(inst.isReady());
+    REQUIRE_FALSE(inst.canUseAnimation());
+    REQUIRE_FALSE(inst.canShowBodyMorphUI());
+}
+
+TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and skinning", "[import][glb]") {
+    // Build a minimal valid GLB v2 binary with 15 canonical joints + 1 skinned triangle
+    std::vector<std::uint8_t> bin;
+    auto appendBytes = [&](const void* data, std::size_t sz) {
+        const auto* p = static_cast<const std::uint8_t*>(data);
+        bin.insert(bin.end(), p, p + sz);
+    };
+    const float positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const std::size_t posOffset = bin.size();
+    appendBytes(positions, sizeof(positions));
+
+    const std::uint16_t indices[3] = {0, 1, 2};
+    const std::size_t idxOffset = bin.size();
+    appendBytes(indices, sizeof(indices));
+    while (bin.size() % 4 != 0) bin.push_back(0);
+
+    const std::uint8_t joints[12] = {0,0,0,0, 0,0,0,0, 0,0,0,0};
+    const std::size_t jntOffset = bin.size();
+    appendBytes(joints, sizeof(joints));
+
+    const float weights[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
+    const std::size_t wgtOffset = bin.size();
+    appendBytes(weights, sizeof(weights));
+
+    std::string json = R"({
+      "asset": {"version": "2.0"},
+      "extensions": {"VRM": {"exporterVersion": "unit-test"}},
+      "buffers": [{"byteLength": )" + std::to_string(bin.size()) + R"(}],
+      "bufferViews": [
+        {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
+        {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
+        {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+      ],
+      "accessors": [
+        {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+        {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+        {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
+        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+      ],
+      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
+      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
+      "nodes": [
+        {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
+        {"name": "Spine", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
+        {"name": "Head", "translation": [0, 0.4, 0]},
+        {"name": "LeftUpperArm", "translation": [0.2, 0.3, 0], "children": [4]},
+        {"name": "LeftLowerArm", "translation": [0.3, 0, 0], "children": [5]},
+        {"name": "LeftHand", "translation": [0.25, 0, 0]},
+        {"name": "RightUpperArm", "translation": [-0.2, 0.3, 0], "children": [7]},
+        {"name": "RightLowerArm", "translation": [-0.3, 0, 0], "children": [8]},
+        {"name": "RightHand", "translation": [-0.25, 0, 0]},
+        {"name": "LeftUpperLeg", "translation": [0.1, -0.05, 0], "children": [10]},
+        {"name": "LeftLowerLeg", "translation": [0, -0.45, 0], "children": [11]},
+        {"name": "LeftFoot", "translation": [0, -0.45, 0]},
+        {"name": "RightUpperLeg", "translation": [-0.1, -0.05, 0], "children": [13]},
+        {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
+        {"name": "RightFoot", "translation": [0, -0.45, 0]}
+      ],
+      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]
+    })";
+    while (json.size() % 4 != 0) json.push_back(' ');
+
+    const std::uint32_t totalLen = 12u + 8u + static_cast<std::uint32_t>(json.size()) + 8u + static_cast<std::uint32_t>(bin.size());
+    std::vector<std::uint8_t> glb;
+    auto pushU32 = [&](std::uint32_t v) {
+        glb.push_back(static_cast<std::uint8_t>(v & 0xFFu));
+        glb.push_back(static_cast<std::uint8_t>((v >> 8u) & 0xFFu));
+        glb.push_back(static_cast<std::uint8_t>((v >> 16u) & 0xFFu));
+        glb.push_back(static_cast<std::uint8_t>((v >> 24u) & 0xFFu));
+    };
+    pushU32(0x46546C67u); // "glTF"
+    pushU32(2u);
+    pushU32(totalLen);
+    pushU32(static_cast<std::uint32_t>(json.size()));
+    pushU32(0x4E4F534Au); // "JSON"
+    glb.insert(glb.end(), json.begin(), json.end());
+    pushU32(static_cast<std::uint32_t>(bin.size()));
+    pushU32(0x004E4942u); // "BIN"
+    glb.insert(glb.end(), bin.begin(), bin.end());
+
+    GlbVrmImporter importer(AvatarSourceFormat::VrmBinary);
+    const ImportResult res = importer.importFromBytes(glb);
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+    REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
+    REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
+    REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
+    REQUIRE(res.asset->skinning.size() == 1);
+
+    AvatarInstance inst = AvatarInstance::create(res.asset);
+    REQUIRE(inst.isReady());
+    REQUIRE(inst.canUseAnimation());
+    REQUIRE_FALSE(inst.canShowBodyMorphUI());
 }

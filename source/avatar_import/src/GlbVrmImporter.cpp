@@ -1,0 +1,567 @@
+#include "uvw/import/GlbVrmImporter.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <variant>
+#include <vector>
+
+#include "uvw/import/AvatarAssetBuilder.hpp"
+
+namespace uvw::import {
+
+namespace {
+
+std::uint32_t readU32LE(const std::uint8_t* p) noexcept {
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8u) |
+           (static_cast<std::uint32_t>(p[2]) << 16u) |
+           (static_cast<std::uint32_t>(p[3]) << 24u);
+}
+
+struct JsonNode;
+using JsonArray = std::vector<JsonNode>;
+using JsonObject = std::map<std::string, JsonNode>;
+
+struct JsonNode {
+    std::variant<std::nullptr_t, bool, double, std::string, JsonArray, JsonObject> data{nullptr};
+
+    [[nodiscard]] bool isObject() const noexcept { return std::holds_alternative<JsonObject>(data); }
+    [[nodiscard]] bool isArray() const noexcept { return std::holds_alternative<JsonArray>(data); }
+    [[nodiscard]] bool isString() const noexcept { return std::holds_alternative<std::string>(data); }
+    [[nodiscard]] bool isNumber() const noexcept { return std::holds_alternative<double>(data); }
+
+    [[nodiscard]] const JsonNode* get(std::string_view k) const noexcept {
+        if (const auto* obj = std::get_if<JsonObject>(&data)) {
+            if (auto it = obj->find(std::string(k)); it != obj->end()) {
+                return &it->second;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] std::string asString(std::string_view def = {}) const {
+        if (const auto* s = std::get_if<std::string>(&data)) return *s;
+        return std::string(def);
+    }
+
+    [[nodiscard]] double asNumber(double def = 0.0) const noexcept {
+        if (const auto* n = std::get_if<double>(&data)) return *n;
+        return def;
+    }
+
+    [[nodiscard]] std::int64_t asInt(std::int64_t def = 0) const noexcept {
+        if (const auto* n = std::get_if<double>(&data)) return static_cast<std::int64_t>(*n);
+        return def;
+    }
+};
+
+class MiniJsonParser {
+public:
+    explicit MiniJsonParser(std::string_view src) noexcept : _src(src) {}
+
+    bool parse(JsonNode& out) {
+        skipWs();
+        if (!parseValue(out)) return false;
+        skipWs();
+        return _pos == _src.size();
+    }
+
+private:
+    void skipWs() noexcept {
+        while (_pos < _src.size() && std::isspace(static_cast<unsigned char>(_src[_pos]))) {
+            ++_pos;
+        }
+    }
+
+    bool parseValue(JsonNode& out) {
+        skipWs();
+        if (_pos >= _src.size()) return false;
+        const char c = _src[_pos];
+        if (c == '{') return parseObject(out);
+        if (c == '[') return parseArray(out);
+        if (c == '"') {
+            std::string s;
+            if (!parseString(s)) return false;
+            out.data = std::move(s);
+            return true;
+        }
+        if (c == 't' && _src.substr(_pos, 4) == "true") {
+            _pos += 4;
+            out.data = true;
+            return true;
+        }
+        if (c == 'f' && _src.substr(_pos, 5) == "false") {
+            _pos += 5;
+            out.data = false;
+            return true;
+        }
+        if (c == 'n' && _src.substr(_pos, 4) == "null") {
+            _pos += 4;
+            out.data = nullptr;
+            return true;
+        }
+        const std::string sub(_src.substr(_pos));
+        char* endPtr = nullptr;
+        const double val = std::strtod(sub.c_str(), &endPtr);
+        if (endPtr == sub.c_str() || !std::isfinite(val)) return false;
+        _pos += static_cast<std::size_t>(endPtr - sub.c_str());
+        out.data = val;
+        return true;
+    }
+
+    bool parseString(std::string& out) {
+        if (_pos >= _src.size() || _src[_pos] != '"') return false;
+        ++_pos;
+        out.clear();
+        while (_pos < _src.size()) {
+            const char c = _src[_pos++];
+            if (c == '"') return true;
+            if (c == '\\') {
+                if (_pos >= _src.size()) return false;
+                const char esc = _src[_pos++];
+                switch (esc) {
+                case '"': out += '"'; break;
+                case '\\': out += '\\'; break;
+                case '/': out += '/'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
+                case 'n': out += '\n'; break;
+                case 'r': out += '\r'; break;
+                case 't': out += '\t'; break;
+                default: out += esc; break;
+                }
+            } else {
+                out += c;
+            }
+        }
+        return false;
+    }
+
+    bool parseArray(JsonNode& out) {
+        ++_pos; // '['
+        JsonArray arr;
+        skipWs();
+        if (_pos < _src.size() && _src[_pos] == ']') {
+            ++_pos;
+            out.data = std::move(arr);
+            return true;
+        }
+        while (true) {
+            JsonNode elem;
+            if (!parseValue(elem)) return false;
+            arr.push_back(std::move(elem));
+            skipWs();
+            if (_pos < _src.size() && _src[_pos] == ']') {
+                ++_pos;
+                out.data = std::move(arr);
+                return true;
+            }
+            if (_pos >= _src.size() || _src[_pos] != ',') return false;
+            ++_pos;
+        }
+    }
+
+    bool parseObject(JsonNode& out) {
+        ++_pos; // '{'
+        JsonObject obj;
+        skipWs();
+        if (_pos < _src.size() && _src[_pos] == '}') {
+            ++_pos;
+            out.data = std::move(obj);
+            return true;
+        }
+        while (true) {
+            skipWs();
+            std::string key;
+            if (!parseString(key)) return false;
+            skipWs();
+            if (_pos >= _src.size() || _src[_pos] != ':') return false;
+            ++_pos;
+            JsonNode val;
+            if (!parseValue(val)) return false;
+            obj.emplace(std::move(key), std::move(val));
+            skipWs();
+            if (_pos < _src.size() && _src[_pos] == '}') {
+                ++_pos;
+                out.data = std::move(obj);
+                return true;
+            }
+            if (_pos >= _src.size() || _src[_pos] != ',') return false;
+            ++_pos;
+        }
+    }
+
+    std::string_view _src;
+    std::size_t _pos = 0;
+};
+
+struct AccessorSlice {
+    const std::uint8_t* ptr = nullptr;
+    std::size_t count = 0;
+    std::size_t stride = 0;
+    int componentType = 0;
+    std::string type;
+};
+
+std::optional<AccessorSlice> resolveAccessor(
+    const JsonNode& root,
+    std::span<const std::uint8_t> bin,
+    std::int64_t accessorIdx) {
+    const auto* accessors = root.get("accessors");
+    const auto* views = root.get("bufferViews");
+    if (!accessors || !accessors->isArray() || !views || !views->isArray()) return std::nullopt;
+    const auto& accArr = std::get<JsonArray>(accessors->data);
+    const auto& viewArr = std::get<JsonArray>(views->data);
+    if (accessorIdx < 0 || static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
+
+    const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
+    const auto viewIdx = acc.get("bufferView") ? acc.get("bufferView")->asInt(-1) : -1;
+    if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
+
+    const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
+    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
+    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
+    const std::size_t totalOffset = bvOffset + accOffset;
+    if (totalOffset >= bin.size()) return std::nullopt;
+
+    AccessorSlice slice;
+    slice.ptr = bin.data() + totalOffset;
+    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
+    slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
+    slice.type = acc.get("type") ? acc.get("type")->asString() : "";
+
+    std::size_t compBytes = 4;
+    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
+    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
+    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
+    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
+
+    std::size_t numComps = 1;
+    if (slice.type == "VEC2") numComps = 2;
+    else if (slice.type == "VEC3") numComps = 3;
+    else if (slice.type == "VEC4") numComps = 4;
+
+    const std::size_t elemSize = compBytes * numComps;
+    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
+    slice.stride = (bvStride > 0) ? bvStride : elemSize;
+    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+        return std::nullopt;
+    }
+    return slice;
+}
+
+float readFloat(const std::uint8_t* p) noexcept {
+    float v = 0.0f;
+    std::memcpy(&v, p, sizeof(float));
+    return v;
+}
+
+std::string toLowerAscii(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+uvw::avatar::BoneID matchCanonicalBoneByName(std::string_view rawName) noexcept {
+    const std::string lower = toLowerAscii(rawName);
+    for (const auto& b : uvw::avatar::CanonicalBoneRegistry::allBones()) {
+        if (toLowerAscii(b.name) == lower) {
+            return b.id;
+        }
+    }
+    return uvw::avatar::kInvalidBoneID;
+}
+
+} // namespace
+
+ImportResult GlbVrmImporter::importFromMemory(std::string_view glbBytes) const {
+    return importFromBytes(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(glbBytes.data()), glbBytes.size()));
+}
+
+ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBytes) const {
+    ImportResult fail;
+    if (glbBytes.size() < 20) {
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-HDR-01", "GLB buffer too small."});
+        return fail;
+    }
+    const std::uint32_t magic = readU32LE(glbBytes.data());
+    const std::uint32_t version = readU32LE(glbBytes.data() + 4);
+    const std::uint32_t totalLen = readU32LE(glbBytes.data() + 8);
+    if (magic != 0x46546C67u || version != 2u || totalLen > glbBytes.size()) {
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-HDR-02", "Invalid GLB header or version."});
+        return fail;
+    }
+
+    std::string_view jsonChunk;
+    std::span<const std::uint8_t> binChunk;
+    std::size_t offset = 12;
+    while (offset + 8 <= totalLen) {
+        const std::uint32_t chunkLen = readU32LE(glbBytes.data() + offset);
+        const std::uint32_t chunkType = readU32LE(glbBytes.data() + offset + 4);
+        offset += 8;
+        if (offset + chunkLen > totalLen) {
+            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-CHUNK-01", "Truncated GLB chunk."});
+            return fail;
+        }
+        if (chunkType == 0x4E4F534Au) { // JSON
+            jsonChunk = std::string_view(reinterpret_cast<const char*>(glbBytes.data() + offset), chunkLen);
+        } else if (chunkType == 0x004E4942u) { // BIN
+            binChunk = glbBytes.subspan(offset, chunkLen);
+        }
+        offset += chunkLen;
+    }
+
+    JsonNode root;
+    if (jsonChunk.empty() || !MiniJsonParser(jsonChunk).parse(root) || !root.isObject()) {
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-JSON-01", "Failed to parse GLB JSON chunk."});
+        return fail;
+    }
+
+    const bool isVrm = root.get("extensions") &&
+        (root.get("extensions")->get("VRM") || root.get("extensions")->get("VRMC_vrm"));
+
+    AvatarAssetBuilder builder;
+    builder.setOrigin(uvw::asset::AvatarOrigin::ImportedExternal);
+    builder.setIdentity(uvw::asset::AssetIdentity{"00000000-0000-4000-8000-0000000000f2", "1.0.0", "1.0.0", "1.0.0"});
+    builder.setMetadata(uvw::asset::AssetMetadata{isVrm ? "ImportedVRM" : "ImportedGLB", "External", "", {isVrm ? "vrm" : "gltf"}});
+    builder.setSourceProvenance(uvw::asset::SourceProvenance{isVrm ? "vrm" : "gltf", "2.0", {}});
+
+    // Materials
+    if (const auto* mats = root.get("materials"); mats && mats->isArray()) {
+        for (const auto& m : std::get<JsonArray>(mats->data)) {
+            uvw::asset::MaterialData mat;
+            mat.name = m.get("name") ? m.get("name")->asString("GlbMaterial") : "GlbMaterial";
+            if (const auto* pbr = m.get("pbrMetallicRoughness")) {
+                if (const auto* bcf = pbr->get("baseColorFactor"); bcf && bcf->isArray()) {
+                    const auto& arr = std::get<JsonArray>(bcf->data);
+                    if (arr.size() >= 4) {
+                        mat.baseColorFactor = glm::vec4(
+                            static_cast<float>(arr[0].asNumber(1.0)),
+                            static_cast<float>(arr[1].asNumber(1.0)),
+                            static_cast<float>(arr[2].asNumber(1.0)),
+                            static_cast<float>(arr[3].asNumber(1.0)));
+                    }
+                }
+                if (const auto* mf = pbr->get("metallicFactor")) mat.metallicFactor = static_cast<float>(mf->asNumber(0.0));
+                if (const auto* rf = pbr->get("roughnessFactor")) mat.roughnessFactor = static_cast<float>(rf->asNumber(0.8));
+            }
+            builder.addMaterial(std::move(mat));
+        }
+    } else {
+        uvw::asset::MaterialData defMat;
+        defMat.name = "DefaultGlbMaterial";
+        builder.addMaterial(std::move(defMat));
+    }
+
+    // Skeleton (from skins[0] if present)
+    std::unordered_map<std::int64_t, uvw::avatar::JointIndex> nodeToJoint;
+    std::vector<std::int64_t> skinJointNodes;
+    if (const auto* skins = root.get("skins"); skins && skins->isArray() && !std::get<JsonArray>(skins->data).empty()) {
+        const auto& skin0 = std::get<JsonArray>(skins->data)[0];
+        if (const auto* jointsNode = skin0.get("joints"); jointsNode && jointsNode->isArray()) {
+            for (const auto& jn : std::get<JsonArray>(jointsNode->data)) {
+                skinJointNodes.push_back(jn.asInt(-1));
+            }
+        }
+    }
+
+    if (!skinJointNodes.empty()) {
+        if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
+            const auto& nodeArr = std::get<JsonArray>(nodes->data);
+            std::unordered_map<std::int64_t, std::int64_t> parentNodeMap;
+            for (std::size_t ni = 0; ni < nodeArr.size(); ++ni) {
+                if (const auto* ch = nodeArr[ni].get("children"); ch && ch->isArray()) {
+                    for (const auto& c : std::get<JsonArray>(ch->data)) {
+                        parentNodeMap[c.asInt(-1)] = static_cast<std::int64_t>(ni);
+                    }
+                }
+            }
+            // Add joints in topological order (parents before children)
+            std::vector<std::int64_t> remaining = skinJointNodes;
+            while (!remaining.empty()) {
+                bool progressed = false;
+                std::vector<std::int64_t> nextRemaining;
+                for (const auto nodeIdx : remaining) {
+                    if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodeArr.size()) continue;
+                    const auto pIt = parentNodeMap.find(nodeIdx);
+                    const bool parentIsSkinJoint = (pIt != parentNodeMap.end()) &&
+                        (std::find(skinJointNodes.begin(), skinJointNodes.end(), pIt->second) != skinJointNodes.end());
+                    uvw::avatar::JointIndex parentJoint = uvw::avatar::kInvalidJointIndex;
+                    if (parentIsSkinJoint) {
+                        auto jIt = nodeToJoint.find(pIt->second);
+                        if (jIt == nodeToJoint.end()) {
+                            nextRemaining.push_back(nodeIdx);
+                            continue;
+                        }
+                        parentJoint = jIt->second;
+                    }
+
+                    const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
+                    uvw::avatar::Transform tx;
+                    if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
+                        const auto& a = std::get<JsonArray>(tr->data);
+                        if (a.size() >= 3) tx.translation = {static_cast<float>(a[0].asNumber()), static_cast<float>(a[1].asNumber()), static_cast<float>(a[2].asNumber())};
+                    }
+                    if (const auto* rt = nObj.get("rotation"); rt && rt->isArray()) {
+                        const auto& a = std::get<JsonArray>(rt->data);
+                        if (a.size() >= 4) tx.rotation = glm::normalize(glm::quat(static_cast<float>(a[3].asNumber(1.0)), static_cast<float>(a[0].asNumber()), static_cast<float>(a[1].asNumber()), static_cast<float>(a[2].asNumber())));
+                    }
+                    if (const auto* sc = nObj.get("scale"); sc && sc->isArray()) {
+                        const auto& a = std::get<JsonArray>(sc->data);
+                        if (a.size() >= 3) tx.scale = {static_cast<float>(a[0].asNumber(1.0)), static_cast<float>(a[1].asNumber(1.0)), static_cast<float>(a[2].asNumber(1.0))};
+                    }
+                    const std::string jName = nObj.get("name") ? nObj.get("name")->asString("Joint_" + std::to_string(nodeIdx)) : ("Joint_" + std::to_string(nodeIdx));
+                    const uvw::avatar::JointIndex jIdx = builder.addJoint(jName, parentJoint, tx);
+                    nodeToJoint[nodeIdx] = jIdx;
+                    if (const auto bid = matchCanonicalBoneByName(jName); bid != uvw::avatar::kInvalidBoneID) {
+                        builder.bindCanonicalBone(bid, jIdx);
+                    }
+                    progressed = true;
+                }
+                if (!progressed) break;
+                remaining = std::move(nextRemaining);
+            }
+        }
+    }
+
+    // Meshes & Skinning
+    if (const auto* meshes = root.get("meshes"); meshes && meshes->isArray()) {
+        std::uint32_t meshCounter = 0;
+        for (const auto& m : std::get<JsonArray>(meshes->data)) {
+            const auto* prims = m.get("primitives");
+            if (!prims || !prims->isArray()) continue;
+            for (const auto& prim : std::get<JsonArray>(prims->data)) {
+                const auto* attrs = prim.get("attributes");
+                if (!attrs || !attrs->isObject()) continue;
+                const auto* posAccNode = attrs->get("POSITION");
+                if (!posAccNode) continue;
+
+                const auto posSlice = resolveAccessor(root, binChunk, posAccNode->asInt(-1));
+                if (!posSlice || posSlice->count == 0) continue;
+
+                uvw::asset::MeshData meshData;
+                meshData.name = m.get("name") ? m.get("name")->asString("GlbMesh") : "GlbMesh";
+                meshData.positions.resize(posSlice->count);
+                for (std::size_t i = 0; i < posSlice->count; ++i) {
+                    const auto* p = posSlice->ptr + i * posSlice->stride;
+                    meshData.positions[i] = {readFloat(p), readFloat(p + 4), readFloat(p + 8)};
+                }
+
+                if (const auto* nNode = attrs->get("NORMAL")) {
+                    if (const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
+                        nSlice && nSlice->count == posSlice->count) {
+                        meshData.normals.resize(nSlice->count);
+                        for (std::size_t i = 0; i < nSlice->count; ++i) {
+                            const auto* p = nSlice->ptr + i * nSlice->stride;
+                            meshData.normals[i] = {readFloat(p), readFloat(p + 4), readFloat(p + 8)};
+                        }
+                    }
+                }
+                if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
+                    if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
+                        uvSlice && uvSlice->count == posSlice->count) {
+                        meshData.texCoords0.resize(uvSlice->count);
+                        for (std::size_t i = 0; i < uvSlice->count; ++i) {
+                            const auto* p = uvSlice->ptr + i * uvSlice->stride;
+                            meshData.texCoords0[i] = {readFloat(p), readFloat(p + 4)};
+                        }
+                    }
+                }
+
+                if (const auto* idxNode = prim.get("indices")) {
+                    if (const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1))) {
+                        meshData.indices.resize(iSlice->count);
+                        for (std::size_t i = 0; i < iSlice->count; ++i) {
+                            const auto* p = iSlice->ptr + i * iSlice->stride;
+                            if (iSlice->componentType == 5123) {
+                                meshData.indices[i] = static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8u);
+                            } else if (iSlice->componentType == 5125) {
+                                meshData.indices[i] = readU32LE(p);
+                            } else if (iSlice->componentType == 5121) {
+                                meshData.indices[i] = p[0];
+                            }
+                        }
+                    }
+                } else {
+                    meshData.indices.resize(posSlice->count);
+                    for (std::size_t i = 0; i < posSlice->count; ++i) {
+                        meshData.indices[i] = static_cast<std::uint32_t>(i);
+                    }
+                }
+
+                const auto matIdx = static_cast<std::uint32_t>(prim.get("material") ? prim.get("material")->asInt(0) : 0);
+                meshData.submeshes.push_back(uvw::asset::SubmeshRange{0, static_cast<std::uint32_t>(meshData.indices.size()), matIdx});
+
+                // Skinning (JOINTS_0 + WEIGHTS_0)
+                if (!skinJointNodes.empty()) {
+                    const auto* jNode = attrs->get("JOINTS_0");
+                    const auto* wNode = attrs->get("WEIGHTS_0");
+                    if (jNode && wNode) {
+                        const auto jSlice = resolveAccessor(root, binChunk, jNode->asInt(-1));
+                        const auto wSlice = resolveAccessor(root, binChunk, wNode->asInt(-1));
+                        if (jSlice && wSlice && jSlice->count == posSlice->count && wSlice->count == posSlice->count) {
+                            uvw::asset::SkinningData skin;
+                            skin.meshIndex = meshCounter;
+                            for (std::size_t v = 0; v < posSlice->count; ++v) {
+                                const auto* jp = jSlice->ptr + v * jSlice->stride;
+                                const auto* wp = wSlice->ptr + v * wSlice->stride;
+                                uvw::asset::SkinInfluence infs[4]{};
+                                std::size_t count = 0;
+                                float sum = 0.0f;
+                                for (int k = 0; k < 4; ++k) {
+                                    std::uint32_t rawJ = 0;
+                                    if (jSlice->componentType == 5121) rawJ = jp[k];
+                                    else if (jSlice->componentType == 5123) rawJ = static_cast<std::uint32_t>(jp[k * 2]) | (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
+                                    const float w = readFloat(wp + k * 4);
+                                    if (w > 1e-5f && rawJ < skinJointNodes.size()) {
+                                        if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
+                                            infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
+                                            sum += w;
+                                        }
+                                    }
+                                }
+                                if (count > 0 && sum > 1e-5f) {
+                                    for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
+                                    skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
+                                } else {
+                                    const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
+                                    skin.addVertexInfluences(fallback);
+                                }
+                            }
+                            builder.addSkinning(std::move(skin));
+                        }
+                    }
+                }
+
+                builder.addMesh(std::move(meshData));
+                ++meshCounter;
+            }
+        }
+    }
+
+    return builder.build();
+}
+
+ImportResult GlbVrmImporter::importFromFile(const std::filesystem::path& filePath) const {
+    std::ifstream ifs(filePath, std::ios::binary);
+    if (!ifs.is_open()) {
+        ImportResult fail;
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-OPEN-FAIL", "Failed to open GLB/VRM file: " + filePath.string()});
+        return fail;
+    }
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    return importFromBytes(bytes);
+}
+
+} // namespace uvw::import
