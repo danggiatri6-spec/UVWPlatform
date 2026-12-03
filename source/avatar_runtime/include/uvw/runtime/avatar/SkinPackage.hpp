@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,6 +34,26 @@ struct SkinPackageManifest {
 
 [[nodiscard]] bool parseSkinPackageJson(
     std::string_view jsonText,
+    SkinPackageManifest& out,
+    std::string* errorOut = nullptr);
+
+[[nodiscard]] std::string serializeSkinPackageJson(const SkinPackageManifest& skin);
+
+[[nodiscard]] bool exportSkinPackageFromInstance(
+    const AvatarInstance& source,
+    const std::string& skinId,
+    const std::string& displayName,
+    const std::string& author,
+    SkinPackageManifest& outSkin,
+    std::string* errorOut = nullptr);
+
+[[nodiscard]] bool saveSkinPackageToFile(
+    const std::filesystem::path& filePath,
+    const SkinPackageManifest& skin,
+    std::string* errorOut = nullptr);
+
+[[nodiscard]] bool loadSkinPackageFromFile(
+    const std::filesystem::path& filePath,
     SkinPackageManifest& out,
     std::string* errorOut = nullptr);
 

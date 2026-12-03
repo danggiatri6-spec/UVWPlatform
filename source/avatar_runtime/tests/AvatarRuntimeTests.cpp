@@ -728,3 +728,54 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(deserializeAvatarSaveData(saveJson, loaded, &err));
     REQUIRE(loaded.activeSkinId == "mkt_skin_natural_f01");
 }
+
+TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone SkinPackage file and reload", "[runtime][skin_package]") {
+    auto bodyAsset = makeSharedTestAsset();
+    bodyAsset->origin = AvatarOrigin::NativeMakeHuman;
+    bodyAsset->sourceProvenance.sourceFormat = "native";
+    bodyAsset->nativeManifest.manifestId = "mh_base_m_v1";
+    bodyAsset->nativeManifest.topologyStandard = "makehuman-hm08-v1";
+    bodyAsset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    bodyAsset->nativeManifest.morphTargetSetVersion = "1.0.0";
+    bodyAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    bodyAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+
+    AvatarInstance creatorInst = AvatarInstance::create(bodyAsset);
+    REQUIRE(creatorInst.isReady());
+
+    RuntimeSkinOverride headOv;
+    headOv.targetMaterialIndex = 0;
+    headOv.zone = SkinZone::Head;
+    headOv.baseColorTexture = ResourceRef{"imp_head", "imported/my_head.png", 2048, std::string(64, '1'), "image/png"};
+    headOv.normalTexture = ResourceRef{"imp_head_n", "imported/my_head_nrm.png", 2048, std::string(64, '2'), "image/png"};
+    REQUIRE(creatorInst.appearanceState().setSkinOverride(headOv, *bodyAsset));
+
+    RuntimeSkinOverride bodyOv;
+    bodyOv.targetMaterialIndex = 1;
+    bodyOv.zone = SkinZone::Body;
+    bodyOv.baseColorTexture = ResourceRef{"imp_body", "imported/my_body.png", 2048, std::string(64, '3'), "image/png"};
+    REQUIRE(creatorInst.appearanceState().setSkinOverride(bodyOv, *bodyAsset));
+
+    SkinPackageManifest exported;
+    std::string err;
+    REQUIRE(exportSkinPackageFromInstance(
+        creatorInst, "mkt_custom_skin_01", "My Custom Skin", "CreatorA", exported, &err));
+    REQUIRE(exported.targetTopology == "makehuman-hm08-v1");
+    REQUIRE(exported.headSkin->baseColorUri == "imported/my_head.png");
+    REQUIRE(exported.headSkin->normalUri == "imported/my_head_nrm.png");
+    REQUIRE(exported.bodySkin->baseColorUri == "imported/my_body.png");
+
+    const std::filesystem::path skinFile = "K:/UVW/temp/test_exported_skin.json";
+    REQUIRE(saveSkinPackageToFile(skinFile, exported, &err));
+
+    SkinPackageManifest reloaded;
+    REQUIRE(loadSkinPackageFromFile(skinFile, reloaded, &err));
+    std::error_code ec;
+    std::filesystem::remove(skinFile, ec);
+
+    AvatarInstance buyerInst = AvatarInstance::create(bodyAsset);
+    REQUIRE(applySkinPackage(reloaded, buyerInst, &err));
+    REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->baseColorTexture->uri == "imported/my_head.png");
+    REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->normalTexture->uri == "imported/my_head_nrm.png");
+    REQUIRE(buyerInst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "imported/my_body.png");
+}

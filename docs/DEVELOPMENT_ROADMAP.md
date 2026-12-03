@@ -185,3 +185,4 @@
 - 新增 [SkinPackage.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/SkinPackage.hpp) 与 [SkinPackage.cpp](file:///K:/UVW/source/avatar_runtime/src/SkinPackage.cpp)：支持解析 `MakeSkinStudio` 导出的 `uvw-skin-override-v1` 独立皮肤 JSON，校对 `targetTopology` 后按 `MaterialSemanticRole::HeadSkin` / `BodySkin` 挂载到 `AvatarInstance::appearanceState()`，实现身体与皮肤作为独立商品解耦。
 - 在 [AvatarSaveData.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AvatarSaveData.hpp) / [AvatarSaveData.cpp](file:///K:/UVW/source/avatar_runtime/src/AvatarSaveData.cpp) 增补 `activeSkinId` 持久化字段。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
+- 新增 `exportSkinPackageFromInstance()`、`serializeSkinPackageJson()`、`saveSkinPackageToFile()` 与 `loadSkinPackageFromFile()`：支持将 `AvatarInstance` 上导入的 `HeadSkin` / `BodySkin` 贴图导出并保存为独立 `uvw-skin-override-v1` Skin 商品文件，往返加载测试通过。

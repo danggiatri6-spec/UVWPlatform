@@ -1,7 +1,9 @@
 #include "uvw/runtime/avatar/SkinPackage.hpp"
 
 #include <cctype>
+#include <fstream>
 #include <optional>
+#include <sstream>
 
 namespace uvw::runtime::avatar {
 
@@ -258,6 +260,173 @@ bool parseSkinPackageJson(
 
     out = std::move(parsed);
     return true;
+}
+
+namespace {
+
+std::string escapeSkinJson(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default: out += c; break;
+        }
+    }
+    return out;
+}
+
+void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
+    oss << "{ \"baseColorUri\": \"" << escapeSkinJson(z.baseColorUri) << "\"";
+    if (!z.sha256.empty()) {
+        oss << ", \"sha256\": \"" << escapeSkinJson(z.sha256) << "\"";
+    }
+    if (!z.normalUri.empty()) {
+        oss << ", \"normalUri\": \"" << escapeSkinJson(z.normalUri) << "\"";
+        if (!z.normalSha256.empty()) {
+            oss << ", \"normalSha256\": \"" << escapeSkinJson(z.normalSha256) << "\"";
+        }
+    }
+    if (!z.metallicRoughnessUri.empty()) {
+        oss << ", \"metallicRoughnessUri\": \"" << escapeSkinJson(z.metallicRoughnessUri) << "\"";
+        if (!z.metallicRoughnessSha256.empty()) {
+            oss << ", \"metallicRoughnessSha256\": \"" << escapeSkinJson(z.metallicRoughnessSha256) << "\"";
+        }
+    }
+    oss << " }";
+}
+
+SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov) {
+    SkinZoneSpec spec;
+    if (ov.baseColorTexture) {
+        spec.baseColorUri = ov.baseColorTexture->uri;
+        spec.sha256 = ov.baseColorTexture->sha256;
+    }
+    if (ov.normalTexture) {
+        spec.normalUri = ov.normalTexture->uri;
+        spec.normalSha256 = ov.normalTexture->sha256;
+    }
+    if (ov.metallicRoughnessTexture) {
+        spec.metallicRoughnessUri = ov.metallicRoughnessTexture->uri;
+        spec.metallicRoughnessSha256 = ov.metallicRoughnessTexture->sha256;
+    }
+    return spec;
+}
+
+} // namespace
+
+std::string serializeSkinPackageJson(const SkinPackageManifest& skin) {
+    std::ostringstream oss;
+    oss << "{\n"
+        << "  \"format\": \"" << escapeSkinJson(skin.format) << "\",\n"
+        << "  \"layout\": \"" << escapeSkinJson(skin.layout) << "\",\n"
+        << "  \"skinId\": \"" << escapeSkinJson(skin.skinId) << "\",\n"
+        << "  \"displayName\": \"" << escapeSkinJson(skin.displayName) << "\",\n"
+        << "  \"author\": \"" << escapeSkinJson(skin.author) << "\",\n"
+        << "  \"targetTopology\": \"" << escapeSkinJson(skin.targetTopology) << "\",\n"
+        << "  \"zones\": {\n";
+    bool firstZone = true;
+    if (skin.headSkin.has_value()) {
+        oss << "    \"HeadSkin\": ";
+        writeZoneJson(oss, *skin.headSkin);
+        firstZone = false;
+    }
+    if (skin.bodySkin.has_value()) {
+        if (!firstZone) oss << ",\n";
+        oss << "    \"BodySkin\": ";
+        writeZoneJson(oss, *skin.bodySkin);
+    }
+    oss << "\n  }\n}\n";
+    return oss.str();
+}
+
+bool exportSkinPackageFromInstance(
+    const AvatarInstance& source,
+    const std::string& skinId,
+    const std::string& displayName,
+    const std::string& author,
+    SkinPackageManifest& outSkin,
+    std::string* errorOut) {
+    if (!source.isReady() || !source.asset()) {
+        if (errorOut) *errorOut = "AvatarInstance is not ready.";
+        return false;
+    }
+
+    const auto& asset = *source.asset();
+    SkinPackageManifest pkg;
+    pkg.format = "uvw-skin-override-v1";
+    pkg.layout = "two-part";
+    pkg.skinId = skinId;
+    pkg.displayName = displayName;
+    pkg.author = author;
+    pkg.targetTopology = asset.nativeManifest.topologyStandard;
+
+    if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
+        if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {
+            if (ov->baseColorTexture) {
+                pkg.headSkin = zoneFromOverride(*ov);
+            }
+        }
+    }
+    if (const auto bodyIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin)) {
+        if (const auto* ov = source.appearanceState().findSkinOverride(*bodyIdx)) {
+            if (ov->baseColorTexture) {
+                pkg.bodySkin = zoneFromOverride(*ov);
+            }
+        }
+    }
+
+    if (!pkg.headSkin.has_value() && !pkg.bodySkin.has_value()) {
+        if (errorOut) *errorOut = "No active HeadSkin or BodySkin textures found on AvatarInstance.";
+        return false;
+    }
+
+    outSkin = std::move(pkg);
+    return true;
+}
+
+bool saveSkinPackageToFile(
+    const std::filesystem::path& filePath,
+    const SkinPackageManifest& skin,
+    std::string* errorOut) {
+    if (!skin.headSkin.has_value() && !skin.bodySkin.has_value()) {
+        if (errorOut) *errorOut = "Cannot save empty SkinPackageManifest.";
+        return false;
+    }
+    std::error_code ec;
+    if (filePath.has_parent_path()) {
+        std::filesystem::create_directories(filePath.parent_path(), ec);
+    }
+    std::ofstream ofs(filePath, std::ios::binary | std::ios::trunc);
+    if (!ofs.is_open()) {
+        if (errorOut) *errorOut = "Failed to open skin package file for writing.";
+        return false;
+    }
+    const std::string json = serializeSkinPackageJson(skin);
+    ofs.write(json.data(), static_cast<std::streamsize>(json.size()));
+    if (!ofs.good()) {
+        if (errorOut) *errorOut = "Failed while writing skin package file.";
+        return false;
+    }
+    return true;
+}
+
+bool loadSkinPackageFromFile(
+    const std::filesystem::path& filePath,
+    SkinPackageManifest& out,
+    std::string* errorOut) {
+    std::ifstream ifs(filePath, std::ios::binary);
+    if (!ifs.is_open()) {
+        if (errorOut) *errorOut = "Failed to open skin package file for reading.";
+        return false;
+    }
+    std::ostringstream ss;
+    ss << ifs.rdbuf();
+    return parseSkinPackageJson(ss.str(), out, errorOut);
 }
 
 bool applySkinPackage(
