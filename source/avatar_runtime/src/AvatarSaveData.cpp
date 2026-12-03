@@ -154,6 +154,7 @@ std::string serializeAvatarSaveData(const AvatarSaveData& data) {
         << "\"origin\":\"" << uvw::asset::toString(data.origin) << "\","
         << "\"assetVersion\":\"" << escapeJson(data.assetVersion) << "\","
         << "\"morphParamVersion\":\"" << escapeJson(data.morphParamVersion) << "\","
+        << "\"activeSkinId\":\"" << escapeJson(data.activeSkinId) << "\","
         << "\"morphWeights\":";
     writeFloatMap(oss, data.morphWeights);
     oss << ",\"expressionWeights\":";
@@ -217,6 +218,11 @@ bool deserializeAvatarSaveData(
                     return false;
                 }
                 hasMorphParamVersion = true;
+            } else if (key == "activeSkinId") {
+                if (!cur.parseString(parsed.activeSkinId)) {
+                    if (errorOut) *errorOut = "Invalid activeSkinId string.";
+                    return false;
+                }
             } else if (key == "morphWeights") {
                 if (!cur.parseFloatMap(parsed.morphWeights)) {
                     if (errorOut) *errorOut = "Invalid morphWeights map.";

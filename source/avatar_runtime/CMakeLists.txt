@@ -18,6 +18,7 @@ add_library(uvw_avatar_runtime STATIC
     src/RuntimeMorphEvaluator.cpp
     src/RuntimeMorphState.cpp
     src/RuntimePoseState.cpp
+    src/SkinPackage.cpp
 )
 
 add_library(uvw::avatar_runtime ALIAS uvw_avatar_runtime)

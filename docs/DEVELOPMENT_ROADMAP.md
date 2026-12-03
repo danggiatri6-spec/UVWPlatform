@@ -177,3 +177,11 @@
   - `LipSyncDriver`：标准 15 Viseme（`viseme.sil` ~ `viseme.ou`）+ 音频振幅包络回退模式，联动 `Jaw` 骨骼张合；
   - `FacialAnimator` 三层优先级混合（Base → Speech → Mood/Override，说话时自动衰减嘴部冲突情绪权重）。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
+
+
+---
+
+## Milestone 1D-3F：SL-style 独立皮肤包加载器（`SkinPackage`）与存档持久化（已完成）
+- 新增 [SkinPackage.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/SkinPackage.hpp) 与 [SkinPackage.cpp](file:///K:/UVW/source/avatar_runtime/src/SkinPackage.cpp)：支持解析 `MakeSkinStudio` 导出的 `uvw-skin-override-v1` 独立皮肤 JSON，校对 `targetTopology` 后按 `MaterialSemanticRole::HeadSkin` / `BodySkin` 挂载到 `AvatarInstance::appearanceState()`，实现身体与皮肤作为独立商品解耦。
+- 在 [AvatarSaveData.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/AvatarSaveData.hpp) / [AvatarSaveData.cpp](file:///K:/UVW/source/avatar_runtime/src/AvatarSaveData.cpp) 增补 `activeSkinId` 持久化字段。
+- Debug / Release 双版本 `ctest` `4/4` 全部通过。

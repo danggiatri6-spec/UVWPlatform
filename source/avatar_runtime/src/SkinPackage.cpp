@@ -1,0 +1,310 @@
+#include "uvw/runtime/avatar/SkinPackage.hpp"
+
+#include <cctype>
+#include <optional>
+
+namespace uvw::runtime::avatar {
+
+namespace {
+
+class SkinJsonCursor {
+public:
+    explicit SkinJsonCursor(std::string_view text) noexcept : _text(text) {}
+
+    void skipWs() noexcept {
+        while (_pos < _text.size() && std::isspace(static_cast<unsigned char>(_text[_pos]))) {
+            ++_pos;
+        }
+    }
+
+    bool consume(char expected) noexcept {
+        skipWs();
+        if (_pos < _text.size() && _text[_pos] == expected) {
+            ++_pos;
+            return true;
+        }
+        return false;
+    }
+
+    bool peek(char expected) noexcept {
+        skipWs();
+        return _pos < _text.size() && _text[_pos] == expected;
+    }
+
+    bool parseString(std::string& out) {
+        skipWs();
+        if (_pos >= _text.size() || _text[_pos] != '"') {
+            return false;
+        }
+        ++_pos;
+        out.clear();
+        while (_pos < _text.size()) {
+            const char c = _text[_pos++];
+            if (c == '"') {
+                return true;
+            }
+            if (c == '\\') {
+                if (_pos >= _text.size()) {
+                    return false;
+                }
+                const char esc = _text[_pos++];
+                switch (esc) {
+                case '"': out += '"'; break;
+                case '\\': out += '\\'; break;
+                case '/': out += '/'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
+                case 'n': out += '\n'; break;
+                case 'r': out += '\r'; break;
+                case 't': out += '\t'; break;
+                default: return false;
+                }
+            } else {
+                out += c;
+            }
+        }
+        return false;
+    }
+
+    bool skipValue() {
+        skipWs();
+        if (_pos >= _text.size()) return false;
+        const char c = _text[_pos];
+        if (c == '"') {
+            std::string dummy;
+            return parseString(dummy);
+        }
+        if (c == '{') {
+            consume('{');
+            if (consume('}')) return true;
+            while (true) {
+                std::string k;
+                if (!parseString(k) || !consume(':') || !skipValue()) return false;
+                if (consume('}')) return true;
+                if (!consume(',')) return false;
+            }
+        }
+        if (c == '[') {
+            consume('[');
+            if (consume(']')) return true;
+            while (true) {
+                if (!skipValue()) return false;
+                if (consume(']')) return true;
+                if (!consume(',')) return false;
+            }
+        }
+        while (_pos < _text.size() && _text[_pos] != ',' && _text[_pos] != '}' && _text[_pos] != ']' &&
+               !std::isspace(static_cast<unsigned char>(_text[_pos]))) {
+            ++_pos;
+        }
+        return true;
+    }
+
+    bool parseZone(SkinZoneSpec& out) {
+        if (!consume('{')) return false;
+        if (consume('}')) return true;
+        while (true) {
+            std::string k;
+            if (!parseString(k) || !consume(':')) return false;
+            if (k == "baseColorUri") {
+                if (!parseString(out.baseColorUri)) return false;
+            } else if (k == "sha256") {
+                if (!parseString(out.sha256)) return false;
+            } else if (k == "normalUri") {
+                if (!parseString(out.normalUri)) return false;
+            } else if (k == "normalSha256") {
+                if (!parseString(out.normalSha256)) return false;
+            } else if (k == "metallicRoughnessUri") {
+                if (!parseString(out.metallicRoughnessUri)) return false;
+            } else if (k == "metallicRoughnessSha256") {
+                if (!parseString(out.metallicRoughnessSha256)) return false;
+            } else {
+                if (!skipValue()) return false;
+            }
+            if (consume('}')) return true;
+            if (!consume(',')) return false;
+        }
+    }
+
+private:
+    std::string_view _text;
+    std::size_t _pos = 0;
+};
+
+std::optional<std::uint32_t> findMaterialByRole(
+    const uvw::asset::AvatarAsset& asset,
+    uvw::asset::MaterialSemanticRole role) noexcept {
+    for (std::uint32_t i = 0; i < asset.materials.size(); ++i) {
+        if (asset.materials[i].semanticRole == role) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+RuntimeSkinOverride buildOverride(
+    std::uint32_t materialIdx,
+    SkinZone zone,
+    const std::string& prefixId,
+    const SkinZoneSpec& spec) {
+    RuntimeSkinOverride ov;
+    ov.targetMaterialIndex = materialIdx;
+    ov.zone = zone;
+    ov.baseColorTexture = uvw::asset::ResourceRef{
+        prefixId + "_albedo",
+        spec.baseColorUri,
+        0,
+        spec.sha256,
+        "image/png",
+    };
+    if (!spec.normalUri.empty()) {
+        ov.normalTexture = uvw::asset::ResourceRef{
+            prefixId + "_normal",
+            spec.normalUri,
+            0,
+            spec.normalSha256,
+            "image/png",
+        };
+    }
+    if (!spec.metallicRoughnessUri.empty()) {
+        ov.metallicRoughnessTexture = uvw::asset::ResourceRef{
+            prefixId + "_mr",
+            spec.metallicRoughnessUri,
+            0,
+            spec.metallicRoughnessSha256,
+            "image/png",
+        };
+    }
+    return ov;
+}
+
+} // namespace
+
+bool parseSkinPackageJson(
+    std::string_view jsonText,
+    SkinPackageManifest& out,
+    std::string* errorOut) {
+    SkinPackageManifest parsed;
+    SkinJsonCursor cur(jsonText);
+    if (!cur.consume('{')) {
+        if (errorOut) *errorOut = "Expected '{' at start of SkinPackage JSON.";
+        return false;
+    }
+
+    if (!cur.peek('}')) {
+        while (true) {
+            std::string key;
+            if (!cur.parseString(key) || !cur.consume(':')) {
+                if (errorOut) *errorOut = "Malformed key/colon in SkinPackage JSON.";
+                return false;
+            }
+            if (key == "format") {
+                if (!cur.parseString(parsed.format)) return false;
+            } else if (key == "layout") {
+                if (!cur.parseString(parsed.layout)) return false;
+            } else if (key == "skinId") {
+                if (!cur.parseString(parsed.skinId)) return false;
+            } else if (key == "displayName") {
+                if (!cur.parseString(parsed.displayName)) return false;
+            } else if (key == "author") {
+                if (!cur.parseString(parsed.author)) return false;
+            } else if (key == "targetTopology") {
+                if (!cur.parseString(parsed.targetTopology)) return false;
+            } else if (key == "zones") {
+                if (!cur.consume('{')) {
+                    if (errorOut) *errorOut = "Expected '{' for zones.";
+                    return false;
+                }
+                if (!cur.peek('}')) {
+                    while (true) {
+                        std::string zoneName;
+                        if (!cur.parseString(zoneName) || !cur.consume(':')) return false;
+                        if (zoneName == "HeadSkin") {
+                            SkinZoneSpec spec;
+                            if (!cur.parseZone(spec)) return false;
+                            parsed.headSkin = std::move(spec);
+                        } else if (zoneName == "BodySkin") {
+                            SkinZoneSpec spec;
+                            if (!cur.parseZone(spec)) return false;
+                            parsed.bodySkin = std::move(spec);
+                        } else {
+                            if (!cur.skipValue()) return false;
+                        }
+                        if (cur.consume('}')) break;
+                        if (!cur.consume(',')) return false;
+                    }
+                } else {
+                    cur.consume('}');
+                }
+            } else {
+                if (!cur.skipValue()) return false;
+            }
+
+            if (cur.consume('}')) break;
+            if (!cur.consume(',')) return false;
+        }
+    } else {
+        cur.consume('}');
+    }
+
+    if (parsed.format != "uvw-skin-override-v1") {
+        if (errorOut) *errorOut = "Unsupported SkinPackage format: " + parsed.format;
+        return false;
+    }
+    if (!parsed.headSkin.has_value() && !parsed.bodySkin.has_value()) {
+        if (errorOut) *errorOut = "SkinPackage must contain at least HeadSkin or BodySkin.";
+        return false;
+    }
+
+    out = std::move(parsed);
+    return true;
+}
+
+bool applySkinPackage(
+    const SkinPackageManifest& skin,
+    AvatarInstance& target,
+    std::string* errorOut) {
+    if (!target.isReady() || !target.asset()) {
+        if (errorOut) *errorOut = "AvatarInstance is not ready.";
+        return false;
+    }
+    const auto& asset = *target.asset();
+    if (!skin.targetTopology.empty() &&
+        asset.nativeManifest.topologyStandard != skin.targetTopology) {
+        if (errorOut) {
+            *errorOut = "SkinPackage targetTopology '" + skin.targetTopology +
+                        "' mismatches body topology '" + asset.nativeManifest.topologyStandard + "'.";
+        }
+        return false;
+    }
+
+    const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
+    if (skin.headSkin.has_value()) {
+        const auto headMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
+        if (!headMat.has_value()) {
+            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::HeadSkin slot.";
+            return false;
+        }
+        if (!target.appearanceState().setSkinOverride(
+                buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
+            if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
+            return false;
+        }
+    }
+    if (skin.bodySkin.has_value()) {
+        const auto bodyMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
+        if (!bodyMat.has_value()) {
+            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
+            return false;
+        }
+        if (!target.appearanceState().setSkinOverride(
+                buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
+            if (errorOut) *errorOut = "Failed to apply BodySkin override.";
+            return false;
+        }
+    }
+
+    return true;
+}
+
+} // namespace uvw::runtime::avatar

@@ -10,6 +10,7 @@
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
+#include "uvw/runtime/avatar/SkinPackage.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
 static_assert(!std::is_copy_assignable_v<uvw::runtime::avatar::AvatarInstance>);
@@ -669,4 +670,61 @@ TEST_CASE("18. FacialAnimator blink, EyeGaze clamping, LipSync Visemes, and Jaw/
     REQUIRE(facial.eyeGaze().currentPitchRadians() <= glm::radians(20.0f) + 1e-4f);
     REQUIRE(facial.eyeGaze().currentYawRadians() <= glm::radians(30.0f) + 1e-4f);
     REQUIRE(std::abs(inst.poseState().localTransform(lEye).rotation.w) < 1.0f);
+}
+
+TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, applies HeadSkin/BodySkin, and persists activeSkinId", "[runtime][skin_package]") {
+    const std::string skinJson = R"({
+      "format": "uvw-skin-override-v1",
+      "layout": "two-part",
+      "skinId": "mkt_skin_natural_f01",
+      "displayName": "Natural Female 01",
+      "targetTopology": "makehuman-hm08-v1",
+      "zones": {
+        "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa" },
+        "BodySkin": { "baseColorUri": "skins/f01/skin_body_2048.png", "sha256": "bbbb" }
+      }
+    })";
+
+    SkinPackageManifest skin;
+    std::string err;
+    REQUIRE(parseSkinPackageJson(skinJson, skin, &err));
+    REQUIRE(skin.skinId == "mkt_skin_natural_f01");
+    REQUIRE(skin.headSkin.has_value());
+    REQUIRE(skin.bodySkin.has_value());
+
+    auto bodyAsset = makeSharedTestAsset();
+    bodyAsset->origin = AvatarOrigin::NativeMakeHuman;
+    bodyAsset->sourceProvenance.sourceFormat = "native";
+    bodyAsset->nativeManifest.manifestId = "mh_base_f_v1";
+    bodyAsset->nativeManifest.topologyStandard = "makehuman-hm08-v1";
+    bodyAsset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    bodyAsset->nativeManifest.morphTargetSetVersion = "1.0.0";
+
+    bodyAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    bodyAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    MaterialData teethMat;
+    teethMat.name = "Teeth";
+    teethMat.semanticRole = MaterialSemanticRole::Teeth;
+    bodyAsset->materials.push_back(teethMat);
+
+    AvatarInstance inst = AvatarInstance::create(bodyAsset);
+    REQUIRE(inst.isReady());
+    REQUIRE(applySkinPackage(skin, inst, &err));
+    REQUIRE(inst.appearanceState().skinOverrides().size() == 2);
+    REQUIRE(inst.appearanceState().findSkinOverride(0)->baseColorTexture->uri == "skins/f01/skin_head_2048.png");
+    REQUIRE(inst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "skins/f01/skin_body_2048.png");
+    REQUIRE(inst.appearanceState().findSkinOverride(2) == nullptr); // Teeth untouched
+
+    // Topology mismatch rejected
+    SkinPackageManifest wrongTopo = skin;
+    wrongTopo.targetTopology = "other-mesh-v2";
+    REQUIRE_FALSE(applySkinPackage(wrongTopo, inst, &err));
+
+    // SaveData preserves activeSkinId
+    AvatarSaveData save = inst.exportSaveData();
+    save.activeSkinId = skin.skinId;
+    const std::string saveJson = serializeAvatarSaveData(save);
+    AvatarSaveData loaded;
+    REQUIRE(deserializeAvatarSaveData(saveJson, loaded, &err));
+    REQUIRE(loaded.activeSkinId == "mkt_skin_natural_f01");
 }
