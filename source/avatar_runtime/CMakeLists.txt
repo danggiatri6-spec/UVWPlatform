@@ -13,6 +13,7 @@ add_library(uvw_avatar_runtime STATIC
     src/AvatarInstance.cpp
     src/AvatarSaveData.cpp
     src/ClothingFitEvaluator.cpp
+    src/FacialAnimator.cpp
     src/RuntimeAppearanceState.cpp
     src/RuntimeMorphEvaluator.cpp
     src/RuntimeMorphState.cpp

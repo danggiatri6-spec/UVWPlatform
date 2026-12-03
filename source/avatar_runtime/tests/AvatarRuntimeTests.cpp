@@ -9,6 +9,7 @@
 
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
+#include "uvw/runtime/avatar/FacialAnimator.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
 static_assert(!std::is_copy_assignable_v<uvw::runtime::avatar::AvatarInstance>);
@@ -600,4 +601,72 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     // Vertex 1 is midpoint of body v0 (0,0,0) and v1 (1,0,0) -> x = 0.5, z = 0.07
     REQUIRE_THAT(fittedPos[1].x, WithinAbs(0.5f, 1e-5f));
     REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
+}
+
+TEST_CASE("18. FacialAnimator blink, EyeGaze clamping, LipSync Visemes, and Jaw/Eye bone driving", "[runtime][facial]") {
+    auto asset = makeSharedTestAsset();
+    asset->origin = AvatarOrigin::NativeMakeHuman;
+    asset->sourceProvenance.sourceFormat = "native";
+    asset->nativeManifest.manifestId = "mh_face_v1";
+    asset->nativeManifest.topologyStandard = "makehuman-base-v1";
+    asset->nativeManifest.skeletonStandard = "uvw-canonical-56";
+    asset->nativeManifest.morphTargetSetVersion = "1.0.0";
+    asset->nativeManifest.hasFaceMorphSliders = true;
+
+    // Add LeftEye, RightEye, Jaw to deformSkeleton + bindPose + canonicalRig
+    const JointIndex head = asset->canonicalRig.findJoint(CanonicalBones::Head);
+    const JointIndex lEye = asset->deformSkeleton.addJoint("LeftEye", head, Transform{{0.03f, 0.08f, 0.08f}});
+    const JointIndex rEye = asset->deformSkeleton.addJoint("RightEye", head, Transform{{-0.03f, 0.08f, 0.08f}});
+    const JointIndex jaw = asset->deformSkeleton.addJoint("Jaw", head, Transform{{0.0f, 0.02f, 0.04f}});
+    asset->canonicalRig.bind(CanonicalBones::LeftEye, lEye);
+    asset->canonicalRig.bind(CanonicalBones::RightEye, rEye);
+    asset->canonicalRig.bind(CanonicalBones::Jaw, jaw);
+    REQUIRE(asset->bindPose.buildFromSkeleton(asset->deformSkeleton));
+
+    // Add blink_left, blink_right, viseme.aa expressions
+    LogicalExpression blinkL;
+    blinkL.expressionId = "blink_left";
+    blinkL.bindings = {{"head.smile", 1.0f}};
+    LogicalExpression blinkR;
+    blinkR.expressionId = "blink_right";
+    blinkR.bindings = {{"head.smile", 1.0f}};
+    LogicalExpression visAa;
+    visAa.expressionId = "viseme.aa";
+    visAa.bindings = {{"teeth.smile", 1.0f}};
+    asset->expressions.push_back(blinkL);
+    asset->expressions.push_back(blinkR);
+    asset->expressions.push_back(visAa);
+
+    AvatarInstance inst = AvatarInstance::create(asset);
+    REQUIRE(inst.isReady());
+    REQUIRE(inst.capabilities().rig.hasEyes);
+    REQUIRE(inst.capabilities().rig.hasJaw);
+
+    FacialAnimator facial;
+    facial.blink().triggerBlink();
+    // Extreme look direction should clamp to Pitch +/-20 deg, Yaw +/-30 deg
+    facial.eyeGaze().setLookDirection(glm::vec3{10.0f, 10.0f, 0.1f});
+    facial.lipSync().setTargetViseme(Viseme::Aa, 1.0f);
+    facial.setMoodExpression("happy", 1.0f, true);
+
+    for (int step = 0; step < 30; ++step) {
+        facial.update(0.002f, inst); // total 60ms -> mid-blink, eyes & jaw approaching target
+    }
+
+    // Blink active at 60ms (~33% of 180ms blink duration -> near peak)
+    REQUIRE(*inst.morphState().expressionWeight("blink_left") > 0.8f);
+    REQUIRE(*inst.morphState().expressionWeight("blink_right") > 0.8f);
+
+    // Viseme Aa active and Jaw bone rotated open
+    REQUIRE(*inst.morphState().expressionWeight("viseme.aa") > 0.5f);
+    REQUIRE(facial.lipSync().jawOpenRadians() > 0.05f);
+    REQUIRE(inst.poseState().localTransform(jaw).rotation.x > 0.01f);
+
+    // Mood expression attenuated while speaking
+    REQUIRE(*inst.morphState().expressionWeight("happy") < 0.7f);
+
+    // Eye gaze clamped within physiological limits (<= 20 deg pitch, <= 30 deg yaw)
+    REQUIRE(facial.eyeGaze().currentPitchRadians() <= glm::radians(20.0f) + 1e-4f);
+    REQUIRE(facial.eyeGaze().currentYawRadians() <= glm::radians(30.0f) + 1e-4f);
+    REQUIRE(std::abs(inst.poseState().localTransform(lEye).rotation.w) < 1.0f);
 }

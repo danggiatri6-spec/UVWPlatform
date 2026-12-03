@@ -166,3 +166,14 @@
 - 在 [AppearanceData.hpp](file:///K:/UVW/source/avatar_asset/include/uvw/asset/AppearanceData.hpp) 新增 `ClothingVertexFit` 与 `ClothingFitBinding`（MakeHuman `.mhclo` 重心表面拟合机制），并在 [AvatarAssetValidator.cpp](file:///K:/UVW/source/avatar_asset/src/AvatarAssetValidator.cpp) 增加网格索引、顶点数量与重心权重归一化校验。
 - 新增 [ClothingFitEvaluator.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/ClothingFitEvaluator.hpp) / [ClothingFitEvaluator.cpp](file:///K:/UVW/source/avatar_runtime/src/ClothingFitEvaluator.cpp) 及 `AvatarInstance::evaluateClothingPositions()`：服装自动跟随人体 Morph 变形结果 + 法线偏移实时更新。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
+
+
+---
+
+## Milestone 1D-3E：面部动画系统（`FacialAnimator`）（已完成）
+- 新增 [FacialAnimator.hpp](file:///K:/UVW/source/avatar_runtime/include/uvw/runtime/avatar/FacialAnimator.hpp) 与 [FacialAnimator.cpp](file:///K:/UVW/source/avatar_runtime/src/FacialAnimator.cpp)，融合 Overte 与 VRChat 设计经验：
+  - `ProceduralBlink`：自然眨眼曲线（35% 快速闭眼 + 65% 平滑睁眼 + 随机间隔）；
+  - `EyeGazeController`：LookAt + 空闲微眼跳（Micro-Saccade），限位 Pitch ±20° / Yaw ±30°，驱动 `LeftEye`/`RightEye` 骨骼与眼睑微动；
+  - `LipSyncDriver`：标准 15 Viseme（`viseme.sil` ~ `viseme.ou`）+ 音频振幅包络回退模式，联动 `Jaw` 骨骼张合；
+  - `FacialAnimator` 三层优先级混合（Base → Speech → Mood/Override，说话时自动衰减嘴部冲突情绪权重）。
+- Debug / Release 双版本 `ctest` `4/4` 全部通过。
