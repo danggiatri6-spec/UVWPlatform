@@ -353,7 +353,9 @@ HFMModel::Pointer makeRawModel(
     model->originalURL = QStringLiteral("uvw-memory://avatar");
     model->offset = glm::mat4(1.0f);
     model->neckPivot = glm::vec3(0.0f);
-    model->hasSkeletonJoints = true;
+    // Match Overte's static OBJ path: the synthetic root is present for Model setup,
+    // but the mesh is not advertised as a deform-skeleton skinned model.
+    model->hasSkeletonJoints = false;
     model->meshExtents.reset();
     model->bindExtents.reset();
 
