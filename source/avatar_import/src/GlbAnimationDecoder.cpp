@@ -275,6 +275,11 @@ GlbAnimationDecodeResult decodeGlbAnimations(std::span<const std::uint8_t> bytes
             if (!validValues) { diagnostic(out, DiagnosticSeverity::Warning, "GLB-ANIM-VALUES", "Animation channel contains non-finite values or a zero-length quaternion."); continue; }
             clip.durationSeconds = std::max(clip.durationSeconds, times.back());
         }
+        clip.tracks.erase(
+            std::remove_if(clip.tracks.begin(), clip.tracks.end(), [](const auto& track) {
+                return track.translations.empty() && track.rotations.empty() && track.scales.empty();
+            }),
+            clip.tracks.end());
         if (!clip.tracks.empty() && uvw::runtime::avatar::validateAnimationClip(clip)) {
             out.clips.push_back(std::move(clip));
         } else if (!clip.tracks.empty()) {
