@@ -12,7 +12,7 @@
 | **Milestone 2A-1** | Overte Renderer 技术调查与最小验证 | **已完成** | 完成 Overte 渲染链路初步调研与文档记录。 |
 | **Milestone 2A-2** | `AvatarRenderBridge` 集成与 Mock 单测 | **已完成** | `source/avatar_render_bridge` 接入构建，Debug/Release CTest `5/5` 通过；**注：仅使用 `RecordingBackend` Mock，非真实 GPU 渲染**。 |
 | **Milestone 2A-3** | Overte API 源码核验与后端设计收敛 | **已完成** | 基于官方 Overte `3b8f0feff1ef95a14d8d18030dee7601826138ba` 完成核验，纠正了 `ModelMeshPartPayload`、`GeometryResource::setGeometryDefinition`、`updateClusterBuffer` 与 `setBlendshapeBuffer` 的接口假设。 |
-| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **下一阶段（待启动）** | **首要任务**：解决 Overte 宿主侧内存 Geometry 注入入口与资源生命周期；随后完成 UVW-to-HFM 转换、`Model::addToScene` 静态显示、per-mesh cluster skinning、blendshape GPU buffer 转换，以及真实人体模型渲染与硬件性能基线采集。 |
+| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **进行中：Spike 1 补丁已提交，待本地宿主编译验证** | 已在 `integrations/overte/` 准备固定 Overte commit 的受控内存 Geometry 补丁，增加 `ModelCache::createGeometryFromProcessedHFMModel` 与 `Model::setGeometryFromMemory`；尚未应用、编译或真实场景验证。下一步先验证补丁，再实现 UVW-to-HFM 转换与静态显示。 |
 
 ---
 
@@ -23,7 +23,7 @@
   - `K:\UVW` 纯 C++20 Avatar 源码与测试基线（Debug/Release CTest `5/5` 通过，Python Validator `15/15` 通过）；
   - Milestone 2A-1 ~ 2A-3：完成 `AvatarRenderBridge` 通用接口（Mock 单测）与 Overte 真实 API 核验设计。
 - **未完成（本阶段剩余关键动作 -> Milestone 2A-4）**：
-  1. **Geometry 注入与资源生命周期（首要突破口）**：明确 `GeometryResource::setGeometryDefinition`（`protected` / `ModelCache` 为 `friend`）及 `Model::_renderWatcher` 的受控内存注入方案（或正式 `ModelLoader`/Serializer 路径），确保 `Model` 正确创建、挂载与销毁。
+  1. **Geometry 注入与资源生命周期（Spike 1 已准备）**：`integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch` 增加受控 HFM Geometry 工厂与 Model 内存安装接口；固定版本应用脚本见 `integrations/overte/scripts/apply-inmemory-geometry-patch.ps1`。当前状态仅为补丁已提交，必须先通过 Overte 宿主编译和生命周期测试。
   2. **最小 `UVW -> HFM/Geometry` 转换与静态显示**：验证真实 Overte Scene 中三角形/静态网格注册、显示与销毁（不伪造独立 `ModelMeshPartPayload`）。
   3. **真实人体蒙皮与 Morph 联调**：实现全局骨骼矩阵到 per-mesh cluster palette 的 `joint-to-cluster remap`，以及 Morph 到 GPU `BlendshapeOffset` buffer 的转换，再接入材质与纹理。
   4. **同硬件基线对比**：对 **1 个真实人体模型** 采集真实 FPS、主线程 P95 ms、GPU P95 ms、RAM/VRAM 峰值，并与原版 Overte / SL 横向对比。
@@ -54,4 +54,4 @@
 ## 三、风险、决策与当前冻结动作
 
 - **主要风险**：若跳过 Milestone 2A-4 的 Geometry 注入与生命周期验证而直接堆叠 `OverteAvatarRenderBackend`、另起 SDL3 + RHI 视口，或提前开启阶段 D/F，会造成双渲染架构并行与底层大面积返工。
-- **决策**：本轮文档整合完成后停止，不擅自提前锁定 Vulkan，不虚构已完成真实渲染；下一步唯一指令目标为 **Milestone 2A-4: Overte In-Memory Avatar Integration**（先解决 Geometry 注入和资源生命周期）。
+- **决策**：不提前锁定 Vulkan，不另起 SDL3 + RHI 渲染器。Milestone 2A-4 已启动；当前只完成 Overte host patch 的远程准备，尚未声称本地编译或真实渲染成功。
