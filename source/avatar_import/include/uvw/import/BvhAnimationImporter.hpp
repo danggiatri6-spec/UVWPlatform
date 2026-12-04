@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "uvw/import/CanonicalBoneMapper.hpp"
 
 #include <glm/glm.hpp>
 #include <uvw/avatar/CanonicalBoneTable.generated.hpp>
@@ -34,6 +35,7 @@ struct BvhImportOptions {
     // BVH has no standardized distance unit. The default assumes source offsets
     // and position channels are centimeters; callers may explicitly override it.
     float translationScaleToMeters = 0.01f;
+    CanonicalBoneMappingOptions boneMapping{};
 };
 
 /// Imports BVH hierarchy and motion data into UVW canonical BoneID animation clips.
