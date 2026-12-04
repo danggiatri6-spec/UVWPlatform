@@ -53,11 +53,11 @@ Retargeted rotation keys are hemisphere-corrected against the preceding output k
 
 ## Known limitations / next increment
 
-1. This increment does not yet infer source-to-canonical local-axis corrections. BVH OFFSET alone cannot determine bone roll/twist; calibration must be explicit or based on a richer source rig profile.
+1. BVH now accepts explicit per-joint source-to-canonical axis correction quaternions and carries them into the retarget profile. BVH OFFSET alone cannot determine bone roll/twist, so automatic axis inference is deliberately not claimed.
 2. The current runtime profile is still keyed by Canonical BoneID and does not yet preserve the complete source joint hierarchy, source bind matrices, or inverse-bind matrices. A follow-up must add a format-independent source skeleton descriptor and distinguish Rest Pose from Skin Bind Pose.
 3. GLB alias mapping improves node-name recognition, but the GLB importer still does not return a complete source skeleton profile to callers. Imported clips still use canonical BoneID tracks.
 4. RootMotionOnly currently filters the animation clip to root translation keys; it does not create a separate extracted root-motion trajectory or apply it to world/entity movement. Runtime ownership and consume-once semantics remain to be designed.
-5. No local build/test was executed by this change authoring environment. The new branch CI must pass before this increment can be considered validated.
+5. No local build/test was executed by this change authoring environment. GitHub Actions is the authoritative build/test validation for this branch.
 
 ## Validation
 
