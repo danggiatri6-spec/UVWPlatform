@@ -73,3 +73,14 @@
 5. 再验证 per-mesh cluster skinning，最后验证 blendshape 与材质纹理。
 
 本文件不宣称真实后端已经实现。真实编译与场景验收必须有宿主构建日志、测试结果及实际渲染证据。
+
+
+## 6. HFM Geometry 注入入口的最新核验
+
+进一步检查 Overte `HFM.h`、`ModelCache.h` 与 `ModelCache.cpp` 后，确认：
+
+- HFM 中间模型数据结构具备 UVW 转换所需的主要数据槽位：mesh 顶点/法线/切线/UV、clusters、clusterIndices/clusterWeights、blendshapes、materials 与 joints。
+- Overte 现有资源链通过 `ModelLoader` 和 serializer 生成 HFMModel，再经过 `baker::Baker`，最后由 `GeometryResource::setGeometryDefinition` 创建 Geometry meshes 与 NetworkMaterials。
+- `GeometryResource::setGeometryDefinition` 是 protected，且 `ModelCache` 是其 friend；Model 内部 GeometryResourceWatcher 管理 Geometry 装载。尚未发现公开的从内存 HFMModel 直接注入 Model 的 API。
+
+因此，真实后端实现的首要技术任务已经收敛为：在 Overte 宿主侧提供一个受控的 in-memory Geometry 初始化入口，或让 UVW 资产经过正式 ModelLoader/Serializer 路径。只有这条路径确定后，才实现 UVW-to-HFM 转换与 `Model::addToScene`。不应先写一个假设 Geometry 可直接注入的 backend。
