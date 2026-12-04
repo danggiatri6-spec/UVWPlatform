@@ -689,17 +689,26 @@ bool appendMorphTargets(
     }
 
     std::unordered_set<std::string> morphIds;
+    std::vector<bool> meshHasMorph(asset.meshes.size(), false);
     model.blendshapeChannelNames.clear();
     for (const auto& morph : asset.morphTargets) {
         if (morph.morphId.empty() || !morphIds.insert(morph.morphId).second) {
             setError(result, "AvatarAsset contains an empty or duplicate morphId.");
             return false;
         }
+        if (morph.meshIndex >= asset.meshes.size()) {
+            setError(result, "MorphTarget '" + morph.morphId + "' references an invalid mesh.");
+            return false;
+        }
+        meshHasMorph[morph.meshIndex] = true;
         model.blendshapeChannelNames.push_back(QString::fromStdString(morph.morphId));
     }
 
-    for (auto& mesh : model.meshes) {
-        mesh.blendshapes.resize(static_cast<int>(asset.morphTargets.size()));
+    for (std::size_t meshIndex = 0; meshIndex < meshHasMorph.size(); ++meshIndex) {
+        if (meshHasMorph[meshIndex]) {
+            model.meshes[static_cast<int>(meshIndex)].blendshapes.resize(
+                static_cast<int>(asset.morphTargets.size()));
+        }
     }
 
     for (std::size_t channel = 0; channel < asset.morphTargets.size(); ++channel) {
