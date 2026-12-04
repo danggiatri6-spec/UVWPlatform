@@ -13,6 +13,8 @@ struct AnimationRetargetOptions {
     bool retargetScales = false;
     uvw::runtime::avatar::TranslationReferenceMode translationReference = uvw::runtime::avatar::TranslationReferenceMode::FirstKey;
     uvw::avatar::BoneID rootBoneId = uvw::avatar::CanonicalBones::Hips;
+    // Rotation mapping the declared source coordinate basis into the target/UVW basis.
+    glm::quat sourceToTargetCoordinateRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 struct AnimationRetargetResult {
     bool success = false;
