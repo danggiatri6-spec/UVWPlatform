@@ -145,7 +145,7 @@
 ### 8.2 明确限制（不伪装为完整 Avatar）
 
 - 新 Model 初始以 bind pose 显示；真实 deformSkeleton 与 SkinningData 已映射到 HFM joints / per-mesh clusters / 四权重顶点数据。新增 `AvatarModelInstance::applyPose(RuntimePoseState)`，将 UVW local rotation/translation 写入 Overte Rig；运行时 joint scale 变化明确拒绝。该桥接尚未编译或在真实 Scene 验证。
-- MorphTargets、纹理资源上传、服装/Appearance 与 HiddenFaceGroup 尚未接入。
+- MorphTargets 已映射为 HFM Blendshape channels，并通过 Overte ModelBlender 触发 GPU blendshape buffer 路径；纹理资源上传、服装/Appearance 与 HiddenFaceGroup 尚未接入。
 - 材质当前只映射标量 PBR 因子；纹理引用会产生 warning，不会被假装成已加载纹理。
 - 上述延后数据仍保留在输入 AvatarAsset 中，转换器不修改原资产。
 - 当前代码尚未在 Overte 本地宿主编译或真实 Scene 显示。
@@ -225,4 +225,26 @@ built.instance->removeFromScene(&error);
 ### 10.2 下一步
 1. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、Baker joint mismatch 拒绝、不同 Skeleton 拒绝、scale 改动拒绝。
 2. 将每帧更新接入 Avatar Runtime / Performance Scheduler；dirty-joint 检测已在桥接中实现，后续补性能测量与阈值调优。
-3. 完成后再进入 Morph GPU buffers 与贴图上传。
+3. Morph HFM/ModelBlender 桥已远程实现；下一步先补 Morph 宿主测试，再进入贴图上传。
+
+
+## 11. Milestone 2A-4 / Spike 5：MorphTarget → HFM Blendshape → Overte ModelBlender（远程代码已提交，待宿主验证）
+
+### 11.1 转换路径
+- 每个 UVW `MorphTargetData` 按 `morphId` 在 HFM `blendshapeChannelNames` 中占据稳定全局 channel index。
+- 因 HFM Mesh parts 已按三角形展开，Morph 稀疏索引不能直接使用原 Mesh 顶点号；转换器通过 HFM `originalIndices` 将原始 position/normal/tangent delta 复制到展开后的 vertex index。
+- 每个稀疏 HFM Blendshape entry 同步写入 `indices`、`vertices`、`normals`；Overte Blender 对每个稀疏 index 都会读取 normal delta，因此即使 UVW 没有 normalDeltas 也写入零向量。Tangents 仅在 UVW 提供时写入。
+- 无 Morph 的 Mesh 保持空 blendshape vector，避免被误标记为 Blendshaped Mesh；有 Morph 的 Mesh 使用统一全局 channel 数量，未绑定到该 Mesh 的 channel 保持空项。
+- Baker 完成后校验 channel count/name/order、每 Mesh channel layout、稀疏数组长度与顶点索引范围；任何不一致都拒绝输出。
+
+### 11.2 运行时权重
+- `AvatarModelInstance::applyMorphs(const AvatarInstance&)` 校验 Model 线程、Avatar 状态和 HFM channel order。
+- 从 `RuntimeMorphState` 读取独立 morph weights，并按 Avatar capabilities 过滤类别；再合并 LogicalExpression bindings，按 MorphTarget min/max clamp。
+- 将全局权重数组传给 Overte `Model::setBlendshapeCoefficients` 并调用 `Model::updateBlendshapes`。
+- 固定版本 Overte 的 `ModelBlender` 会在工作线程合并各 HFMBlendshape 的 position/normal/tangent deltas、打包 BlendshapeOffset 并经 Model blendshape operator 更新 Render Item GPU buffer；UVW 不另造一套 GPU blendshape pipeline。
+- `updateAnimation` 在提交骨骼 Pose 后也会提交当前 Morph 权重；面部表情或身体滑轨变化可独立调用 `applyMorphs`。
+
+### 11.3 尚未完成
+1. 宿主测试：多 Mesh / 多 Morph channel / 展开顶点索引、稀疏 normal/tangent、默认权重、Expression binding、Baker 后 channel layout。
+2. Overte 本地编译与真实场景验证仍按用户决定暂缓；当前仅有远程源码，不能声称 Morph 已在真实 GPU 画面生效。
+3. 下一项主要工作转为纹理资源上传与 Material Texture mapping，随后处理 Appearance / clothing。
