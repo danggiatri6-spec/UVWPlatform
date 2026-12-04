@@ -212,7 +212,7 @@ void renderFrame(
     }
 
     // Canonical Rig overlay (drawn on top with depth disabled so bones are clearly visible)
-    if (gState.showRig) {
+    if (gState.showRig && modelMats.size() >= asset.deformSkeleton.jointCount()) {
         glDisable(GL_LIGHTING);
         glDisable(GL_DEPTH_TEST);
         glLineWidth(2.5f);
@@ -252,12 +252,20 @@ void renderFrame(
     glLoadIdentity();
 
     char buf[256];
-    const auto& selJoint = asset.deformSkeleton.joint(static_cast<JointIndex>(gState.selectedJointIndex));
-    const BoneID selBoneId = asset.canonicalRig.findBone(static_cast<JointIndex>(gState.selectedJointIndex));
-    const glm::vec3 selPos = glm::vec3(modelMats[static_cast<std::size_t>(gState.selectedJointIndex)][3]);
+    const bool hasSkeleton = asset.deformSkeleton.jointCount() > 0 &&
+        static_cast<std::size_t>(gState.selectedJointIndex) < asset.deformSkeleton.jointCount() &&
+        static_cast<std::size_t>(gState.selectedJointIndex) < modelMats.size();
+    const std::string selectedJointName = hasSkeleton
+        ? asset.deformSkeleton.joint(static_cast<JointIndex>(gState.selectedJointIndex)).name : "None";
+    const BoneID selBoneId = hasSkeleton
+        ? asset.canonicalRig.findBone(static_cast<JointIndex>(gState.selectedJointIndex)) : kInvalidBoneID;
+    const glm::vec3 selPos = hasSkeleton
+        ? glm::vec3(modelMats[static_cast<std::size_t>(gState.selectedJointIndex)][3]) : glm::vec3(0.0f);
 
     glColor3f(0.92f, 0.95f, 1.0f);
-    drawText2D(18, gState.height - 26, "UVW V0 Avatar Viewer (Win32 + OpenGL | Canonical Rig + Proxy Mesh)");
+    drawText2D(18, gState.height - 26, gState.importedAsset
+        ? "UVW V0 Avatar Viewer (MPFB2 Native Asset Preview)"
+        : "UVW V0 Avatar Viewer (Canonical Rig + Proxy Mesh)");
     std::snprintf(buf, sizeof(buf), "FPS: %.1f  |  Mode: %s  (Press SPACE to toggle T-Pose / Motion)",
                   fps, gState.motionMode ? "MOTION (WalkAndWave)" : "T-POSE (BindPose)");
     glColor3f(0.45f, 0.95f, 0.65f);
@@ -272,14 +280,14 @@ void renderFrame(
     drawText2D(18, gState.height - 74, buf);
 
     std::snprintf(buf, sizeof(buf), "Selected Bone [%d]: %s (BoneID=%u)  Pos=(%.2f, %.2f, %.2f)  [N: next bone, R: Rig]",
-                  gState.selectedJointIndex, selJoint.name.c_str(), static_cast<unsigned>(selBoneId),
+                  gState.selectedJointIndex, selectedJointName.c_str(), static_cast<unsigned>(selBoneId),
                   selPos.x, selPos.y, selPos.z);
     glColor3f(1.0f, 0.86f, 0.30f);
     drawText2D(18, gState.height - 98, buf);
 
     // Right panel: Canonical Bone Names list
     glColor3f(0.75f, 0.82f, 0.90f);
-    drawText2D(gState.width - 240, gState.height - 26, "Canonical Rig Bones:");
+    drawText2D(gState.width - 240, gState.height - 26, "Avatar Skeleton Joints:");
     for (std::size_t i = 0; i < asset.deformSkeleton.jointCount(); ++i) {
         const bool sel = static_cast<int>(i) == gState.selectedJointIndex;
         if (sel) glColor3f(1.0f, 0.86f, 0.25f);
@@ -360,10 +368,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         const char* p = std::strstr(cmdLine, key);
         if (!p) return value;
         p += std::strlen(key);
-        while (*p == ' ' || *p == '\\t' || *p == '=') ++p;
+        while (*p == ' ' || *p == '\t' || *p == '=') ++p;
         const bool quoted = (*p == '"');
         if (quoted) ++p;
-        while (*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\\t'))) value.push_back(*p++);
+        while (*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\t'))) value.push_back(*p++);
         return value;
     };
     const std::string captureDir = readArgument("--verify-screenshots");
@@ -430,7 +438,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         if (!imported.success || !imported.asset) {
             logEvent(logFile, "MpFb2GlbImportFailed");
             for (const auto& diagnostic : imported.diagnostics) {
-                if (logFile.is_open()) logFile << diagnostic.code << ": " << diagnostic.message << "\\n";
+                if (logFile.is_open()) logFile << diagnostic.code << ": " << diagnostic.message << "\n";
             }
             return 6;
         }
@@ -446,7 +454,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     std::string err;
     AvatarInstance avatar = AvatarInstance::create(viewerAsset, &err);
     if (!avatar.isReady()) {
-        if (logFile.is_open()) logFile << "AvatarInstanceCreateFailed: " << err << "\\n";
+        if (logFile.is_open()) logFile << "AvatarInstanceCreateFailed: " << err << "\n";
         return 2;
     }
     gJointCount = static_cast<int>(viewerAsset->deformSkeleton.jointCount());
@@ -458,17 +466,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     if (gState.importedAsset) {
         std::string previewMessage;
         if (!gMpFb2Preview.initialize(*viewerAsset, previewMessage)) {
-            if (logFile.is_open()) logFile << "PreviewInitWarning: " << previewMessage << "\\n";
+            if (logFile.is_open()) logFile << "PreviewInitWarning: " << previewMessage << "\n";
         }
+        if (logFile.is_open()) logFile << previewMessage << "\n";
         if (logFile.is_open()) {
             logFile << "GLB Meshes: " << viewerAsset->meshes.size()
                     << " Materials: " << viewerAsset->materials.size()
                     << " MorphTargets: " << viewerAsset->morphTargets.size()
-                    << " Joints: " << viewerAsset->deformSkeleton.jointCount() << "\\n";
+                    << " Joints: " << viewerAsset->deformSkeleton.jointCount() << "\n";
             for (std::size_t i = 0; i < viewerAsset->meshes.size(); ++i) {
                 logFile << "Mesh[" << i << "] " << viewerAsset->meshes[i].name
                         << " vertices=" << viewerAsset->meshes[i].vertexCount()
-                        << " indices=" << viewerAsset->meshes[i].indices.size() << "\\n";
+                        << " indices=" << viewerAsset->meshes[i].indices.size() << "\n";
             }
         }
     }

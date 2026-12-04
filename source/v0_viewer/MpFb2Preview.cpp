@@ -18,13 +18,13 @@ using namespace uvw::runtime::avatar;
 
 namespace {
 
-const ResourceRef* findResource(const AvatarAsset& asset, const std::string& id) {
-    if (id.empty()) return nullptr;
-    for (const auto& resource : asset.resources) {
-        if (resource.resourceId == id) return &resource;
-    }
-    return nullptr;
-}
+class ComApartment {
+public:
+    ComApartment() : _result(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) {}
+    ~ComApartment() { if (SUCCEEDED(_result)) CoUninitialize(); }
+private:
+    HRESULT _result;
+};
 
 glm::vec4 fallbackColor(MaterialSemanticRole role) {
     switch (role) {
@@ -50,6 +50,7 @@ const std::vector<glm::vec2>* selectUv(const MeshData& mesh, std::uint32_t set) 
 } // namespace
 
 bool MpFb2Preview::initialize(const AvatarAsset& asset, std::string& message) {
+    ComApartment comApartment;
     message.clear();
     std::size_t uploaded = 0;
     for (const auto& resource : asset.resources) {
@@ -135,10 +136,6 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
 
             const MaterialData* material = range.materialIndex < asset.materials.size()
                 ? &asset.materials[range.materialIndex] : nullptr;
-            const glm::vec4 color = material
-                ? material->baseColorFactor * fallbackColor(material->semanticRole)
-                : glm::vec4(0.72f, 0.66f, 0.60f, 1.0f);
-
             GLuint texture = 0;
             const std::vector<glm::vec2>* uv = nullptr;
             if (material && !material->baseColorTexture.resourceId.empty()) {
@@ -158,6 +155,10 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
             }
             if (material && material->doubleSided) glDisable(GL_CULL_FACE);
             else glEnable(GL_CULL_FACE);
+            glm::vec4 color = material
+                ? material->baseColorFactor
+                : glm::vec4(0.72f, 0.66f, 0.60f, 1.0f);
+            if (texture == 0 && material) color *= fallbackColor(material->semanticRole);
             glColor4f(color.r, color.g, color.b, color.a);
 
             glBegin(GL_TRIANGLES);
