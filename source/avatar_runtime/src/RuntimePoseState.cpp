@@ -17,6 +17,21 @@ void RuntimePoseState::clear() noexcept {
     _poseBuffer.resize(0);
 }
 
+bool RuntimePoseState::matchesSkeleton(const uvw::avatar::SkeletonDefinition& skeleton) const noexcept {
+    if (!_asset || _asset->deformSkeleton.jointCount() != skeleton.jointCount()) {
+        return false;
+    }
+    const auto& runtimeJoints = _asset->deformSkeleton.joints();
+    const auto& expectedJoints = skeleton.joints();
+    for (std::size_t i = 0; i < runtimeJoints.size(); ++i) {
+        if (runtimeJoints[i].name != expectedJoints[i].name ||
+            runtimeJoints[i].parentIndex != expectedJoints[i].parentIndex) {
+            return false;
+        }
+    }
+    return true;
+}
+
 uvw::avatar::JointIndex RuntimePoseState::findJoint(uvw::avatar::BoneID boneId) const noexcept {
     if (!_asset) {
         return uvw::avatar::kInvalidJointIndex;
