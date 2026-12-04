@@ -21,13 +21,23 @@ void diagnostic(
 } // namespace
 
 bool SkeletonProfile::validate() const {
-    if (joints.empty() || joints.size() > 4096) return false;
+    if (joints.empty() || joints.size() > 4096 ||
+        !std::isfinite(translationUnitToMeters) || translationUnitToMeters <= 0.0f) return false;
     std::unordered_set<uvw::avatar::BoneID> seen;
+    std::unordered_set<std::int32_t> sourceIndices;
     for (std::size_t i = 0; i < joints.size(); ++i) {
         const auto& joint = joints[i];
         if (joint.name.empty() || joint.parentIndex >= static_cast<std::int32_t>(i) ||
             joint.parentIndex < -1 || !joint.restLocal.isFinite() ||
-            !joint.restLocal.hasValidScale() || !joint.restLocal.isValidRotation()) return false;
+            !joint.restLocal.hasValidScale() || !joint.restLocal.isValidRotation() ||
+            !std::isfinite(joint.segmentLengthMeters) || joint.segmentLengthMeters < 0.0f) return false;
+        if (joint.sourceIndex >= 0 && !sourceIndices.insert(joint.sourceIndex).second) return false;
+        if (joint.hasRestModel && !joint.restModel.isFinite()) return false;
+        if (joint.hasInverseBindMatrix) {
+            for (int column = 0; column < 4; ++column)
+                for (int row = 0; row < 4; ++row)
+                    if (!std::isfinite(joint.inverseBindMatrix[column][row])) return false;
+        }
         const float correctionLength = glm::dot(
             joint.sourceToCanonicalRotation, joint.sourceToCanonicalRotation);
         if (!std::isfinite(correctionLength) || correctionLength <= 1.0e-12f) return false;
@@ -39,9 +49,15 @@ bool SkeletonProfile::validate() const {
 
 SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& sourceJoints) {
     SkeletonProfile profile;
+    profile.sourceFormat = SourceSkeletonFormat::Bvh;
+    profile.coordinateSystem = SourceCoordinateSystem::BvhUnspecified;
+    // Offsets and motion channels are already converted to meters by the importer.
+    profile.translationUnitToMeters = 1.0f;
     profile.joints.reserve(sourceJoints.size());
-    for (const auto& source : sourceJoints) {
+    for (std::size_t i = 0; i < sourceJoints.size(); ++i) {
+        const auto& source = sourceJoints[i];
         SkeletonProfileJoint joint;
+        joint.sourceIndex = static_cast<std::int32_t>(i);
         joint.name = source.name;
         joint.parentIndex = source.parentIndex;
         joint.canonicalBoneId = source.canonicalBoneId;
@@ -49,6 +65,24 @@ SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& source
         joint.restLocal.rotation = source.restLocalRotation;
         joint.hasExplicitRestRotation = source.hasExplicitRestRotation;
         joint.sourceToCanonicalRotation = source.sourceToCanonicalRotation;
+        joint.isDeforming = source.canonicalBoneId != uvw::avatar::kInvalidBoneID;
+        joint.isHelper = !joint.isDeforming;
+        joint.restModel = joint.parentIndex < 0
+            ? joint.restLocal
+            : uvw::avatar::Transform::compose(
+                profile.joints[static_cast<std::size_t>(joint.parentIndex)].restModel,
+                joint.restLocal);
+        joint.hasRestModel = true;
+        std::int32_t ancestor = joint.parentIndex;
+        while (ancestor >= 0 &&
+               sourceJoints[static_cast<std::size_t>(ancestor)].canonicalBoneId ==
+                   uvw::avatar::kInvalidBoneID) {
+            ancestor = sourceJoints[static_cast<std::size_t>(ancestor)].parentIndex;
+        }
+        joint.segmentLengthMeters = ancestor < 0
+            ? (joint.parentIndex < 0 ? 1.0f : glm::length(joint.restModel.translation))
+            : glm::length(joint.restModel.translation -
+                profile.joints[static_cast<std::size_t>(ancestor)].restModel.translation);
         profile.joints.push_back(std::move(joint));
     }
     return profile;
