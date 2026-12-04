@@ -213,29 +213,17 @@ AnimationRetargetResult AnimationRetargeter::retarget(
         bone.restLocal = effectiveRestLocal;
         bone.sourceToCanonicalRotation = sourceJoint.sourceToCanonicalRotation;
         if (!sourceJoint.hasExplicitAxisCorrection) {
-            std::int32_t sourceParent = sourceJoint.parentIndex;
-            while (sourceParent >= 0 &&
-                   sourceSkeleton.joints[static_cast<std::size_t>(sourceParent)].canonicalBoneId ==
-                       uvw::avatar::kInvalidBoneID) {
-                sourceParent = sourceSkeleton.joints[static_cast<std::size_t>(sourceParent)].parentIndex;
-            }
-            const glm::quat sourceParentRest = sourceParent < 0
-                ? glm::quat(1, 0, 0, 0)
-                : glm::normalize(sourceModelRest[static_cast<std::size_t>(sourceParent)].rotation);
-
             const auto targetJointIndex = targetAvatar.canonicalRig.findJoint(sourceJoint.canonicalBoneId);
-            std::int32_t targetParent = targetJointIndex == uvw::avatar::kInvalidJointIndex
-                ? -1
-                : targetAvatar.deformSkeleton.joint(targetJointIndex).parentIndex;
-            while (targetParent >= 0 &&
-                   targetAvatar.canonicalRig.findBone(targetParent) == uvw::avatar::kInvalidBoneID) {
-                targetParent = targetAvatar.deformSkeleton.joint(targetParent).parentIndex;
+            if (targetJointIndex != uvw::avatar::kInvalidJointIndex) {
+                // Convert the source bone's local delta through its full model-space
+                // rest frame into the target bone's local frame. This accounts for
+                // differing parent orientations and any folded helper ancestors.
+                const glm::quat sourceBoneModelRest = glm::normalize(sourceModelRest[i].rotation);
+                const glm::quat targetBoneModelRest = glm::normalize(
+                    targetModelRest[static_cast<std::size_t>(targetJointIndex)].rotation);
+                bone.sourceToCanonicalRotation = glm::normalize(
+                    glm::inverse(targetBoneModelRest) * coordinateRotation * sourceBoneModelRest);
             }
-            const glm::quat targetParentRest = targetParent < 0
-                ? glm::quat(1, 0, 0, 0)
-                : glm::normalize(targetModelRest[static_cast<std::size_t>(targetParent)].rotation);
-            bone.sourceToCanonicalRotation = glm::normalize(
-                glm::inverse(targetParentRest) * coordinateRotation * sourceParentRest);
         }
         bone.segmentLengthMeters = sourceJoint.segmentLengthMeters;
         if (bone.segmentLengthMeters <= 1.0e-6f) {
