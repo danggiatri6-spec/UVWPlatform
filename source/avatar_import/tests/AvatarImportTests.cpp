@@ -411,6 +411,8 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[1].weight, WithinAbs(0.25f, 1e-6f));
     REQUIRE(res.asset->skinning[0].inverseBindMatrices.size() == 15);
     REQUIRE_THAT(res.asset->skinning[0].inverseBindMatrices[0][3][0], WithinAbs(-0.25f, 1e-6f));
+    // Runtime BindPose consumes the skin-provided IBM, not only the skeleton-derived fallback.
+    REQUIRE_THAT(res.asset->bindPose.inverseBindMatrix(0)[3][0], WithinAbs(-0.25f, 1e-6f));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Hips));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Spine));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Head));

@@ -23,6 +23,10 @@ void AvatarAssetBuilder::setSourceProvenance(uvw::asset::SourceProvenance proven
     _asset->sourceProvenance = std::move(provenance);
 }
 
+void AvatarAssetBuilder::setInverseBindMatrices(std::vector<glm::mat4> inverseBindMatrices) {
+    _inverseBindMatrices = std::move(inverseBindMatrices);
+}
+
 uvw::avatar::JointIndex AvatarAssetBuilder::addJoint(
     std::string name,
     uvw::avatar::JointIndex parentIndex,
@@ -94,6 +98,15 @@ ImportResult AvatarAssetBuilder::build() {
                 DiagnosticSeverity::Error,
                 "IMP-BINDPOSE-01",
                 "Failed to build BindPose from DeformSkeleton.",
+            });
+            return result;
+        }
+        if (!_inverseBindMatrices.empty() &&
+            !_asset->bindPose.overrideInverseBindMatrices(_inverseBindMatrices)) {
+            result.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Error,
+                "IMP-BINDPOSE-02",
+                "Imported inverse bind matrices are invalid or do not match the deform skeleton.",
             });
             return result;
         }

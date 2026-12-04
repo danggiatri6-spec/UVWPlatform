@@ -701,6 +701,9 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
             }
         }
     }
+    if (!skinInverseBindMatrices.empty()) {
+        builder.setInverseBindMatrices(skinInverseBindMatrices);
+    }
 
     // Meshes & Skinning
     if (const auto* meshes = root.get("meshes"); meshes && meshes->isArray()) {

@@ -6,6 +6,21 @@
 
 namespace uvw::avatar {
 
+bool BindPose::overrideInverseBindMatrices(std::span<const glm::mat4> matrices) {
+    if (!_valid || matrices.size() != _inverseBindMatrices.size()) return false;
+    for (const auto& matrix : matrices) {
+        for (int col = 0; col < 4; ++col) {
+            for (int row = 0; row < 4; ++row) {
+                if (!std::isfinite(matrix[col][row])) return false;
+            }
+        }
+        const float det = glm::determinant(matrix);
+        if (!std::isfinite(det) || std::abs(det) < 1e-8f) return false;
+    }
+    _inverseBindMatrices.assign(matrices.begin(), matrices.end());
+    return true;
+}
+
 bool BindPose::buildFromSkeleton(const SkeletonDefinition& skeleton) {
     _valid = false;
     _localTransforms.clear();

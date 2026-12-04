@@ -19,6 +19,7 @@ public:
     void setIdentity(uvw::asset::AssetIdentity identity);
     void setMetadata(uvw::asset::AssetMetadata metadata);
     void setSourceProvenance(uvw::asset::SourceProvenance provenance);
+    void setInverseBindMatrices(std::vector<glm::mat4> inverseBindMatrices);
 
     uvw::avatar::JointIndex addJoint(
         std::string name,
@@ -39,6 +40,7 @@ public:
 
 private:
     std::shared_ptr<uvw::asset::AvatarAsset> _asset;
+    std::vector<glm::mat4> _inverseBindMatrices;
     std::vector<ImportDiagnostic> _diagnostics;
 };
 
