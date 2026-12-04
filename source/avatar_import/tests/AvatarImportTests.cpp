@@ -300,6 +300,12 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const float headTranslations[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.2f, 0.0f};
     const std::size_t translationOffset = bin.size();
     appendBytes(headTranslations, sizeof(headTranslations));
+    const float headRotations[8] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.70710678f, 0.0f, 0.70710678f};
+    const std::size_t rotationOffset = bin.size();
+    appendBytes(headRotations, sizeof(headRotations));
+    const float headScales[6] = {1.0f, 1.0f, 1.0f, 1.2f, 1.2f, 1.2f};
+    const std::size_t scaleOffset = bin.size();
+    appendBytes(headScales, sizeof(headScales));
 
     std::string json = R"({
       "asset": {"version": "2.0"},
@@ -311,7 +317,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
         {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48},
         {"buffer": 0, "byteOffset": )" + std::to_string(timeOffset) + R"(, "byteLength": 8},
-        {"buffer": 0, "byteOffset": )" + std::to_string(translationOffset) + R"(, "byteLength": 24}
+        {"buffer": 0, "byteOffset": )" + std::to_string(translationOffset) + R"(, "byteLength": 24},
+        {"buffer": 0, "byteOffset": )" + std::to_string(rotationOffset) + R"(, "byteLength": 32},
+        {"buffer": 0, "byteOffset": )" + std::to_string(scaleOffset) + R"(, "byteLength": 24}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
@@ -319,7 +327,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
         {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"},
         {"bufferView": 4, "componentType": 5126, "count": 2, "type": "SCALAR"},
-        {"bufferView": 5, "componentType": 5126, "count": 2, "type": "VEC3"}
+        {"bufferView": 5, "componentType": 5126, "count": 2, "type": "VEC3"},
+        {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC4"},
+        {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
@@ -343,8 +353,16 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
       "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
       "animations": [{
         "name": "HeadLift",
-        "samplers": [{"input": 4, "output": 5, "interpolation": "LINEAR"}],
-        "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]
+        "samplers": [
+          {"input": 4, "output": 5, "interpolation": "LINEAR"},
+          {"input": 4, "output": 6, "interpolation": "LINEAR"},
+          {"input": 4, "output": 7, "interpolation": "LINEAR"}
+        ],
+        "channels": [
+          {"sampler": 0, "target": {"node": 2, "path": "translation"}},
+          {"sampler": 1, "target": {"node": 2, "path": "rotation"}},
+          {"sampler": 2, "target": {"node": 2, "path": "scale"}}
+        ]
       }]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
@@ -382,6 +400,11 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.animations[0].tracks[0].targetBoneId == CanonicalBones::Head);
     REQUIRE(res.animations[0].tracks[0].translations.size() == 2);
     REQUIRE_THAT(res.animations[0].tracks[0].translations[1].value.y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE(res.animations[0].tracks[0].rotations.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].rotations[1].value.w, WithinAbs(0.70710678f, 1e-5f));
+    REQUIRE_THAT(res.animations[0].tracks[0].rotations[1].value.y, WithinAbs(0.70710678f, 1e-5f));
+    REQUIRE(res.animations[0].tracks[0].scales.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].scales[1].value.x, WithinAbs(1.2f, 1e-5f));
     REQUIRE(validateAnimationClip(res.animations[0]));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
