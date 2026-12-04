@@ -100,7 +100,7 @@
    - 通过临时 `GeometryResource` 调用原有 `setGeometryDefinition`，复用其 MeshPart 与 NetworkMaterial 创建逻辑；
    - 返回独立 `Geometry` 副本，避免返回对象依赖临时 Resource 的生命周期。
 2. `Model::setGeometryFromMemory(...)`
-   - 在 Model 所属线程、Scene 注册前安装 Geometry；
+   - 仅对新建且尚未持有 Geometry/rig/render item 的 Model，在 Model 所属线程、Scene 注册前安装 Geometry；
    - 断开旧的 URL-backed watcher，复制 Geometry/material 状态并初始化 Model；
    - 不发起 URL 请求，不绕过 Model 后续的 `addToScene` / `removeFromScene` 生命周期。
 
@@ -108,7 +108,8 @@
 
 - 这是待应用、待编译的 Overte 内核补丁，不是已验证的上游 API，也不是已完成的 UVW 后端。
 - 调用方仍须把 UVW 数据转换为 HFMModel，并运行 Overte Baker；该转换器尚未实现。
-- 输入 HFMModel 必须至少含一个 Mesh 和一个 Joint。纯静态网格也必须提供有效 root joint，以便 Model 初始化每 Mesh 的 MeshState。
+- 输入 HFMModel 必须至少含一个 Mesh 和一个 Joint。纯静态网格也必须提供有效 root joint，以便 Model 初始化每 Mesh 的 MeshState。`setGeometryFromMemory` 是新 Model 的一次性初始安装接口，不是热替换接口。
+- Overte 对应 CMake 库目标名已从固定版本的 `libraries/model-networking/CMakeLists.txt` 与 `libraries/render-utils/CMakeLists.txt` 核对为 `model-networking` 和 `render-utils`。
 - 补丁未在本地 Overte 构建环境编译；尚无真实 Scene 显示截图。
 - 尚未实现 UVW `AvatarAsset` 到 HFM joints / meshes / materials / skin clusters / blendshapes 的转换。
 
