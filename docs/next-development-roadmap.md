@@ -24,7 +24,7 @@
   - Milestone 2A-1 ~ 2A-3：完成 `AvatarRenderBridge` 通用接口（Mock 单测）与 Overte 真实 API 核验设计。
 - **未完成（本阶段剩余关键动作 -> Milestone 2A-4）**：
   1. **Geometry 注入与资源生命周期（Spike 1 代码已提交）**：`0001-inmemory-geometry-entrypoint.patch` 增加受控 HFM Geometry 工厂与 Model 内存安装接口。
-  2. **AvatarAsset → HFM 静态转换（Spike 2 代码已提交）**：`AvatarAssetToHFM.cpp` 生成静态 bind-pose HFM、合成 root/identity cluster、材质标量与 HFM parts，并调用 Overte Baker；`0002-static-avatar-hfm-adapter-target.patch` 增加可选 CMake 目标。尚未编译或真实 Scene 显示。
+  2. **AvatarAsset → HFM 与 LBS 转换（Spike 2/4 代码已提交）**：`AvatarAssetToHFM.cpp` 映射真实 deformSkeleton、BindPose、per-mesh joint-to-cluster remap 与四权重 LBS；无 skeleton 的静态资产仍走 synthetic root/identity cluster；材质标量与 HFM parts 经 Overte Baker 处理。尚未编译或真实 Scene 显示。
   3. **Model/Scene 生命周期封装（Spike 3 代码已提交）**：`AvatarModelInstance` 连接 ModelCache、Model 内存安装、Scene add/remove 与事务提交；尚待宿主测试。
   4. **宿主自动化测试**：覆盖多 Mesh/Submesh/材质、非法输入、Baker 失败、Scene add/remove、CSR 数据、joint-to-cluster remap 与四权重归一化。
   5. **运行时 Pose 更新**：将 UVW Pose / BindPose 后续 RuntimePoseState 映射到 Overte Rig / cluster palette，验证动画驱动。
