@@ -35,6 +35,9 @@ public:
     bool update(float deltaSeconds, AvatarInstance& target);
     bool evaluateCurrentPose(AvatarInstance& target) const;
 
+    /// Returns accumulated world-space root displacement once, then clears it.
+    [[nodiscard]] bool consumeRootMotionDelta(glm::vec3& outTranslation) noexcept;
+
 private:
     [[nodiscard]] float normalizeTime(float timeSeconds) const noexcept;
 
@@ -42,6 +45,9 @@ private:
     std::vector<std::shared_ptr<const AnimationClip>> _clips;
     float _duration = 0.0f;
     float _currentTime = 0.0f;
+    double _rootMotionElapsed = 0.0;
+    glm::vec3 _pendingRootMotionTranslation{0.0f};
+    bool _hasPendingRootMotion = false;
     float _playbackSpeed = 1.0f;
     bool _looping = true;
     bool _playing = false;
