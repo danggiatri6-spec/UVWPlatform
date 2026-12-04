@@ -12,7 +12,7 @@
 #include <variant>
 
 #include <glm/gtc/quaternion.hpp>
-#include <uvw/avatar/CanonicalBoneRegistry.hpp>
+#include "uvw/import/CanonicalBoneMapper.hpp"
 #include "uvw/runtime/avatar/AnimationClip.hpp"
 
 namespace uvw::import::detail {
@@ -104,17 +104,8 @@ private:
     std::string_view text_; std::size_t pos_ = 0;
 };
 
-std::string lower(std::string_view value) {
-    std::string result(value);
-    for (char& c : result) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return result;
-}
 uvw::avatar::BoneID canonicalBone(std::string name) {
-    const auto key = lower(std::move(name));
-    for (const auto& bone : uvw::avatar::CanonicalBoneRegistry::allBones()) {
-        if (lower(bone.name) == key) return bone.id;
-    }
-    return uvw::avatar::kInvalidBoneID;
+    return CanonicalBoneMapper::map(name).boneId;
 }
 
 struct GlbChunks { std::string_view json; std::span<const std::uint8_t> bin; };
