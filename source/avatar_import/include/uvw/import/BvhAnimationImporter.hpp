@@ -23,6 +23,8 @@ struct BvhSourceJoint {
     uvw::avatar::BoneID canonicalBoneId = uvw::avatar::kInvalidBoneID;
     std::vector<std::string> channels;
     glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat restLocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    bool hasExplicitRestRotation = false;
 };
 
 struct BvhAnimationImportResult {
@@ -41,6 +43,8 @@ struct BvhImportOptions {
     CanonicalBoneMappingOptions boneMapping{};
     // Optional explicit per-joint local-axis calibration, keyed by normalized source joint name.
     std::unordered_map<std::string, glm::quat> sourceToCanonicalAxisCorrections;
+    // Optional calibrated local rest rotations. BVH channel deltas are composed on top.
+    std::unordered_map<std::string, glm::quat> restLocalRotations;
 };
 
 /// Imports BVH hierarchy and motion data into UVW canonical BoneID animation clips.
