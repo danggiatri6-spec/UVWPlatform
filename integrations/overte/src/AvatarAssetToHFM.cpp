@@ -15,6 +15,7 @@
 #include <QString>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/quaternion.hpp>
 #include <graphics/Material.h>
 
 #include <uvw/avatar/SkeletonValidator.hpp>
@@ -249,6 +250,7 @@ bool buildHfmSkeleton(
     context.enabled = true;
     context.rootJointIndex = rootJointIndex;
     context.inverseBindMatrices = bindPose.inverseBindMatrices();
+    std::vector<glm::quat> globalBindRotations(skeleton.jointCount(), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
 
     for (std::size_t i = 0; i < skeleton.jointCount(); ++i) {
         const auto& definition = skeleton.joints()[i];
@@ -260,7 +262,6 @@ bool buildHfmSkeleton(
 
         HFMJoint joint{};
         joint.parentIndex = definition.parentIndex;
-        joint.distanceToParent = glm::length(local.translation);
         joint.translation = local.translation;
         joint.preTransform = glm::mat4(1.0f);
         joint.preRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
@@ -270,8 +271,23 @@ bool buildHfmSkeleton(
         joint.transform = local.toMatrix();
         joint.rotationMin = glm::vec3(0.0f);
         joint.rotationMax = glm::vec3(0.0f);
-        joint.inverseDefaultRotation = glm::inverse(joint.rotation);
-        joint.inverseBindRotation = glm::inverse(joint.rotation);
+
+        const auto parentIndex = definition.parentIndex;
+        glm::quat globalRotation = joint.rotation;
+        if (parentIndex != uvw::avatar::kInvalidJointIndex) {
+            globalRotation = glm::normalize(
+                globalBindRotations[static_cast<std::size_t>(parentIndex)] * joint.rotation);
+            const glm::vec3 parentPosition = glm::vec3(
+                bindPose.modelMatrix(parentIndex)[3]);
+            const glm::vec3 jointPosition = glm::vec3(
+                bindPose.modelMatrix(static_cast<uvw::avatar::JointIndex>(i))[3]);
+            joint.distanceToParent = glm::length(jointPosition - parentPosition);
+        } else {
+            joint.distanceToParent = 0.0f;
+        }
+        globalBindRotations[i] = globalRotation;
+        joint.inverseDefaultRotation = glm::inverse(globalRotation);
+        joint.inverseBindRotation = joint.inverseDefaultRotation;
         joint.bindTransform = bindPose.modelMatrix(static_cast<uvw::avatar::JointIndex>(i));
         joint.name = QString::fromStdString(definition.name);
         joint.isSkeletonJoint = true;
