@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - feature/avatar-render-bridge-core
+      - feature/animation-runtime-core
     paths:
       - "source/**"
       - ".github/workflows/avatar-workspace-ci.yml"
