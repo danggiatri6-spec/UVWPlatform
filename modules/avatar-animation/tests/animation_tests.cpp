@@ -131,7 +131,7 @@ void test_state_machine_rejects_undefined_transition() {
     AnimationStateMachine machine({10, 20}, {{10, 20, 0.0F}});
     require(machine.set_initial_state(10), "initial state should be accepted");
     require(!machine.request_transition(99), "unknown state should be rejected");
-    require(!machine.request_transition(20) == false,
+    require(machine.request_transition(20),
             "zero-duration configured transition should be accepted");
     require(machine.active_state() == 20, "zero-duration transition should switch immediately");
 }
