@@ -102,7 +102,7 @@ bool validQuatKeys(const std::vector<KeyframeQuat>& keys, float duration) noexce
     float previous = -1.0f;
     for (const auto& key : keys) {
         const glm::quat& q = key.value;
-        const float lengthSquared = glm::dot(q, q);
+        const float lengthSquared = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
         if (!std::isfinite(key.time) || key.time < 0.0f ||
             key.time > duration || key.time <= previous ||
             !std::isfinite(q.x) || !std::isfinite(q.y) ||
