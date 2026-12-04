@@ -66,3 +66,18 @@ Retargeted rotation keys are hemisphere-corrected against the preceding output k
 ## Validation
 
 Pending GitHub Actions on this branch. Do not infer build or test success from source edits alone.
+
+
+### GLB source skeleton preservation (increment R2)
+
+- `ImportResult::sourceSkeleton` now optionally exposes a format-independent source profile for the first GLB skin.
+- The profile retains the complete ancestor chain for every skin joint, including intermediary non-skin helper nodes, in parent-before-child order.
+- Node rest transforms are decoded from glTF TRS or decomposed from column-major node matrices. The profile records local/model rest transforms, source node indices, canonical mapping, helper/deforming role, and segment lengths in meters.
+- FLOAT MAT4 `inverseBindMatrices` accessors are decoded in glTF skin-joint order and attached to the corresponding source joints. Invalid hierarchy, transforms, or inverse-bind accessors produce diagnostics rather than fabricated metadata.
+- The existing `AvatarAsset` skeleton layout is intentionally unchanged in this increment; the richer source profile preserves helper ancestry for retargeting without changing mesh skin-joint indices.
+- Import-side retargeting folds static non-canonical helper ancestors into canonical rest transforms and corresponding animation keys before passing the clip to the runtime retargeter. Animated helper-node channels are still not baked; the GLB decoder reports/omits non-canonical channels as before.
+- Tests now cover a helper between Spine and Head, accumulated model-space rest translation, and inverse-bind matrix preservation.
+
+### Coordinate-frame boundary
+
+The source descriptor explicitly labels glTF as glTF coordinates and does not silently claim that glTF and UVW axes are identical. This increment preserves source-space values and hierarchy. A dedicated, mathematically tested source-to-UVW basis conversion and parent/child frame calibration remains required before claiming universal cross-format retargeting.
