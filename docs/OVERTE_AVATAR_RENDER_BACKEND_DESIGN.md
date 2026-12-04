@@ -164,3 +164,43 @@
 4. 等生命周期封装和蒙皮第一阶段形成完整闭环后，再安排一次集中本地 Overte 构建/场景验证。
 
 **状态定义：** 转换器源码和可选 CMake 接线已远程提交；不等于宿主已编译、Model 已加入 Scene 或 Avatar 已可见。
+
+
+## 9. Milestone 2A-4 / Spike 3：Model 与 Scene 生命周期封装（远程代码已提交，待宿主验证）
+
+新增文件：
+
+- `integrations/overte/include/uvw/overte/AvatarModelInstance.hpp`
+- `integrations/overte/src/AvatarModelInstance.cpp`
+
+新增入口：
+
+```cpp
+auto built = uvw::overte::createAvatarModelInstance(modelCache, avatarAsset);
+if (built.succeeded()) {
+    built.instance->addToScene(scene, &error);
+}
+// 需要在 Model 所属线程调用
+built.instance->removeFromScene(&error);
+```
+
+封装负责：
+
+1. 检查创建过程是否在 ModelCache 所属线程。
+2. 调用静态 AvatarAsset-to-HFM 转换器及 Overte Baker。
+3. 调用 `ModelCache::createGeometryFromProcessedHFMModel` 创建 Geometry。
+4. 创建新的 `Model`，调用 `setGeometryFromMemory` 安装 Geometry。
+5. 通过 `Model::addToScene` / `removeFromScene` 管理 Render Items，并用 `Scene::enqueueTransaction` 提交事务。
+6. 检查 Model 线程归属、空 Scene、重复添加和跨 Scene 添加。
+
+生命周期约束：`AvatarModelInstance` 不在析构函数中隐式操作 Scene；调用方必须在释放实例前，在 Model 所属线程显式调用 `removeFromScene()`。
+
+### 当前状态与下一步
+
+- Spike 1：内存 Geometry / Model 注入入口补丁已提交。
+- Spike 2：静态 bind-pose HFM 转换器与 Overte Baker 路径已提交。
+- Spike 3：Model 创建、安装、Scene add/remove 封装已提交。
+- 第二个 host overlay 的 CMake 目标现在编译两个适配器源文件，并显式链接 `model-baker`、`model-networking`、`render-utils`。
+- 所有代码仍未在本地 Overte 构建环境编译；没有真实 Scene 截图或运行日志。
+
+下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove），随后实现真实 deformSkeleton 与 per-mesh cluster LBS。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
