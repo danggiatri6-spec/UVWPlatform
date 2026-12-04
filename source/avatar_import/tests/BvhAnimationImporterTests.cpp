@@ -221,6 +221,11 @@ Frame Time: 0.1
     REQUIRE(imported.sourceSkeleton.front().hasExplicitRestRotation);
     const auto profile = makeBvhSkeletonProfile(imported.sourceSkeleton);
     REQUIRE(profile.validate());
+    REQUIRE(profile.sourceFormat == SourceSkeletonFormat::Bvh);
+    REQUIRE(profile.coordinateSystem == SourceCoordinateSystem::BvhUnspecified);
+    REQUIRE(profile.translationUnitToMeters == Catch::Approx(1.0f));
+    REQUIRE(profile.joints.front().sourceIndex == 0);
+    REQUIRE(profile.joints.front().hasRestModel);
     REQUIRE(profile.joints.front().hasExplicitRestRotation);
     const glm::quat expected = glm::angleAxis(glm::radians(120.0f), glm::vec3{0, 0, 1});
     const glm::quat actual = imported.animations.front().tracks.front().rotations.back().value;
