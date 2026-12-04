@@ -107,6 +107,19 @@ void test_clip_validation() {
     require(!validate_clip(clip), "duplicate joint tracks must be rejected");
 }
 
+void test_masked_layer_blending() {
+    Pose base(3), layer(3), output;
+    for (std::size_t i = 0; i < 3; ++i) {
+        base[i].translation = {0.0F, 0.0F, 0.0F};
+        layer[i].translation = {10.0F, 0.0F, 0.0F};
+    }
+    const std::vector<float> upper_body_mask{0.0F, 1.0F, 0.5F};
+    blend_poses_masked(base, layer, upper_body_mask, 0.8F, output);
+    require(near(output[0].translation.x, 0.0F), "masked-out joint stays on base pose");
+    require(near(output[1].translation.x, 8.0F), "full mask applies global layer weight");
+    require(near(output[2].translation.x, 4.0F), "partial mask scales layer weight");
+}
+
 void test_state_machine_cross_fade_timing() {
     AnimationStateMachine machine(
         {1, 2, 3},
@@ -145,6 +158,7 @@ int main() {
     test_pose_blending();
     test_invalid_joint_is_rejected_without_partial_output();
     test_clip_validation();
+    test_masked_layer_blending();
     test_state_machine_cross_fade_timing();
     test_state_machine_rejects_undefined_transition();
     std::cout << "All Avatar Animation tests passed.\n";
