@@ -23,6 +23,8 @@
 #include <uvw/runtime/avatar/AnimationGraphPlayer.hpp>
 #include <uvw/runtime/avatar/AvatarInstance.hpp>
 
+#include "V0ProxyAvatar.hpp"
+
 namespace {
 
 using namespace uvw::avatar;
@@ -48,263 +50,8 @@ struct ViewerState {
 ViewerState gState;
 GLuint gFontBase = 0;
 
-void appendBox(
-    MeshData& mesh,
-    SkinningData& skin,
-    JointIndex jointIdx,
-    const glm::vec3& p0,
-    const glm::vec3& p1,
-    float radiusX,
-    float radiusZ) {
-
-    const glm::vec3 dir = p1 - p0;
-    const float len = glm::length(dir);
-    glm::vec3 yAxis = len > 1.0e-5f ? (dir / len) : glm::vec3(0, 1, 0);
-    glm::vec3 ref = std::abs(yAxis.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0);
-    glm::vec3 xAxis = glm::normalize(glm::cross(yAxis, ref));
-    glm::vec3 zAxis = glm::normalize(glm::cross(xAxis, yAxis));
-
-    const glm::vec3 corners[8] = {
-        p0 - xAxis * radiusX - zAxis * radiusZ,
-        p0 + xAxis * radiusX - zAxis * radiusZ,
-        p0 + xAxis * radiusX + zAxis * radiusZ,
-        p0 - xAxis * radiusX + zAxis * radiusZ,
-        p1 - xAxis * (radiusX * 0.85f) - zAxis * (radiusZ * 0.85f),
-        p1 + xAxis * (radiusX * 0.85f) - zAxis * (radiusZ * 0.85f),
-        p1 + xAxis * (radiusX * 0.85f) + zAxis * (radiusZ * 0.85f),
-        p1 - xAxis * (radiusX * 0.85f) + zAxis * (radiusZ * 0.85f),
-    };
-
-    const int faces[6][4] = {
-        {0, 1, 5, 4}, // front
-        {1, 2, 6, 5}, // right
-        {2, 3, 7, 6}, // back
-        {3, 0, 4, 7}, // left
-        {4, 5, 6, 7}, // top
-        {3, 2, 1, 0}, // bottom
-    };
-
-    for (const auto& f : faces) {
-        const glm::vec3& a = corners[f[0]];
-        const glm::vec3& b = corners[f[1]];
-        const glm::vec3& c = corners[f[2]];
-        const glm::vec3& d = corners[f[3]];
-        const glm::vec3 n = glm::normalize(glm::cross(b - a, c - a));
-        const std::uint32_t base = static_cast<std::uint32_t>(mesh.positions.size());
-
-        mesh.positions.push_back(a);
-        mesh.positions.push_back(b);
-        mesh.positions.push_back(c);
-        mesh.positions.push_back(d);
-        for (int i = 0; i < 4; ++i) {
-            mesh.normals.push_back(n);
-            const SkinInfluence inf[1] = {{jointIdx, 1.0f}};
-            skin.addVertexInfluences(inf);
-        }
-        mesh.indices.push_back(base + 0);
-        mesh.indices.push_back(base + 1);
-        mesh.indices.push_back(base + 2);
-        mesh.indices.push_back(base + 0);
-        mesh.indices.push_back(base + 2);
-        mesh.indices.push_back(base + 3);
-    }
-}
-
-std::shared_ptr<AvatarAsset> createProxyHumanoidAsset() {
-    auto asset = std::make_shared<AvatarAsset>();
-    asset->origin = AvatarOrigin::ImportedExternal;
-    asset->identity.avatarUuid = "00000000-0000-4000-8000-0000000000a0";
-    asset->identity.schemaVersion = "1.0.0";
-    asset->metadata.displayName = "UVW_V0_ProxyHumanoid";
-
-    auto& s = asset->deformSkeleton;
-    const JointIndex hips = s.addJoint("Hips", kInvalidJointIndex, Transform{{0.0f, 0.96f, 0.0f}});
-    const JointIndex spine = s.addJoint("Spine", hips, Transform{{0.0f, 0.14f, 0.0f}});
-    const JointIndex chest = s.addJoint("Chest", spine, Transform{{0.0f, 0.18f, 0.0f}});
-    const JointIndex neck = s.addJoint("Neck", chest, Transform{{0.0f, 0.22f, 0.0f}});
-    const JointIndex head = s.addJoint("Head", neck, Transform{{0.0f, 0.09f, 0.0f}});
-
-    const JointIndex lSh = s.addJoint("LeftShoulder", chest, Transform{{0.06f, 0.17f, 0.0f}});
-    const JointIndex lUa = s.addJoint("LeftUpperArm", lSh, Transform{{0.12f, 0.0f, 0.0f}});
-    const JointIndex lLa = s.addJoint("LeftLowerArm", lUa, Transform{{0.26f, 0.0f, 0.0f}});
-    const JointIndex lHa = s.addJoint("LeftHand", lLa, Transform{{0.24f, 0.0f, 0.0f}});
-
-    const JointIndex rSh = s.addJoint("RightShoulder", chest, Transform{{-0.06f, 0.17f, 0.0f}});
-    const JointIndex rUa = s.addJoint("RightUpperArm", rSh, Transform{{-0.12f, 0.0f, 0.0f}});
-    const JointIndex rLa = s.addJoint("RightLowerArm", rUa, Transform{{-0.26f, 0.0f, 0.0f}});
-    const JointIndex rHa = s.addJoint("RightHand", rLa, Transform{{-0.24f, 0.0f, 0.0f}});
-
-    const JointIndex lUl = s.addJoint("LeftUpperLeg", hips, Transform{{0.10f, -0.06f, 0.0f}});
-    const JointIndex lLl = s.addJoint("LeftLowerLeg", lUl, Transform{{0.0f, -0.42f, 0.0f}});
-    const JointIndex lFt = s.addJoint("LeftFoot", lLl, Transform{{0.0f, -0.42f, 0.0f}});
-
-    const JointIndex rUl = s.addJoint("RightUpperLeg", hips, Transform{{-0.10f, -0.06f, 0.0f}});
-    const JointIndex rLl = s.addJoint("RightLowerLeg", rUl, Transform{{0.0f, -0.42f, 0.0f}});
-    const JointIndex rFt = s.addJoint("RightFoot", rLl, Transform{{0.0f, -0.42f, 0.0f}});
-
-    auto& rig = asset->canonicalRig;
-    rig.bind(CanonicalBones::Hips, hips);
-    rig.bind(CanonicalBones::Spine, spine);
-    rig.bind(CanonicalBones::Chest, chest);
-    rig.bind(CanonicalBones::Neck, neck);
-    rig.bind(CanonicalBones::Head, head);
-    rig.bind(CanonicalBones::LeftShoulder, lSh);
-    rig.bind(CanonicalBones::LeftUpperArm, lUa);
-    rig.bind(CanonicalBones::LeftLowerArm, lLa);
-    rig.bind(CanonicalBones::LeftHand, lHa);
-    rig.bind(CanonicalBones::RightShoulder, rSh);
-    rig.bind(CanonicalBones::RightUpperArm, rUa);
-    rig.bind(CanonicalBones::RightLowerArm, rLa);
-    rig.bind(CanonicalBones::RightHand, rHa);
-    rig.bind(CanonicalBones::LeftUpperLeg, lUl);
-    rig.bind(CanonicalBones::LeftLowerLeg, lLl);
-    rig.bind(CanonicalBones::LeftFoot, lFt);
-    rig.bind(CanonicalBones::RightUpperLeg, rUl);
-    rig.bind(CanonicalBones::RightLowerLeg, rLl);
-    rig.bind(CanonicalBones::RightFoot, rFt);
-
-    (void)asset->bindPose.buildFromSkeleton(asset->deformSkeleton);
-    asset->canonicalRefPose = CanonicalReferencePose::buildCanonicalTPose();
-
-    MaterialData mat;
-    mat.name = "GrayProxySkin";
-    mat.baseColorFactor = glm::vec4(0.68f, 0.70f, 0.73f, 1.0f);
-    asset->materials.push_back(mat);
-
-    MeshData mesh;
-    mesh.name = "ProxyHumanoidMesh";
-    SkinningData skin;
-    skin.meshIndex = 0;
-
-    // Build gray proxy body segments in BindPose model space
-    appendBox(mesh, skin, hips, {0.0f, 0.90f, 0.0f}, {0.0f, 1.04f, 0.0f}, 0.145f, 0.105f);
-    appendBox(mesh, skin, spine, {0.0f, 1.04f, 0.0f}, {0.0f, 1.24f, 0.0f}, 0.135f, 0.095f);
-    appendBox(mesh, skin, chest, {0.0f, 1.24f, 0.0f}, {0.0f, 1.49f, 0.0f}, 0.170f, 0.110f);
-    appendBox(mesh, skin, neck, {0.0f, 1.49f, 0.0f}, {0.0f, 1.59f, 0.0f}, 0.055f, 0.055f);
-    appendBox(mesh, skin, head, {0.0f, 1.59f, 0.0f}, {0.0f, 1.79f, 0.0f}, 0.090f, 0.105f);
-
-    // Left arm
-    appendBox(mesh, skin, lSh, {0.06f, 1.45f, 0.0f}, {0.18f, 1.45f, 0.0f}, 0.055f, 0.055f);
-    appendBox(mesh, skin, lUa, {0.18f, 1.45f, 0.0f}, {0.44f, 1.45f, 0.0f}, 0.052f, 0.052f);
-    appendBox(mesh, skin, lLa, {0.44f, 1.45f, 0.0f}, {0.68f, 1.45f, 0.0f}, 0.044f, 0.044f);
-    appendBox(mesh, skin, lHa, {0.68f, 1.45f, 0.0f}, {0.80f, 1.45f, 0.0f}, 0.032f, 0.048f);
-
-    // Right arm
-    appendBox(mesh, skin, rSh, {-0.06f, 1.45f, 0.0f}, {-0.18f, 1.45f, 0.0f}, 0.055f, 0.055f);
-    appendBox(mesh, skin, rUa, {-0.18f, 1.45f, 0.0f}, {-0.44f, 1.45f, 0.0f}, 0.052f, 0.052f);
-    appendBox(mesh, skin, rLa, {-0.44f, 1.45f, 0.0f}, {-0.68f, 1.45f, 0.0f}, 0.044f, 0.044f);
-    appendBox(mesh, skin, rHa, {-0.68f, 1.45f, 0.0f}, {-0.80f, 1.45f, 0.0f}, 0.032f, 0.048f);
-
-    // Left leg
-    appendBox(mesh, skin, lUl, {0.10f, 0.90f, 0.0f}, {0.10f, 0.48f, 0.0f}, 0.072f, 0.072f);
-    appendBox(mesh, skin, lLl, {0.10f, 0.48f, 0.0f}, {0.10f, 0.06f, 0.0f}, 0.056f, 0.056f);
-    appendBox(mesh, skin, lFt, {0.10f, 0.06f, -0.02f}, {0.10f, 0.02f, 0.16f}, 0.050f, 0.035f);
-
-    // Right leg
-    appendBox(mesh, skin, rUl, {-0.10f, 0.90f, 0.0f}, {-0.10f, 0.48f, 0.0f}, 0.072f, 0.072f);
-    appendBox(mesh, skin, rLl, {-0.10f, 0.48f, 0.0f}, {-0.10f, 0.06f, 0.0f}, 0.056f, 0.056f);
-    appendBox(mesh, skin, rFt, {-0.10f, 0.06f, -0.02f}, {-0.10f, 0.02f, 0.16f}, 0.050f, 0.035f);
-
-    mesh.submeshes = {SubmeshRange{0, static_cast<std::uint32_t>(mesh.indices.size()), 0}};
-    mesh.recomputeBoundingBox();
-    asset->meshes.push_back(std::move(mesh));
-    asset->skinning.push_back(std::move(skin));
-    return asset;
-}
-
-std::shared_ptr<AnimationClip> createWalkAndWaveClip() {
-    auto clip = std::make_shared<AnimationClip>();
-    clip->clipId = "v0_walk_and_wave";
-    clip->displayName = "WalkAndWave";
-    clip->durationSeconds = 2.0f;
-
-    auto addRotTrack = [&](BoneID id, std::vector<KeyframeQuat> keys) {
-        BoneTrack t;
-        t.targetBoneId = id;
-        t.rotations = std::move(keys);
-        clip->tracks.push_back(std::move(t));
-    };
-
-    // Hips subtle vertical bob + yaw
-    {
-        BoneTrack hips;
-        hips.targetBoneId = CanonicalBones::Hips;
-        hips.translations = {
-            {0.0f, {0.0f, 0.96f, 0.0f}},
-            {0.5f, {0.0f, 0.99f, 0.0f}},
-            {1.0f, {0.0f, 0.96f, 0.0f}},
-            {1.5f, {0.0f, 0.99f, 0.0f}},
-            {2.0f, {0.0f, 0.96f, 0.0f}},
-        };
-        hips.rotations = {
-            {0.0f, glm::angleAxis(0.08f, glm::vec3(0, 1, 0))},
-            {1.0f, glm::angleAxis(-0.08f, glm::vec3(0, 1, 0))},
-            {2.0f, glm::angleAxis(0.08f, glm::vec3(0, 1, 0))},
-        };
-        clip->tracks.push_back(std::move(hips));
-    }
-
-    // Chest counter-twist
-    addRotTrack(CanonicalBones::Chest, {
-        {0.0f, glm::angleAxis(-0.10f, glm::vec3(0, 1, 0))},
-        {1.0f, glm::angleAxis(0.10f, glm::vec3(0, 1, 0))},
-        {2.0f, glm::angleAxis(-0.10f, glm::vec3(0, 1, 0))},
-    });
-
-    // Left arm natural swing (dropped down from T-pose + swing)
-    const glm::quat lDrop = glm::angleAxis(-1.15f, glm::vec3(0, 0, 1));
-    addRotTrack(CanonicalBones::LeftUpperArm, {
-        {0.0f, glm::angleAxis(-0.35f, glm::vec3(0, 1, 0)) * lDrop},
-        {1.0f, glm::angleAxis(0.35f, glm::vec3(0, 1, 0)) * lDrop},
-        {2.0f, glm::angleAxis(-0.35f, glm::vec3(0, 1, 0)) * lDrop},
-    });
-    addRotTrack(CanonicalBones::LeftLowerArm, {
-        {0.0f, glm::angleAxis(-0.35f, glm::vec3(0, 1, 0))},
-        {1.0f, glm::angleAxis(-0.15f, glm::vec3(0, 1, 0))},
-        {2.0f, glm::angleAxis(-0.35f, glm::vec3(0, 1, 0))},
-    });
-
-    // Right arm raised & waving!
-    const glm::quat rRaise = glm::angleAxis(-0.65f, glm::vec3(0, 0, 1));
-    addRotTrack(CanonicalBones::RightUpperArm, {
-        {0.0f, rRaise},
-        {1.0f, glm::angleAxis(-0.85f, glm::vec3(0, 0, 1))},
-        {2.0f, rRaise},
-    });
-    addRotTrack(CanonicalBones::RightLowerArm, {
-        {0.0f, glm::angleAxis(-0.90f, glm::vec3(0, 0, 1))},
-        {0.5f, glm::angleAxis(-1.45f, glm::vec3(0, 0, 1))},
-        {1.0f, glm::angleAxis(-0.85f, glm::vec3(0, 0, 1))},
-        {1.5f, glm::angleAxis(-1.45f, glm::vec3(0, 0, 1))},
-        {2.0f, glm::angleAxis(-0.90f, glm::vec3(0, 0, 1))},
-    });
-
-    // Legs walking stride
-    addRotTrack(CanonicalBones::LeftUpperLeg, {
-        {0.0f, glm::angleAxis(-0.45f, glm::vec3(1, 0, 0))},
-        {1.0f, glm::angleAxis(0.45f, glm::vec3(1, 0, 0))},
-        {2.0f, glm::angleAxis(-0.45f, glm::vec3(1, 0, 0))},
-    });
-    addRotTrack(CanonicalBones::LeftLowerLeg, {
-        {0.0f, glm::angleAxis(0.15f, glm::vec3(1, 0, 0))},
-        {0.5f, glm::angleAxis(0.80f, glm::vec3(1, 0, 0))},
-        {1.0f, glm::angleAxis(0.10f, glm::vec3(1, 0, 0))},
-        {2.0f, glm::angleAxis(0.15f, glm::vec3(1, 0, 0))},
-    });
-    addRotTrack(CanonicalBones::RightUpperLeg, {
-        {0.0f, glm::angleAxis(0.45f, glm::vec3(1, 0, 0))},
-        {1.0f, glm::angleAxis(-0.45f, glm::vec3(1, 0, 0))},
-        {2.0f, glm::angleAxis(0.45f, glm::vec3(1, 0, 0))},
-    });
-    addRotTrack(CanonicalBones::RightLowerLeg, {
-        {0.0f, glm::angleAxis(0.10f, glm::vec3(1, 0, 0))},
-        {1.0f, glm::angleAxis(0.15f, glm::vec3(1, 0, 0))},
-        {1.5f, glm::angleAxis(0.80f, glm::vec3(1, 0, 0))},
-        {2.0f, glm::angleAxis(0.10f, glm::vec3(1, 0, 0))},
-    });
-
-    return clip;
-}
+using uvw::v0::createProxyHumanoidAsset;
+using uvw::v0::createWalkAndWaveClip;
 
 void setPerspective(float fovYDeg, float aspect, float zNear, float zFar) {
     const float f = 1.0f / std::tan(glm::radians(fovYDeg) * 0.5f);
@@ -352,12 +99,38 @@ bool saveBmp(const std::string& path, int w, int h, const std::vector<std::uint8
             row[static_cast<std::size_t>(x) * 3 + 2] = rgb[idx + 0];
         }
         out.write(reinterpret_cast<const char*>(row.data()), rowBytes);
+        if (!out) return false;
     }
-    return true;
+    out.flush();
+    return out.good();
+}
+
+bool captureBackbufferBmp(HWND hwnd, const std::string& path) {
+    RECT rc{};
+    if (!GetClientRect(hwnd, &rc)) return false;
+    const int cw = rc.right - rc.left;
+    const int ch = rc.bottom - rc.top;
+    if (cw <= 0 || ch <= 0) return false;
+
+    glFinish();
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch) * 3);
+    glReadPixels(0, 0, cw, ch, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    if (glGetError() != GL_NO_ERROR) return false;
+    return saveBmp(path, cw, ch, rgb);
+}
+
+void logEvent(std::ofstream& logFile, const char* eventName) {
+    std::string line = std::string("[v0_viewer] ") + eventName + "\n";
+    OutputDebugStringA(line.c_str());
+    if (logFile.is_open()) {
+        logFile << line;
+        logFile.flush();
+    }
 }
 
 void renderFrame(
-    HDC hdc,
     const AvatarInstance& avatar,
     const AnimationGraphPlayer& player,
     double fps,
@@ -370,21 +143,7 @@ void renderFrame(
     const auto& skinMats = avatar.poseState().poseBuffer().skinMatrices();
     const auto& modelMats = avatar.poseState().poseBuffer().modelMatrices();
 
-    skinnedPos.resize(mesh.positions.size());
-    skinnedNorm.resize(mesh.normals.size());
-    for (std::size_t vi = 0; vi < mesh.positions.size(); ++vi) {
-        const auto infs = skin.vertexInfluences(vi);
-        glm::vec3 p(0.0f);
-        glm::vec3 n(0.0f);
-        for (const auto& inf : infs) {
-            const glm::mat4& m = skinMats[static_cast<std::size_t>(inf.jointIndex)];
-            p += inf.weight * glm::vec3(m * glm::vec4(mesh.positions[vi], 1.0f));
-            n += inf.weight * glm::mat3(m) * mesh.normals[vi];
-        }
-        skinnedPos[vi] = p;
-        const float nl = glm::length(n);
-        skinnedNorm[vi] = nl > 1.0e-6f ? (n / nl) : glm::vec3(0, 1, 0);
-    }
+    uvw::v0::computeCpuSkinning(mesh, skin, skinMats, skinnedPos, skinnedNorm);
 
     glViewport(0, 0, gState.width, gState.height);
     glClearColor(0.11f, 0.13f, 0.16f, 1.0f);
@@ -516,8 +275,6 @@ void renderFrame(
                       asset.deformSkeleton.joint(static_cast<JointIndex>(i)).name.c_str());
         drawText2D(gState.width - 240, gState.height - 48 - static_cast<int>(i) * 18, buf);
     }
-
-    SwapBuffers(hdc);
 }
 
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -596,6 +353,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         }
     }
 
+    std::ofstream logFile;
+    if (!captureDir.empty()) {
+        logFile.open(captureDir + "\\v0_viewer_run.log", std::ios::trunc);
+    }
+
     WNDCLASSA wc{};
     wc.style = CS_OWNDC;
     wc.lpfnWndProc = wndProc;
@@ -612,8 +374,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         nullptr, nullptr, hInst, nullptr);
     if (!hwnd) return 1;
     ShowWindow(hwnd, showCmd);
+    UpdateWindow(hwnd);
+    logEvent(logFile, "WindowCreated");
 
     HDC hdc = GetDC(hwnd);
+    if (!hdc) return 3;
     PIXELFORMATDESCRIPTOR pfd{};
     pfd.nSize = sizeof(pfd);
     pfd.nVersion = 1;
@@ -622,9 +387,17 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     pfd.cColorBits = 24;
     pfd.cDepthBits = 24;
     const int pf = ChoosePixelFormat(hdc, &pfd);
-    SetPixelFormat(hdc, pf, &pfd);
+    if (pf == 0 || !SetPixelFormat(hdc, pf, &pfd)) {
+        ReleaseDC(hwnd, hdc);
+        return 3;
+    }
     HGLRC hglrc = wglCreateContext(hdc);
-    wglMakeCurrent(hdc, hglrc);
+    if (!hglrc || !wglMakeCurrent(hdc, hglrc)) {
+        if (hglrc) wglDeleteContext(hglrc);
+        ReleaseDC(hwnd, hdc);
+        return 3;
+    }
+    logEvent(logFile, "OpenGLContextCreated");
 
     HFONT font = CreateFontA(
         -16, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
@@ -651,9 +424,12 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     player.setGraph(graph, {clip}, true);
 
     std::vector<glm::vec3> skinnedPos, skinnedNorm;
-    auto prevTime = Clock::now();
+    const auto startTime = Clock::now();
+    auto prevTime = startTime;
     double fps = 60.0;
     int frameCounter = 0;
+    int exitCode = 0;
+    constexpr int kMaxVerifyRuntimeMs = 10000;
 
     MSG msg{};
     while (gState.running) {
@@ -663,6 +439,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         }
 
         const auto now = Clock::now();
+        if (!captureDir.empty()) {
+            const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
+            if (elapsedMs > kMaxVerifyRuntimeMs) {
+                logEvent(logFile, "VerifyTimeout");
+                exitCode = 5;
+                gState.running = false;
+                break;
+            }
+        }
         const float dt = std::clamp(std::chrono::duration<float>(now - prevTime).count(), 0.0001f, 0.1f);
         prevTime = now;
         fps = fps * 0.9 + (1.0 / std::max(dt, 0.001f)) * 0.1;
@@ -684,34 +469,41 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             player.update(dt, avatar);
         }
 
-        renderFrame(hdc, avatar, player, fps, skinnedPos, skinnedNorm);
+        renderFrame(avatar, player, fps, skinnedPos, skinnedNorm);
+
+        if (frameCounter == 0) {
+            logEvent(logFile, "FirstFrameRendered");
+        }
 
         if (!captureDir.empty()) {
             ++frameCounter;
             if (frameCounter == 5) {
-                RECT rc{};
-                GetClientRect(hwnd, &rc);
-                const int cw = std::max<int>(1, rc.right - rc.left);
-                const int ch = std::max<int>(1, rc.bottom - rc.top);
-                glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                std::vector<std::uint8_t> rgb(static_cast<std::size_t>(cw * ch * 3));
-                glReadPixels(0, 0, cw, ch, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
-                saveBmp(captureDir + "\\v0_tpose.bmp", cw, ch, rgb);
-                gState.motionMode = true;
-                player.play();
-                player.update(0.55f, avatar);
+                logEvent(logFile, "TposeCaptureStarted");
+                if (!captureBackbufferBmp(hwnd, captureDir + "\\v0_tpose.bmp")) {
+                    exitCode = 4;
+                    gState.running = false;
+                } else {
+                    logEvent(logFile, "TposeCaptureCompleted");
+                    gState.motionMode = true;
+                    player.play();
+                    player.update(0.55f, avatar);
+                    logEvent(logFile, "AnimationStarted");
+                }
             } else if (frameCounter == 10) {
-                RECT rc{};
-                GetClientRect(hwnd, &rc);
-                const int cw = std::max<int>(1, rc.right - rc.left);
-                const int ch = std::max<int>(1, rc.bottom - rc.top);
-                glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                std::vector<std::uint8_t> rgb(static_cast<std::size_t>(cw * ch * 3));
-                glReadPixels(0, 0, cw, ch, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
-                saveBmp(captureDir + "\\v0_animated.bmp", cw, ch, rgb);
+                logEvent(logFile, "AnimatedCaptureStarted");
+                if (!captureBackbufferBmp(hwnd, captureDir + "\\v0_animated.bmp")) {
+                    exitCode = 4;
+                } else {
+                    logEvent(logFile, "AnimatedCaptureCompleted");
+                    logEvent(logFile, "VerifyCompleted");
+                }
                 gState.running = false;
             }
+        } else if (frameCounter == 0) {
+            frameCounter = 1;
         }
+
+        SwapBuffers(hdc);
         Sleep(1);
     }
 
@@ -719,5 +511,5 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     wglDeleteContext(hglrc);
     ReleaseDC(hwnd, hdc);
     DeleteObject(font);
-    return 0;
+    return exitCode;
 }
