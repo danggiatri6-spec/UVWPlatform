@@ -174,5 +174,3 @@ TEST_CASE("Bridge reports backend creation failures") {
     REQUIRE_FALSE(error.empty());
     REQUIRE(bridge.attachedCount() == 0);
 }
-
-} // namespace

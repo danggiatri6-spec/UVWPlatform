@@ -202,3 +202,11 @@
 - 已正式确立 [2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md) 作为后续所有研发的上位架构约束：
   - 2026–2028 年以 **Windows PC 桌面体验（SDL3 + Vulkan 1.3 + 第三/第一人称 + 社交生活）** 为第一优先级，OpenXR 作为可选扩展，确保无 VR 头显的普通 PC 用户可完整运行平台。
   - 后续 Phase 2/3 将严格按照“统一 Viewer + Platform Runtime、Renderer/Camera/Input/Interaction 解耦、主世界与游戏实例隔离”推进。
+
+
+---
+
+## Milestone 2A-2：集成 `AvatarRenderBridge`（`feature/avatar-render-bridge-core`）（已完成）
+- 修复 `source/avatar_render_bridge/tests/AvatarRenderBridgeTests.cpp:178` 多余 `} // namespace` 编译错误。
+- Debug（`0.59 sec`）与 Release（`0.09 sec`）全量 `ctest` `5/5` 全部通过（含 `uvw_avatar_render_bridge_tests`）。
+- 完成 Overte `IAvatarRenderBackend` 接口映射设计（详见 [OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md](file:///K:/UVW/docs/OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md)）。
