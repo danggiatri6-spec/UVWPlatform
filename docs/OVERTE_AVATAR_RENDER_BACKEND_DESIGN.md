@@ -144,8 +144,8 @@
 
 ### 8.2 明确限制（不伪装为完整 Avatar）
 
-- 新 Model 初始仍以 bind pose 显示；真实 deformSkeleton 与 SkinningData 已映射到 HFM joints / per-mesh clusters / 四权重顶点数据，但尚未接入运行时 pose 更新。
-- MorphTargets、纹理资源上传、服装/Appearance、HiddenFaceGroup 与运行时姿态更新尚未接入。
+- 新 Model 初始以 bind pose 显示；真实 deformSkeleton 与 SkinningData 已映射到 HFM joints / per-mesh clusters / 四权重顶点数据。新增 `AvatarModelInstance::applyPose(RuntimePoseState)`，将 UVW local rotation/translation 写入 Overte Rig；运行时 joint scale 变化明确拒绝。该桥接尚未编译或在真实 Scene 验证。
+- MorphTargets、纹理资源上传、服装/Appearance 与 HiddenFaceGroup 尚未接入。
 - 材质当前只映射标量 PBR 因子；纹理引用会产生 warning，不会被假装成已加载纹理。
 - 上述延后数据仍保留在输入 AvatarAsset 中，转换器不修改原资产。
 - 当前代码尚未在 Overte 本地宿主编译或真实 Scene 显示。
@@ -159,9 +159,9 @@
 
 ### 8.4 下一步（继续远程开发，不要求每次本地验证）
 
-1. 补 Overte 宿主自动化测试：多 Mesh / Submesh / 多材质、空数据、非法索引、Baker 失败、Scene add/remove、CSR 输入及 joint-to-cluster remap。
-2. 接入运行时 Pose 更新：将 UVW 运行时关节姿态转换为 Overte Rig / per-mesh cluster palette，验证动画驱动。
-3. 接入 Morph GPU buffers 与贴图资源上传；再处理服装/Appearance、HiddenFaceGroup 和换装。
+1. 补 Overte 宿主自动化测试：多 Mesh / Submesh / 多材质、空数据、非法索引、Baker 失败、Scene add/remove、CSR 输入、joint-to-cluster remap、bind pose LBS 与重复 RuntimePose 更新。
+2. 接入 Morph GPU buffers 与贴图资源上传；再处理服装/Appearance、HiddenFaceGroup 和换装。
+3. 增加真实动画片段驱动与 Pose 更新调度，避免每帧不必要的全骨骼写入。
 4. 上述代码形成完整闭环后，再安排一次集中本地 Overte 构建、真实 Scene 截图与性能测量。
 
 **状态定义：** 转换器源码和可选 CMake 接线已远程提交；不等于宿主已编译、Model 已加入 Scene 或 Avatar 已可见。
@@ -205,3 +205,23 @@ built.instance->removeFromScene(&error);
 - 所有代码仍未在本地 Overte 构建环境编译；没有真实 Scene 截图或运行日志。
 
 下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove / LBS cluster remap），并接入运行时 pose 更新。随后实现 Morph GPU buffers 与贴图上传。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
+
+
+## 10. Milestone 2A-4 / Spike 4：RuntimePoseState → Overte Rig 姿态桥（远程代码已提交，待宿主验证）
+
+新增/修改：
+- `RuntimePoseState::matchesSkeleton(const SkeletonDefinition&)`：比较 joint 数量、名称、父级索引，拒绝同数量但拓扑/顺序不同的 Pose。
+- `AvatarModelInstance` 保存创建时的 deformSkeleton 与 bind scale。
+- `AvatarModelInstance::applyPose(const RuntimePoseState&, ...)`：要求 Model 已加载且可渲染、调用发生在 Model owning thread、Pose 已初始化、Skeleton 名称/顺序/父级完全匹配；检查每个 local TRS 为有限值、rotation 非零，并拒绝相对 bind scale 的运行时 scale 改动；随后逐关节调用 Overte `Model::setJointState` 写入 local rotation / translation。
+- 增加 RuntimePoseState skeleton identity 单元测试，覆盖“joint 数量相同但名称不同”的拒绝情形。
+
+### 10.1 重要技术边界
+- Overte `Rig::setJointState` 将传入 rotation/translation 写入内部 relative override pose；它不会接收 scale。因此本桥只传 rotation/translation，bind scale 由 HFM joint 的 postTransform 保留。
+- 该调用必须在 Model owning thread；本接口不做隐式跨线程调度。
+- 目前假设 UVW deformSkeleton 的关节顺序与经 Baker 处理后的 HFM joints 顺序一致；applyPose 同时检查 UVW Pose 与创建时 skeleton 的名称/父级顺序，但尚未增加 Baker 后 joint 顺序的独立断言。这项检查应在宿主测试中补齐。
+- 代码尚未在 Overte 本地编译或运行，不能宣称骨骼已在真实场景变形。
+
+### 10.2 下一步
+1. 在 Baker 完成后逐项断言 HFM joint count/name/parentIndex 与 UVW deformSkeleton 一致；若 Baker 改序，则构建显式 UVW→HFM joint remap，不允许静默按数组下标写入。
+2. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、不同 Skeleton 拒绝、scale 改动拒绝。
+3. 完成后再进入 Morph GPU buffers 与贴图上传。
