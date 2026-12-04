@@ -22,6 +22,9 @@
 #include <uvw/runtime/avatar/AnimationGraph.hpp>
 #include <uvw/runtime/avatar/AnimationGraphPlayer.hpp>
 #include <uvw/runtime/avatar/AvatarInstance.hpp>
+#include <uvw/import/GlbVrmImporter.hpp>
+
+#include "MpFb2Preview.hpp"
 
 #include "V0ProxyAvatar.hpp"
 
@@ -45,7 +48,11 @@ struct ViewerState {
     int width = 1280;
     int height = 720;
     bool toggleRequested = false;
+    bool importedAsset = false;
 };
+
+int gJointCount = 19;
+uvw::v0::MpFb2Preview gMpFb2Preview;
 
 ViewerState gState;
 GLuint gFontBase = 0;
@@ -138,12 +145,13 @@ void renderFrame(
     std::vector<glm::vec3>& skinnedNorm) {
 
     const auto& asset = *avatar.asset();
-    const auto& mesh = asset.meshes[0];
-    const auto& skin = asset.skinning[0];
-    const auto& skinMats = avatar.poseState().poseBuffer().skinMatrices();
     const auto& modelMats = avatar.poseState().poseBuffer().modelMatrices();
-
-    uvw::v0::computeCpuSkinning(mesh, skin, skinMats, skinnedPos, skinnedNorm);
+    if (!gState.importedAsset) {
+        const auto& mesh = asset.meshes[0];
+        const auto& skin = asset.skinning[0];
+        const auto& skinMats = avatar.poseState().poseBuffer().skinMatrices();
+        uvw::v0::computeCpuSkinning(mesh, skin, skinMats, skinnedPos, skinnedNorm);
+    }
 
     glViewport(0, 0, gState.width, gState.height);
     glClearColor(0.11f, 0.13f, 0.16f, 1.0f);
@@ -187,16 +195,21 @@ void renderFrame(
     glLightfv(GL_LIGHT0, GL_AMBIENT, lAmb);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, lDif);
 
-    glColor3f(0.68f, 0.70f, 0.73f);
-    glBegin(GL_TRIANGLES);
-    for (std::size_t ii = 0; ii + 2 < mesh.indices.size(); ii += 3) {
-        for (int k = 0; k < 3; ++k) {
-            const std::uint32_t idx = mesh.indices[ii + static_cast<std::size_t>(k)];
-            glNormal3fv(&skinnedNorm[idx].x);
-            glVertex3fv(&skinnedPos[idx].x);
+    if (gState.importedAsset) {
+        gMpFb2Preview.draw(asset, avatar);
+    } else {
+        const auto& mesh = asset.meshes[0];
+        glColor3f(0.68f, 0.70f, 0.73f);
+        glBegin(GL_TRIANGLES);
+        for (std::size_t ii = 0; ii + 2 < mesh.indices.size(); ii += 3) {
+            for (int k = 0; k < 3; ++k) {
+                const std::uint32_t idx = mesh.indices[ii + static_cast<std::size_t>(k)];
+                glNormal3fv(&skinnedNorm[idx].x);
+                glVertex3fv(&skinnedPos[idx].x);
+            }
         }
+        glEnd();
     }
-    glEnd();
 
     // Canonical Rig overlay (drawn on top with depth disabled so bones are clearly visible)
     if (gState.showRig) {
@@ -317,17 +330,17 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             gState.running = false;
             PostQuitMessage(0);
         } else if (wp == VK_SPACE) {
-            gState.toggleRequested = true;
+            if (!gState.importedAsset) gState.toggleRequested = true;
         } else if (wp == 'T') {
-            if (gState.motionMode) gState.toggleRequested = true;
+            if (!gState.importedAsset && gState.motionMode) gState.toggleRequested = true;
         } else if (wp == 'M') {
-            if (!gState.motionMode) gState.toggleRequested = true;
+            if (!gState.importedAsset && !gState.motionMode) gState.toggleRequested = true;
         } else if (wp == 'R') {
             gState.showRig = !gState.showRig;
         } else if (wp == 'N' || wp == VK_DOWN) {
-            gState.selectedJointIndex = (gState.selectedJointIndex + 1) % 19;
+            gState.selectedJointIndex = (gState.selectedJointIndex + 1) % std::max(1, gJointCount);
         } else if (wp == VK_UP) {
-            gState.selectedJointIndex = (gState.selectedJointIndex + 18) % 19;
+            gState.selectedJointIndex = (gState.selectedJointIndex + std::max(1, gJointCount) - 1) % std::max(1, gJointCount);
         } else if (wp == VK_LEFT) {
             gState.yawDeg -= 6.0f;
         } else if (wp == VK_RIGHT) {
@@ -341,17 +354,20 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 } // namespace
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
-    std::string captureDir;
-    if (cmdLine) {
-        const char* p = std::strstr(cmdLine, "--verify-screenshots");
-        if (p) {
-            p += std::strlen("--verify-screenshots");
-            while (*p == ' ' || *p == '\t' || *p == '"') ++p;
-            while (*p && *p != ' ' && *p != '\t' && *p != '"') {
-                captureDir.push_back(*p++);
-            }
-        }
-    }
+    const auto readArgument = [cmdLine](const char* key) {
+        std::string value;
+        if (!cmdLine || !key) return value;
+        const char* p = std::strstr(cmdLine, key);
+        if (!p) return value;
+        p += std::strlen(key);
+        while (*p == ' ' || *p == '\\t' || *p == '=') ++p;
+        const bool quoted = (*p == '"');
+        if (quoted) ++p;
+        while (*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\\t'))) value.push_back(*p++);
+        return value;
+    };
+    const std::string captureDir = readArgument("--verify-screenshots");
+    const std::string glbPath = readArgument("--glb");
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
@@ -407,10 +423,55 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     gFontBase = glGenLists(256);
     wglUseFontBitmapsA(hdc, 0, 256, gFontBase);
 
-    auto asset = createProxyHumanoidAsset();
+    std::shared_ptr<const AvatarAsset> viewerAsset;
+    if (!glbPath.empty()) {
+        uvw::import::GlbVrmImporter importer;
+        const auto imported = importer.importFromFile(glbPath);
+        if (!imported.success || !imported.asset) {
+            logEvent(logFile, "MpFb2GlbImportFailed");
+            for (const auto& diagnostic : imported.diagnostics) {
+                if (logFile.is_open()) logFile << diagnostic.code << ": " << diagnostic.message << "\\n";
+            }
+            return 6;
+        }
+        viewerAsset = imported.asset;
+        gState.importedAsset = true;
+        gState.motionMode = false;
+        logEvent(logFile, "MpFb2GlbImportSucceeded");
+    } else {
+        viewerAsset = createProxyHumanoidAsset();
+        gState.importedAsset = false;
+    }
+
     std::string err;
-    AvatarInstance avatar = AvatarInstance::create(asset, &err);
-    if (!avatar.isReady()) return 2;
+    AvatarInstance avatar = AvatarInstance::create(viewerAsset, &err);
+    if (!avatar.isReady()) {
+        if (logFile.is_open()) logFile << "AvatarInstanceCreateFailed: " << err << "\\n";
+        return 2;
+    }
+    gJointCount = static_cast<int>(viewerAsset->deformSkeleton.jointCount());
+    if (gJointCount <= 0) gJointCount = 1;
+    if (avatar.poseState().isInitialized()) {
+        avatar.poseState().evaluateModelPose();
+        avatar.poseState().computeSkinMatrices();
+    }
+    if (gState.importedAsset) {
+        std::string previewMessage;
+        if (!gMpFb2Preview.initialize(*viewerAsset, previewMessage)) {
+            if (logFile.is_open()) logFile << "PreviewInitWarning: " << previewMessage << "\\n";
+        }
+        if (logFile.is_open()) {
+            logFile << "GLB Meshes: " << viewerAsset->meshes.size()
+                    << " Materials: " << viewerAsset->materials.size()
+                    << " MorphTargets: " << viewerAsset->morphTargets.size()
+                    << " Joints: " << viewerAsset->deformSkeleton.jointCount() << "\\n";
+            for (std::size_t i = 0; i < viewerAsset->meshes.size(); ++i) {
+                logFile << "Mesh[" << i << "] " << viewerAsset->meshes[i].name
+                        << " vertices=" << viewerAsset->meshes[i].vertexCount()
+                        << " indices=" << viewerAsset->meshes[i].indices.size() << "\\n";
+            }
+        }
+    }
 
     auto clip = createWalkAndWaveClip();
     AnimationGraph graph;
@@ -465,7 +526,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             }
         }
 
-        if (gState.motionMode) {
+        if (gState.motionMode && !gState.importedAsset) {
             player.update(dt, avatar);
         }
 
@@ -484,10 +545,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                     gState.running = false;
                 } else {
                     logEvent(logFile, "TposeCaptureCompleted");
-                    gState.motionMode = true;
-                    player.play();
-                    player.update(0.55f, avatar);
-                    logEvent(logFile, "AnimationStarted");
+                    if (!gState.importedAsset) {
+                        gState.motionMode = true;
+                        player.play();
+                        player.update(0.55f, avatar);
+                        logEvent(logFile, "AnimationStarted");
+                    } else {
+                        logEvent(logFile, "ImportedAssetStaticPreview");
+                    }
                 }
             } else if (frameCounter == 10) {
                 logEvent(logFile, "AnimatedCaptureStarted");
@@ -507,6 +572,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         Sleep(1);
     }
 
+    gMpFb2Preview.shutdown();
     wglMakeCurrent(nullptr, nullptr);
     wglDeleteContext(hglrc);
     ReleaseDC(hwnd, hdc);

@@ -8,8 +8,11 @@ endif()
 if(NOT TARGET uvw::avatar_runtime)
     add_subdirectory(../avatar_runtime avatar_runtime)
 endif()
+if(NOT TARGET uvw::avatar_import)
+    add_subdirectory(../avatar_import avatar_import)
+endif()
 
-add_executable(uvw_v0_viewer WIN32 main.cpp)
+add_executable(uvw_v0_viewer WIN32 main.cpp MpFb2Preview.cpp)
 target_compile_features(uvw_v0_viewer PRIVATE cxx_std_20)
 set_target_properties(uvw_v0_viewer PROPERTIES
     CXX_STANDARD 20
@@ -19,9 +22,12 @@ set_target_properties(uvw_v0_viewer PROPERTIES
 
 target_link_libraries(uvw_v0_viewer PRIVATE
     uvw::avatar_runtime
+    uvw::avatar_import
     opengl32
     gdi32
     user32
+    windowscodecs
+    ole32
 )
 
 if(MSVC)

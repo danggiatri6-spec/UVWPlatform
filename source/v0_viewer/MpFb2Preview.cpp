@@ -1,0 +1,194 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+
+#include "MpFb2Preview.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+namespace uvw::v0 {
+
+using Microsoft::WRL::ComPtr;
+using namespace uvw::asset;
+using namespace uvw::runtime::avatar;
+
+namespace {
+
+const ResourceRef* findResource(const AvatarAsset& asset, const std::string& id) {
+    if (id.empty()) return nullptr;
+    for (const auto& resource : asset.resources) {
+        if (resource.resourceId == id) return &resource;
+    }
+    return nullptr;
+}
+
+glm::vec4 fallbackColor(MaterialSemanticRole role) {
+    switch (role) {
+    case MaterialSemanticRole::HeadSkin:
+    case MaterialSemanticRole::BodySkin: return {0.78f, 0.57f, 0.46f, 1.0f};
+    case MaterialSemanticRole::Eyes: return {0.12f, 0.16f, 0.20f, 1.0f};
+    case MaterialSemanticRole::Hair: return {0.16f, 0.11f, 0.08f, 1.0f};
+    case MaterialSemanticRole::Clothing: return {0.22f, 0.28f, 0.36f, 1.0f};
+    case MaterialSemanticRole::Teeth: return {0.92f, 0.89f, 0.80f, 1.0f};
+    default: return {0.68f, 0.70f, 0.73f, 1.0f};
+    }
+}
+
+const std::vector<glm::vec2>* selectUv(const MeshData& mesh, std::uint32_t set) {
+    switch (set) {
+    case 0: return &mesh.texCoords0;
+    case 1: return &mesh.texCoords1;
+    case 2: return &mesh.texCoords2;
+    default: return nullptr;
+    }
+}
+
+} // namespace
+
+bool MpFb2Preview::initialize(const AvatarAsset& asset, std::string& message) {
+    message.clear();
+    std::size_t uploaded = 0;
+    for (const auto& resource : asset.resources) {
+        if (resource.embeddedData.empty()) continue;
+        const GLuint texture = uploadEmbeddedImage(resource);
+        if (texture != 0) {
+            _textures.emplace(resource.resourceId, texture);
+            ++uploaded;
+        }
+    }
+    message = "Embedded base-color image textures uploaded: " + std::to_string(uploaded);
+    return true;
+}
+
+GLuint MpFb2Preview::uploadEmbeddedImage(const ResourceRef& resource) {
+    if (resource.embeddedData.empty() ||
+        resource.embeddedData.size() > static_cast<std::size_t>(std::numeric_limits<DWORD>::max())) {
+        return 0;
+    }
+
+    ComPtr<IWICImagingFactory> factory;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&factory)))) return 0;
+
+    ComPtr<IWICStream> stream;
+    if (FAILED(factory->CreateStream(&stream))) return 0;
+    if (FAILED(stream->InitializeFromMemory(
+            const_cast<BYTE*>(reinterpret_cast<const BYTE*>(resource.embeddedData.data())),
+            static_cast<DWORD>(resource.embeddedData.size())))) return 0;
+
+    ComPtr<IWICBitmapDecoder> decoder;
+    if (FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder))) return 0;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    if (FAILED(decoder->GetFrame(0, &frame))) return 0;
+
+    UINT width = 0, height = 0;
+    if (FAILED(frame->GetSize(&width, &height)) || width == 0 || height == 0 ||
+        width > (std::numeric_limits<UINT>::max() / 4u)) return 0;
+    const std::uint64_t byteCount = static_cast<std::uint64_t>(width) * height * 4u;
+    if (byteCount > static_cast<std::uint64_t>(std::numeric_limits<UINT>::max())) return 0;
+
+    ComPtr<IWICFormatConverter> converter;
+    if (FAILED(factory->CreateFormatConverter(&converter))) return 0;
+    if (FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA,
+                                     WICBitmapDitherTypeNone, nullptr, 0.0,
+                                     WICBitmapPaletteTypeCustom))) return 0;
+
+    std::vector<BYTE> pixels(static_cast<std::size_t>(byteCount));
+    if (FAILED(converter->CopyPixels(nullptr, width * 4u, static_cast<UINT>(byteCount), pixels.data()))) return 0;
+
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    if (texture == 0) return 0;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
+                 static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    if (glGetError() != GL_NO_ERROR) {
+        glDeleteTextures(1, &texture);
+        return 0;
+    }
+    return texture;
+}
+
+void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) {
+    for (std::size_t meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex) {
+        const auto& mesh = asset.meshes[meshIndex];
+        if (mesh.indices.size() < 3) continue;
+
+        DeformedMeshBuffers deformed;
+        if (!avatar.evaluateDeformedMesh(meshIndex, deformed) ||
+            deformed.positions.size() != mesh.vertexCount()) continue;
+
+        const auto drawRange = [&](const SubmeshRange& range) {
+            const std::size_t begin = std::min<std::size_t>(range.indexOffset, mesh.indices.size());
+            const std::size_t end = std::min<std::size_t>(
+                begin + static_cast<std::size_t>(range.indexCount), mesh.indices.size());
+            if (end <= begin) return;
+
+            const MaterialData* material = range.materialIndex < asset.materials.size()
+                ? &asset.materials[range.materialIndex] : nullptr;
+            const glm::vec4 color = material
+                ? material->baseColorFactor * fallbackColor(material->semanticRole)
+                : glm::vec4(0.72f, 0.66f, 0.60f, 1.0f);
+
+            GLuint texture = 0;
+            const std::vector<glm::vec2>* uv = nullptr;
+            if (material && !material->baseColorTexture.resourceId.empty()) {
+                const auto it = _textures.find(material->baseColorTexture.resourceId);
+                if (it != _textures.end()) {
+                    texture = it->second;
+                    uv = selectUv(mesh, material->baseColorTexture.texCoordSet);
+                    if (!uv || uv->size() != mesh.vertexCount()) texture = 0;
+                }
+            }
+
+            if (texture != 0) {
+                glEnable(GL_TEXTURE_2D);
+                glBindTexture(GL_TEXTURE_2D, texture);
+            } else {
+                glDisable(GL_TEXTURE_2D);
+            }
+            if (material && material->doubleSided) glDisable(GL_CULL_FACE);
+            else glEnable(GL_CULL_FACE);
+            glColor4f(color.r, color.g, color.b, color.a);
+
+            glBegin(GL_TRIANGLES);
+            for (std::size_t i = begin; i + 2 < end; i += 3) {
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const std::uint32_t index = mesh.indices[i + k];
+                    if (index >= deformed.positions.size()) continue;
+                    if (texture != 0) glTexCoord2f((*uv)[index].x, (*uv)[index].y);
+                    if (index < deformed.normals.size()) glNormal3fv(&deformed.normals[index].x);
+                    glVertex3fv(&deformed.positions[index].x);
+                }
+            }
+            glEnd();
+        };
+
+        if (mesh.submeshes.empty()) {
+            drawRange(SubmeshRange{0, static_cast<std::uint32_t>(mesh.indices.size()), 0});
+        } else {
+            for (const auto& submesh : mesh.submeshes) drawRange(submesh);
+        }
+    }
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_CULL_FACE);
+}
+
+void MpFb2Preview::shutdown() noexcept {
+    for (const auto& [id, texture] : _textures) {
+        (void)id;
+        if (texture != 0) glDeleteTextures(1, &texture);
+    }
+    _textures.clear();
+}
+
+} // namespace uvw::v0
