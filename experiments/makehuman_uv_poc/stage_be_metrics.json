@@ -1,0 +1,60 @@
+{
+  "female_uv": {
+    "head_poly_count": 4496,
+    "body_poly_count": 9156,
+    "overlap_neck_band_poly_count": 274,
+    "uv_layers": [
+      "UVMap_Legacy",
+      "UVMap_Head",
+      "UVMap_Body"
+    ]
+  },
+  "male_uv": {
+    "head_poly_count": 4496,
+    "body_poly_count": 9156,
+    "overlap_neck_band_poly_count": 274,
+    "uv_layers": [
+      "UVMap_Legacy",
+      "UVMap_Head",
+      "UVMap_Body"
+    ]
+  },
+  "uv_metrics": {
+    "legacy_uv_body": {
+      "uv_utilization_pct": 62.41,
+      "total_3d_area_m2": 1.6097,
+      "stretch_cv": 1.3619
+    },
+    "head_uv": {
+      "uv_utilization_pct": 48.01,
+      "total_3d_area_m2": 0.2244,
+      "stretch_cv": 0.8235
+    },
+    "body_uv": {
+      "uv_utilization_pct": 46.65,
+      "total_3d_area_m2": 1.4505,
+      "stretch_cv": 0.5133
+    }
+  },
+  "texture_budget_results": {
+    "512": {
+      "disk_png_bytes": 27406,
+      "disk_png_mb": 0.026,
+      "est_vram_rgba8_mip_mb": 6.65,
+      "gen_save_sec": 0.126
+    },
+    "1024": {
+      "disk_png_bytes": 88922,
+      "disk_png_mb": 0.085,
+      "est_vram_rgba8_mip_mb": 26.6,
+      "gen_save_sec": 0.507
+    },
+    "2048": {
+      "disk_png_bytes": 272520,
+      "disk_png_mb": 0.26,
+      "est_vram_rgba8_mip_mb": 90.44,
+      "gen_save_sec": 1.655
+    }
+  },
+  "topology_preserved_vert_count": 19158
+}

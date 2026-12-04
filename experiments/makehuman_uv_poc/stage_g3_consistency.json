@@ -1,0 +1,41 @@
+{
+  "female_verts": 19158,
+  "male_verts": 19158,
+  "vert_count_match": true,
+  "edge_count_match": true,
+  "poly_count_match": true,
+  "poly_vertex_tuple_mismatch_count": 0,
+  "uv_layer_names_match": true,
+  "uv_max_deltas": {
+    "UVMap_Legacy": 0.0,
+    "UVMap_Head": 0.0,
+    "UVMap_Body": 0.0
+  },
+  "vertex_group_count": 204,
+  "vertex_group_names_match": true,
+  "bone_weight_membership_mismatch_verts": 0,
+  "bone_weight_max_delta": 0.0,
+  "female_shape_keys": [
+    "Basis",
+    "$md-$as-$fe-$yn",
+    "$md-$as-$ma-$yn",
+    "$md-$ca-$fe-$yn",
+    "$md-$ca-$ma-$yn",
+    "$md-$af-$fe-$yn",
+    "$md-$af-$ma-$yn",
+    "$md-universal-$fe-$yn-$av$mu-$av$wg",
+    "$md-universal-$ma-$yn-$av$mu-$av$wg"
+  ],
+  "male_shape_keys": [
+    "Basis",
+    "$md-$as-$fe-$yn",
+    "$md-$as-$ma-$yn",
+    "$md-$ca-$fe-$yn",
+    "$md-$ca-$ma-$yn",
+    "$md-$af-$fe-$yn",
+    "$md-$af-$ma-$yn",
+    "$md-universal-$fe-$yn-$av$mu-$av$wg",
+    "$md-universal-$ma-$yn-$av$mu-$av$wg"
+  ],
+  "3d_position_different_verts_count": 0
+}

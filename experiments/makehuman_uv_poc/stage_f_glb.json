@@ -1,0 +1,99 @@
+{
+  "glb_path": "K:\\UVW\\experiments\\makehuman_uv_poc\\glb\\uvw_female_uv_partitioned.glb",
+  "glb_size_bytes": 14750144,
+  "gltf_nodes_count": 56,
+  "gltf_skins_count": 1,
+  "gltf_materials": [
+    "MPFB_Female_Base.female_casualsuit01",
+    "UVW_Skin_Medium_1024"
+  ],
+  "gltf_images_count": 5,
+  "gltf_textures_count": 5,
+  "gltf_meshes": [
+    {
+      "name": "female_casualsuit01",
+      "primitives": [
+        {
+          "attributes": [
+            "JOINTS_0",
+            "NORMAL",
+            "POSITION",
+            "TANGENT",
+            "TEXCOORD_0",
+            "WEIGHTS_0"
+          ],
+          "targets_count": 0,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "name": "base",
+      "primitives": [
+        {
+          "attributes": [
+            "COLOR_0",
+            "COLOR_1",
+            "JOINTS_0",
+            "NORMAL",
+            "POSITION",
+            "TANGENT",
+            "TEXCOORD_0",
+            "TEXCOORD_1",
+            "TEXCOORD_2",
+            "WEIGHTS_0"
+          ],
+          "targets_count": 8,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "reimported_armatures": [
+    {
+      "name": "MPFB_Female_Base.rig",
+      "bone_count": 53
+    }
+  ],
+  "reimported_meshes": [
+    {
+      "name": "Cloth_female_casualsuit01",
+      "vert_count": 2377,
+      "poly_count": 4236,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "materials": [
+        "MPFB_Female_Base.female_casualsuit01"
+      ],
+      "shape_key_count": 0,
+      "vertex_group_count": 53
+    },
+    {
+      "name": "Icosphere",
+      "vert_count": 42,
+      "poly_count": 80,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "materials": [],
+      "shape_key_count": 0,
+      "vertex_group_count": 0
+    },
+    {
+      "name": "MPFB_Female_Base",
+      "vert_count": 21990,
+      "poly_count": 36972,
+      "uv_layers": [
+        "UVMap",
+        "UVMap.001",
+        "UVMap.002"
+      ],
+      "materials": [
+        "UVW_Skin_Medium_1024"
+      ],
+      "shape_key_count": 9,
+      "vertex_group_count": 53
+    }
+  ]
+}

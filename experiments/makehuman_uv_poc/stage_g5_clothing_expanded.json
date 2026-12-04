@@ -1,0 +1,242 @@
+{
+  "female_casualsuit01": {
+    "rig_target": "female",
+    "poses": {
+      "standing": {
+        "inside": 0,
+        "total": 2197,
+        "pct": 0.0
+      },
+      "walking": {
+        "inside": 0,
+        "total": 2197,
+        "pct": 0.0
+      },
+      "running": {
+        "inside": 0,
+        "total": 2197,
+        "pct": 0.0
+      },
+      "arms_up": {
+        "inside": 6,
+        "total": 2197,
+        "pct": 0.27
+      },
+      "crouch": {
+        "inside": 0,
+        "total": 2197,
+        "pct": 0.0
+      },
+      "sitting": {
+        "inside": 0,
+        "total": 2197,
+        "pct": 0.0
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 0,
+      "total": 2197,
+      "pct": 0.0
+    }
+  },
+  "female_casualsuit02": {
+    "rig_target": "female",
+    "poses": {
+      "standing": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      },
+      "walking": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      },
+      "running": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      },
+      "arms_up": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      },
+      "crouch": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      },
+      "sitting": {
+        "inside": 0,
+        "total": 2876,
+        "pct": 0.0
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 0,
+      "total": 2876,
+      "pct": 0.0
+    }
+  },
+  "female_elegantsuit01": {
+    "rig_target": "female",
+    "poses": {
+      "standing": {
+        "inside": 12,
+        "total": 2205,
+        "pct": 0.54
+      },
+      "walking": {
+        "inside": 12,
+        "total": 2205,
+        "pct": 0.54
+      },
+      "running": {
+        "inside": 12,
+        "total": 2205,
+        "pct": 0.54
+      },
+      "arms_up": {
+        "inside": 0,
+        "total": 2205,
+        "pct": 0.0
+      },
+      "crouch": {
+        "inside": 12,
+        "total": 2205,
+        "pct": 0.54
+      },
+      "sitting": {
+        "inside": 13,
+        "total": 2205,
+        "pct": 0.59
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 12,
+      "total": 2205,
+      "pct": 0.54
+    }
+  },
+  "female_sportsuit01": {
+    "rig_target": "female",
+    "poses": {
+      "standing": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      },
+      "walking": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      },
+      "running": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      },
+      "arms_up": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      },
+      "crouch": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      },
+      "sitting": {
+        "inside": 0,
+        "total": 1797,
+        "pct": 0.0
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 0,
+      "total": 1797,
+      "pct": 0.0
+    }
+  },
+  "male_casualsuit01": {
+    "rig_target": "male",
+    "poses": {
+      "standing": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      },
+      "walking": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      },
+      "running": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      },
+      "arms_up": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      },
+      "crouch": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      },
+      "sitting": {
+        "inside": 0,
+        "total": 8426,
+        "pct": 0.0
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 0,
+      "total": 8426,
+      "pct": 0.0
+    }
+  },
+  "male_worksuit01": {
+    "rig_target": "male",
+    "poses": {
+      "standing": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      },
+      "walking": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      },
+      "running": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      },
+      "arms_up": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      },
+      "crouch": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      },
+      "sitting": {
+        "inside": 0,
+        "total": 3763,
+        "pct": 0.0
+      }
+    },
+    "extreme_morph_refit": {
+      "inside": 0,
+      "total": 3763,
+      "pct": 0.0
+    }
+  }
+}

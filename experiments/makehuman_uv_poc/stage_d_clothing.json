@@ -1,0 +1,70 @@
+{
+  "female_casualsuit01": {
+    "mhclo_info": {
+      "exact_vertex_refs": 0,
+      "barycentric_3vert_refs": 2197,
+      "delete_verts_tokens": 304,
+      "scale_anchors": [
+        "x_scale 5399 11998 1.3980",
+        "z_scale 962 5320 1.8461",
+        "y_scale 791 881 2.2048"
+      ]
+    },
+    "cloth_vert_count": 2197,
+    "cloth_uv_layers": [
+      "UVMap"
+    ],
+    "standing_penetration_verts": 31,
+    "standing_penetration_pct": 1.41,
+    "arms_up_crouch_penetration_verts": 6,
+    "arms_up_crouch_penetration_pct": 0.27,
+    "morph_refit_penetration_verts": 6,
+    "morph_refit_penetration_pct": 0.27
+  },
+  "female_elegantsuit01": {
+    "mhclo_info": {
+      "exact_vertex_refs": 0,
+      "barycentric_3vert_refs": 2205,
+      "delete_verts_tokens": 283,
+      "scale_anchors": [
+        "x_scale 5399 11998 1.3980",
+        "z_scale 962 5320 1.8461",
+        "y_scale 791 881 2.2048"
+      ]
+    },
+    "cloth_vert_count": 2205,
+    "cloth_uv_layers": [
+      "UVMap"
+    ],
+    "standing_penetration_verts": 7,
+    "standing_penetration_pct": 0.32
+  },
+  "male_worksuit01": {
+    "mhclo_info": {
+      "exact_vertex_refs": 0,
+      "barycentric_3vert_refs": 3763,
+      "delete_verts_tokens": 116,
+      "scale_anchors": [
+        "x_scale 5399 11998 1.3983",
+        "z_scale 962 5320 1.9038",
+        "y_scale 791 881 2.3149"
+      ]
+    },
+    "cloth_vert_count": 3763,
+    "cloth_uv_layers": [
+      "UVMap"
+    ],
+    "standing_penetration_verts": 0,
+    "standing_penetration_pct": 0.0,
+    "walk_penetration_verts": 0,
+    "walk_penetration_pct": 0.0,
+    "morph_refit_penetration_verts": 0,
+    "morph_refit_penetration_pct": 0.0
+  },
+  "base_female_vert_count_after_clothing": 19158,
+  "base_female_uv_layers_after_clothing": [
+    "UVMap_Legacy",
+    "UVMap_Head",
+    "UVMap_Body"
+  ]
+}
