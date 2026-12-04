@@ -15,9 +15,11 @@ namespace {
 
 class RecordingBackend final : public IAvatarRenderBackend {
 public:
-    bool createAvatar(const AvatarAsset& asset, RenderAvatarHandle& outHandle, std::string&) override {
+    bool createAvatar(const AvatarAsset& asset, const RenderAvatarCapabilities& capabilities,
+                      RenderAvatarHandle& outHandle, std::string&) override {
         ++createCalls;
         lastMeshCount = asset.meshes.size();
+        receivedExpressionCapability = capabilities.expressionControls;
         outHandle = nextHandle++;
         return allowCreate;
     }
@@ -66,6 +68,7 @@ public:
     int morphCalls = 0;
     int expressionCalls = 0;
     int destroyCalls = 0;
+    bool receivedExpressionCapability = false;
     bool allowCreate = true;
     bool allowUpdate = true;
 };
@@ -121,6 +124,7 @@ TEST_CASE("Bridge attaches, synchronizes, and detaches a static external Avatar"
     REQUIRE(bridge.attachedCount() == 1);
     REQUIRE(backend.createCalls == 1);
     REQUIRE(backend.lastMeshCount == 1);
+    REQUIRE(backend.receivedExpressionCapability);
 
     REQUIRE(bridge.synchronize(instance) == BridgeResult::Success);
     REQUIRE(backend.poseCalls == 1);
