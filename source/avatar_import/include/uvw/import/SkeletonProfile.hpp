@@ -16,8 +16,9 @@ struct SkeletonProfileJoint {
     uvw::avatar::Transform restModel{};
     float segmentLengthMeters = 0.0f;
     bool hasRestModel = false;
-    bool isDeforming = true;
+    bool isDeforming = false;
     bool isHelper = false;
+    bool hasDeformationRole = false;
     bool isEndSite = false;
     bool hasInverseBindMatrix = false;
     glm::mat4 inverseBindMatrix{1.0f};
