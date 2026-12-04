@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -7,3 +7,41 @@ include_hifi_library_headers(image)
+@@ -7,3 +7,46 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -14,9 +14,14 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +
 +    set(UVW_AVATAR_BUILD_TESTS OFF CACHE BOOL "Disable UVW core tests in the Overte host build" FORCE)
 +    set(UVW_AVATAR_ASSET_BUILD_TESTS OFF CACHE BOOL "Disable UVW asset tests in the Overte host build" FORCE)
++    set(UVW_AVATAR_RUNTIME_BUILD_TESTS OFF CACHE BOOL "Disable UVW runtime tests in the Overte host build" FORCE)
 +    add_subdirectory(
 +        "${UVW_SOURCE_ROOT}/source/avatar_asset"
 +        "${CMAKE_BINARY_DIR}/uvw-avatar-asset"
++        EXCLUDE_FROM_ALL)
++    add_subdirectory(
++        "${UVW_SOURCE_ROOT}/source/avatar_runtime"
++        "${CMAKE_BINARY_DIR}/uvw-avatar-runtime"
 +        EXCLUDE_FROM_ALL)
 +
 +    add_library(uvw_overte_avatar_adapter STATIC
@@ -34,7 +39,7 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +            "${CMAKE_SOURCE_DIR}/libraries/model-networking/src/model-networking"
 +            "${CMAKE_SOURCE_DIR}/libraries/render-utils/src")
 +    target_link_libraries(uvw_overte_avatar_adapter
-+        PUBLIC uvw::avatar_asset model-baker model-networking render-utils)
++        PUBLIC uvw::avatar_asset uvw::avatar_runtime model-baker model-networking render-utils)
 +
 +    if(MSVC)
 +        target_compile_options(uvw_overte_avatar_adapter PRIVATE /W4 /permissive-)
