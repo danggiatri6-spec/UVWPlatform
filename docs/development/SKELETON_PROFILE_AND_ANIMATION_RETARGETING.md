@@ -63,6 +63,8 @@ AnimationGraph/AnimationGraphPlayer path.
 ## Validation
 
 `SkeletonProfileTests.cpp` covers partial source rigs, differing rest orientations,
-limb-length scaling, unmapped-bone diagnostics, and invalid input rejection. CI must
+limb-length scaling, source-axis conjugation, first-key translation references,
+unmapped-bone diagnostics, and invalid input rejection. Importer tests additionally
+exercise the BVH adapter's translation-delta compatibility path. CI must
 compile and execute these tests on Windows and Ubuntu before this milestone is marked
 complete.
