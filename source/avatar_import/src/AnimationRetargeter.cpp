@@ -225,6 +225,8 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     glm::inverse(targetBoneModelRest) * coordinateRotation * sourceBoneModelRest);
             }
         }
+        // Translation channels use the same calibrated local basis as rotational deltas.
+        bone.restLocal.translation = bone.sourceToCanonicalRotation * bone.restLocal.translation;
         bone.segmentLengthMeters = sourceJoint.segmentLengthMeters;
         if (bone.segmentLengthMeters <= 1.0e-6f) {
             bone.segmentLengthMeters = ancestor < 0
@@ -233,6 +235,15 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     sourceModelRest[static_cast<std::size_t>(ancestor)].translation);
         }
         sourceBones.push_back(std::move(bone));
+    }
+
+    for (auto& track : adjustedSourceAnimation.tracks) {
+        const auto bone = std::find_if(sourceBones.begin(), sourceBones.end(),
+            [&](const auto& candidate) { return candidate.boneId == track.targetBoneId; });
+        if (bone == sourceBones.end()) continue;
+        for (auto& key : track.translations) {
+            key.value = bone->sourceToCanonicalRotation * key.value;
+        }
     }
 
     uvw::runtime::avatar::SkeletonProfile sourceProfile;
@@ -258,6 +269,34 @@ AnimationRetargetResult AnimationRetargeter::retarget(
     const auto result = uvw::runtime::avatar::AnimationRetargeter::retarget(
         adjustedSourceAnimation, sourceProfile, targetProfile, runtimeOptions);
     out.animation = result.clip;
+    if (options.translationReference == uvw::runtime::avatar::TranslationReferenceMode::RootMotionOnly) {
+        const auto rootJoint = targetAvatar.canonicalRig.findJoint(options.rootBoneId);
+        const glm::quat rootModelRotation = rootJoint == uvw::avatar::kInvalidJointIndex
+            ? glm::quat(1, 0, 0, 0)
+            : glm::normalize(targetModelRest[static_cast<std::size_t>(rootJoint)].rotation);
+        for (auto& track : out.animation.tracks) {
+            if (track.targetBoneId != options.rootBoneId || track.translations.empty()) continue;
+            const glm::vec3 reference = track.translations.front().value;
+            out.animation.rootMotionTranslations.reserve(track.translations.size());
+            for (const auto& key : track.translations) {
+                out.animation.rootMotionTranslations.push_back({
+                    key.time, rootModelRotation * (key.value - reference)
+                });
+            }
+            track.translations.clear();
+        }
+        out.animation.tracks.erase(
+            std::remove_if(out.animation.tracks.begin(), out.animation.tracks.end(),
+                [](const auto& track) {
+                    return track.translations.empty() && track.rotations.empty() && track.scales.empty();
+                }),
+            out.animation.tracks.end());
+        if (!uvw::runtime::avatar::validateAnimationClip(out.animation)) {
+            diagnostic(out, DiagnosticSeverity::Error, "RETARGET-ROOT-MOTION",
+                       "Extracted root motion failed animation clip validation.");
+            return out;
+        }
+    }
     for (const auto& message : result.diagnostics) {
         diagnostic(out, result.success ? DiagnosticSeverity::Warning : DiagnosticSeverity::Error,
                    result.success ? "RETARGET-BONE-SKIPPED" : "RETARGET-FAILED", message);
