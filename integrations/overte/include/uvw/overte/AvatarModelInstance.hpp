@@ -23,7 +23,10 @@ namespace uvw::overte {
 /// Call removeFromScene() on the Model's owning thread before releasing the instance.
 class AvatarModelInstance final {
 public:
-    AvatarModelInstance(ModelPointer model, uvw::avatar::SkeletonDefinition deformSkeleton);
+    AvatarModelInstance(
+        ModelPointer model,
+        uvw::avatar::SkeletonDefinition deformSkeleton,
+        std::vector<std::string> morphChannelIds);
 
     [[nodiscard]] const ModelPointer& model() const noexcept { return _model; }
     [[nodiscard]] bool isInScene() const noexcept { return static_cast<bool>(_scene); }
@@ -40,8 +43,13 @@ public:
         const uvw::runtime::avatar::RuntimePoseState& pose,
         std::string* errorOut = nullptr);
 
+    /// Applies per-instance Morph weights and logical expressions to Overte blendshape channels.
+    [[nodiscard]] bool applyMorphs(
+        const uvw::runtime::avatar::AvatarInstance& avatar,
+        std::string* errorOut = nullptr);
+
     /// Advances an existing UVW AnimationPlayer, evaluates the AvatarInstance pose,
-    /// then forwards the sampled local transforms to Overte Rig.
+    /// then forwards the sampled local transforms and Morph weights to Overte.
     [[nodiscard]] bool updateAnimation(
         uvw::runtime::avatar::AnimationPlayer& player,
         float deltaSeconds,
@@ -53,6 +61,7 @@ private:
     render::ScenePointer _scene;
     uvw::avatar::SkeletonDefinition _deformSkeleton;
     std::vector<glm::vec3> _jointBindScales;
+    std::vector<std::string> _morphChannelIds;
     std::vector<glm::quat> _lastAppliedRotations;
     std::vector<glm::vec3> _lastAppliedTranslations;
     bool _hasAppliedPose = false;
