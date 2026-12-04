@@ -24,9 +24,19 @@ BridgeResult AvatarRenderBridge::attach(
         return BridgeResult::AlreadyAttached;
     }
 
+    const auto& sourceCapabilities = instance.avatarCapabilities();
+    const RenderAvatarCapabilities capabilities{
+        sourceCapabilities.bodyMorphSliders,
+        sourceCapabilities.faceMorphSliders,
+        sourceCapabilities.muscleMorphSliders,
+        sourceCapabilities.nativeSkeleton,
+        sourceCapabilities.animationRetargeting,
+        sourceCapabilities.expressionControls
+    };
+
     RenderAvatarHandle handle = kInvalidRenderAvatarHandle;
     std::string backendError;
-    if (!_backend.createAvatar(*instance.asset(), handle, backendError) ||
+    if (!_backend.createAvatar(*instance.asset(), capabilities, handle, backendError) ||
         handle == kInvalidRenderAvatarHandle) {
         if (errorOut) {
             *errorOut = backendError.empty()
