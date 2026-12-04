@@ -12,7 +12,7 @@
 | **Milestone 2A-1** | Overte Renderer 技术调查与最小验证 | **已完成** | 完成 Overte 渲染链路初步调研与文档记录。 |
 | **Milestone 2A-2** | `AvatarRenderBridge` 集成与 Mock 单测 | **已完成** | `source/avatar_render_bridge` 接入构建，Debug/Release CTest `5/5` 通过；**注：仅使用 `RecordingBackend` Mock，非真实 GPU 渲染**。 |
 | **Milestone 2A-3** | Overte API 源码核验与后端设计收敛 | **已完成** | 基于官方 Overte `3b8f0feff1ef95a14d8d18030dee7601826138ba` 完成核验，纠正了 `ModelMeshPartPayload`、`GeometryResource::setGeometryDefinition`、`updateClusterBuffer` 与 `setBlendshapeBuffer` 的接口假设。 |
-| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **进行中：Spike 1/2 远程代码已提交，未做本地宿主验证** | 已有受控内存 Geometry 补丁、`AvatarAsset → HFM` 静态 bind-pose 转换器、Overte Baker 调用及可选 `uvw::overte_avatar_adapter` CMake 目标；尚未在本地 Overte 编译或 Scene 显示。下一步封装 Model/Scene 生命周期，再接真实蒙皮。 |
+| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **进行中：Spike 1/2/3 远程代码已提交，未做本地宿主验证** | 已有受控内存 Geometry 注入、`AvatarAsset → HFM` 静态转换、Overte Baker、Model 创建/安装与 Scene add/remove 封装；可选 `uvw::overte_avatar_adapter` CMake 目标已接线。尚未在本地 Overte 编译或真实 Scene 显示。下一步补宿主测试，再接真实 LBS 蒙皮。 |
 
 ---
 
@@ -25,9 +25,10 @@
 - **未完成（本阶段剩余关键动作 -> Milestone 2A-4）**：
   1. **Geometry 注入与资源生命周期（Spike 1 代码已提交）**：`0001-inmemory-geometry-entrypoint.patch` 增加受控 HFM Geometry 工厂与 Model 内存安装接口。
   2. **AvatarAsset → HFM 静态转换（Spike 2 代码已提交）**：`AvatarAssetToHFM.cpp` 生成静态 bind-pose HFM、合成 root/identity cluster、材质标量与 HFM parts，并调用 Overte Baker；`0002-static-avatar-hfm-adapter-target.patch` 增加可选 CMake 目标。尚未编译或真实 Scene 显示。
-  3. **Model/Scene 生命周期封装**：将转换器输出连接到 ModelCache、Model 内存安装、Scene add/remove 与释放流程。
-  4. **真实人体蒙皮与 Morph 联调**：实现 per-mesh joint-to-cluster remap、LBS 权重和 Morph GPU buffers，再接入贴图与换肤。
-  5. **同硬件基线对比**：对 **1 个真实人体模型** 采集真实 FPS、主线程 P95 ms、GPU P95 ms、RAM/VRAM 峰值，并与原版 Overte / SL 横向对比。
+  3. **Model/Scene 生命周期封装（Spike 3 代码已提交）**：`AvatarModelInstance` 连接 ModelCache、Model 内存安装、Scene add/remove 与事务提交；尚待宿主测试。
+  4. **宿主自动化测试**：覆盖多 Mesh/Submesh/材质、非法输入、Baker 失败、Scene add/remove 与显式释放。
+  5. **真实人体蒙皮与 Morph 联调**：实现 per-mesh joint-to-cluster remap、LBS 权重和 Morph GPU buffers，再接入贴图与换肤。
+  6. **同硬件基线对比**：对 **1 个真实人体模型** 采集真实 FPS、主线程 P95 ms、GPU P95 ms、RAM/VRAM 峰值，并与原版 Overte / SL 横向对比。
 - **出口验收标准**：至少 1 个真实人体 Avatar 通过 Overte 真实渲染管线在窗口中正确显示并响应姿态与 Morph 更新，且有真实硬件实测性能基线报告。
 
 ### 阶段 B：纯 C++20 Core 收口（不重写已有成果）
