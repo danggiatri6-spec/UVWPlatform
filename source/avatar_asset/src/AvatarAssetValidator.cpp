@@ -155,6 +155,25 @@ void validateSkinning(
         return;
     }
 
+    if (!skin.inverseBindMatrices.empty()) {
+        if (skin.inverseBindMatrices.size() != jointCount) {
+            out.valid = false;
+            out.errors.push_back("Skinning " + std::to_string(skinIdx) + " inverseBindMatrices count does not match skeleton joint count.");
+            return;
+        }
+        for (const auto& matrix : skin.inverseBindMatrices) {
+            for (int col = 0; col < 4; ++col) {
+                for (int row = 0; row < 4; ++row) {
+                    if (!std::isfinite(matrix[col][row])) {
+                        out.valid = false;
+                        out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has non-finite inverse bind matrix.");
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
     const std::size_t vCount = meshes[skin.meshIndex].vertexCount();
     if (skin.vertexInfluenceOffsets.size() != vCount + 1) {
         out.valid = false;

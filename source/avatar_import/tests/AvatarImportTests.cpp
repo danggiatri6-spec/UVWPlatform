@@ -311,6 +311,17 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::uint8_t pngBytes[8] = {137, 80, 78, 71, 13, 10, 26, 10};
     const std::size_t imageOffset = bin.size();
     appendBytes(pngBytes, sizeof(pngBytes));
+    const std::uint8_t joints1[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
+    const std::size_t jnt1Offset = bin.size();
+    appendBytes(joints1, sizeof(joints1));
+    const float weights1[12] = {0.25f,0,0,0, 0.25f,0,0,0, 0.25f,0,0,0};
+    const std::size_t wgt1Offset = bin.size();
+    appendBytes(weights1, sizeof(weights1));
+    glm::mat4 inverseBindMatrices[15];
+    for (auto& matrix : inverseBindMatrices) matrix = glm::mat4(1.0f);
+    inverseBindMatrices[0][3][0] = -0.25f;
+    const std::size_t ibmOffset = bin.size();
+    appendBytes(inverseBindMatrices, sizeof(inverseBindMatrices));
 
     std::string json = R"({
       "asset": {"version": "2.0"},
@@ -325,7 +336,10 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(morphOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(morphNormalOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(morphTangentOffset) + R"(, "byteLength": 36},
-        {"buffer": 0, "byteOffset": )" + std::to_string(imageOffset) + R"(, "byteLength": 8}
+        {"buffer": 0, "byteOffset": )" + std::to_string(imageOffset) + R"(, "byteLength": 8},
+        {"buffer": 0, "byteOffset": )" + std::to_string(jnt1Offset) + R"(, "byteLength": 12},
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgt1Offset) + R"(, "byteLength": 48},
+        {"buffer": 0, "byteOffset": )" + std::to_string(ibmOffset) + R"(, "byteLength": 960}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
@@ -335,12 +349,15 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC2"},
         {"bufferView": 5, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3"},
-        {"bufferView": 7, "componentType": 5126, "count": 3, "type": "VEC3"}
+        {"bufferView": 7, "componentType": 5126, "count": 3, "type": "VEC3"},
+        {"bufferView": 9, "componentType": 5121, "count": 3, "type": "VEC4"},
+        {"bufferView": 10, "componentType": 5126, "count": 3, "type": "VEC4"},
+        {"bufferView": 11, "componentType": 5126, "count": 15, "type": "MAT4"}
       ],
       "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
       "textures": [{"source": 0}, {"source": 1}],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}}],
-      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
         {"name": "spine_01", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
@@ -359,7 +376,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "foot_r", "translation": [0, -0.45, 0]},
         {"name": "BodyNode", "mesh": 0, "weights": [0.75]}
       ],
-      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]
+      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], "inverseBindMatrices": 11}]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
 
@@ -389,6 +406,11 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.asset->skinning[0].vertexInfluences(0).size() == 2);
+    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[0].weight, WithinAbs(0.75f, 1e-6f));
+    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[1].weight, WithinAbs(0.25f, 1e-6f));
+    REQUIRE(res.asset->skinning[0].inverseBindMatrices.size() == 15);
+    REQUIRE_THAT(res.asset->skinning[0].inverseBindMatrices[0][3][0], WithinAbs(-0.25f, 1e-6f));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Hips));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Spine));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Head));

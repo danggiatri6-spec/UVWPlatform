@@ -209,6 +209,7 @@ struct AccessorSlice {
     std::size_t count = 0;
     std::size_t stride = 0;
     int componentType = 0;
+    bool normalized = false;
     std::string type;
 };
 
@@ -237,6 +238,9 @@ std::optional<AccessorSlice> resolveAccessor(
     slice.ptr = bin.data() + totalOffset;
     slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
     slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
+    if (const auto* normalized = acc.get("normalized")) {
+        if (const auto* value = std::get_if<bool>(&normalized->data)) slice.normalized = *value;
+    }
     slice.type = acc.get("type") ? acc.get("type")->asString() : "";
 
     std::size_t compBytes = 4;
@@ -249,6 +253,7 @@ std::optional<AccessorSlice> resolveAccessor(
     if (slice.type == "VEC2") numComps = 2;
     else if (slice.type == "VEC3") numComps = 3;
     else if (slice.type == "VEC4") numComps = 4;
+    else if (slice.type == "MAT4") numComps = 16;
 
     const std::size_t elemSize = compBytes * numComps;
     const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
@@ -263,6 +268,24 @@ float readFloat(const std::uint8_t* p) noexcept {
     float v = 0.0f;
     std::memcpy(&v, p, sizeof(float));
     return v;
+}
+
+std::uint16_t readU16LE(const std::uint8_t* p) noexcept {
+    return static_cast<std::uint16_t>(p[0]) |
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[1]) << 8u);
+}
+
+std::optional<std::uint32_t> readJointIndex(const std::uint8_t* p, int componentType) noexcept {
+    if (componentType == 5121) return static_cast<std::uint32_t>(p[0]);
+    if (componentType == 5123) return static_cast<std::uint32_t>(readU16LE(p));
+    return std::nullopt;
+}
+
+std::optional<float> readSkinWeight(const std::uint8_t* p, const AccessorSlice& slice) noexcept {
+    if (slice.componentType == 5126) return readFloat(p);
+    if (slice.componentType == 5121 && slice.normalized) return static_cast<float>(p[0]) / 255.0f;
+    if (slice.componentType == 5123 && slice.normalized) return static_cast<float>(readU16LE(p)) / 65535.0f;
+    return std::nullopt;
 }
 
 std::optional<std::vector<std::uint8_t>> decodeBase64DataUri(
@@ -645,6 +668,40 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         }
     }
 
+    // Preserve the glTF skin's inverse bind matrices in UVW JointIndex order.
+    // They are skin-specific and must not be conflated with the canonical reference pose.
+    std::vector<glm::mat4> skinInverseBindMatrices;
+    if (!skinJointNodes.empty()) {
+        if (const auto* skins = root.get("skins"); skins && skins->isArray() && !std::get<JsonArray>(skins->data).empty()) {
+            const auto& skin0 = std::get<JsonArray>(skins->data)[0];
+            if (const auto* ibmNode = skin0.get("inverseBindMatrices")) {
+                const auto ibmSlice = resolveAccessor(root, binChunk, ibmNode->asInt(-1));
+                if (ibmSlice && ibmSlice->componentType == 5126 && ibmSlice->type == "MAT4" &&
+                    ibmSlice->count == skinJointNodes.size() && nodeToJoint.size() == skinJointNodes.size()) {
+                    skinInverseBindMatrices.assign(nodeToJoint.size(), glm::mat4(1.0f));
+                    bool complete = true;
+                    for (std::size_t sourceJoint = 0; sourceJoint < skinJointNodes.size(); ++sourceJoint) {
+                        const auto jointIt = nodeToJoint.find(skinJointNodes[sourceJoint]);
+                        if (jointIt == nodeToJoint.end() || jointIt->second < 0 ||
+                            static_cast<std::size_t>(jointIt->second) >= skinInverseBindMatrices.size()) {
+                            complete = false;
+                            break;
+                        }
+                        const auto* matrixBytes = ibmSlice->ptr + sourceJoint * ibmSlice->stride;
+                        glm::mat4 matrix(1.0f);
+                        for (int col = 0; col < 4; ++col) {
+                            for (int row = 0; row < 4; ++row) {
+                                matrix[col][row] = readFloat(matrixBytes + (col * 4 + row) * sizeof(float));
+                            }
+                        }
+                        skinInverseBindMatrices[static_cast<std::size_t>(jointIt->second)] = matrix;
+                    }
+                    if (!complete) skinInverseBindMatrices.clear();
+                }
+            }
+        }
+    }
+
     // Meshes & Skinning
     if (const auto* meshes = root.get("meshes"); meshes && meshes->isArray()) {
         std::uint32_t meshCounter = 0;
@@ -735,44 +792,76 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 const auto matIdx = static_cast<std::uint32_t>(prim.get("material") ? prim.get("material")->asInt(0) : 0);
                 meshData.submeshes.push_back(uvw::asset::SubmeshRange{0, static_cast<std::uint32_t>(meshData.indices.size()), matIdx});
 
-                // Skinning (JOINTS_0 + WEIGHTS_0)
+                // glTF permits two VEC4 joint/weight sets (up to eight influences per vertex).
                 if (!skinJointNodes.empty()) {
-                    const auto* jNode = attrs->get("JOINTS_0");
-                    const auto* wNode = attrs->get("WEIGHTS_0");
-                    if (jNode && wNode) {
-                        const auto jSlice = resolveAccessor(root, binChunk, jNode->asInt(-1));
-                        const auto wSlice = resolveAccessor(root, binChunk, wNode->asInt(-1));
-                        if (jSlice && wSlice && jSlice->count == posSlice->count && wSlice->count == posSlice->count) {
-                            uvw::asset::SkinningData skin;
-                            skin.meshIndex = meshCounter;
-                            for (std::size_t v = 0; v < posSlice->count; ++v) {
-                                const auto* jp = jSlice->ptr + v * jSlice->stride;
-                                const auto* wp = wSlice->ptr + v * wSlice->stride;
-                                uvw::asset::SkinInfluence infs[4]{};
-                                std::size_t count = 0;
-                                float sum = 0.0f;
-                                for (int k = 0; k < 4; ++k) {
-                                    std::uint32_t rawJ = 0;
-                                    if (jSlice->componentType == 5121) rawJ = jp[k];
-                                    else if (jSlice->componentType == 5123) rawJ = static_cast<std::uint32_t>(jp[k * 2]) | (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
-                                    const float w = readFloat(wp + k * 4);
-                                    if (w > 1e-5f && rawJ < skinJointNodes.size()) {
-                                        if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
-                                            infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
-                                            sum += w;
-                                        }
+                    std::array<std::optional<AccessorSlice>, 2> jointSlices;
+                    std::array<std::optional<AccessorSlice>, 2> weightSlices;
+                    bool hasUsableSet = false;
+                    for (int set = 0; set < 2; ++set) {
+                        const std::string jointSemantic = "JOINTS_" + std::to_string(set);
+                        const std::string weightSemantic = "WEIGHTS_" + std::to_string(set);
+                        const auto* jointNode = attrs->get(jointSemantic);
+                        const auto* weightNode = attrs->get(weightSemantic);
+                        if (!jointNode || !weightNode) continue;
+                        jointSlices[set] = resolveAccessor(root, binChunk, jointNode->asInt(-1));
+                        weightSlices[set] = resolveAccessor(root, binChunk, weightNode->asInt(-1));
+                        if (!jointSlices[set] || !weightSlices[set]) continue;
+                        const auto& js = *jointSlices[set];
+                        const auto& ws = *weightSlices[set];
+                        const bool jointTypeValid = (js.componentType == 5121 || js.componentType == 5123) &&
+                            js.type == "VEC4" && !js.normalized;
+                        const bool weightTypeValid = (ws.componentType == 5126 ||
+                            ((ws.componentType == 5121 || ws.componentType == 5123) && ws.normalized)) &&
+                            ws.type == "VEC4";
+                        if (js.count != posSlice->count || ws.count != posSlice->count ||
+                            !jointTypeValid || !weightTypeValid) {
+                            jointSlices[set].reset();
+                            weightSlices[set].reset();
+                            continue;
+                        }
+                        hasUsableSet = true;
+                    }
+                    if (hasUsableSet) {
+                        uvw::asset::SkinningData skin;
+                        skin.meshIndex = meshCounter;
+                        skin.inverseBindMatrices = skinInverseBindMatrices;
+                        for (std::size_t v = 0; v < posSlice->count; ++v) {
+                            std::vector<uvw::asset::SkinInfluence> influences;
+                            influences.reserve(8);
+                            float sum = 0.0f;
+                            for (int set = 0; set < 2; ++set) {
+                                if (!jointSlices[set] || !weightSlices[set]) continue;
+                                const auto& js = *jointSlices[set];
+                                const auto& ws = *weightSlices[set];
+                                const auto* jointBytes = js.ptr + v * js.stride;
+                                const auto* weightBytes = ws.ptr + v * ws.stride;
+                                const std::size_t jointComponentBytes = (js.componentType == 5121) ? 1u : 2u;
+                                const std::size_t weightComponentBytes = (ws.componentType == 5126) ? 4u :
+                                    ((ws.componentType == 5121) ? 1u : 2u);
+                                for (std::size_t component = 0; component < 4; ++component) {
+                                    const auto rawJoint = readJointIndex(
+                                        jointBytes + component * jointComponentBytes, js.componentType);
+                                    const auto weight = readSkinWeight(
+                                        weightBytes + component * weightComponentBytes, ws);
+                                    if (!rawJoint || !weight || !std::isfinite(*weight) ||
+                                        *weight <= 1e-5f || *rawJoint >= skinJointNodes.size()) {
+                                        continue;
                                     }
-                                }
-                                if (count > 0 && sum > 1e-5f) {
-                                    for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
-                                    skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
-                                } else {
-                                    const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
-                                    skin.addVertexInfluences(fallback);
+                                    const auto jointIt = nodeToJoint.find(skinJointNodes[*rawJoint]);
+                                    if (jointIt == nodeToJoint.end()) continue;
+                                    influences.push_back(uvw::asset::SkinInfluence{jointIt->second, *weight});
+                                    sum += *weight;
                                 }
                             }
-                            builder.addSkinning(std::move(skin));
+                            if (!influences.empty() && sum > 1e-5f) {
+                                for (auto& influence : influences) influence.weight /= sum;
+                                skin.addVertexInfluences(influences);
+                            } else {
+                                const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
+                                skin.addVertexInfluences(fallback);
+                            }
                         }
+                        builder.addSkinning(std::move(skin));
                     }
                 }
 

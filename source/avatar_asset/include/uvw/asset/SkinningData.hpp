@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <span>
+
+#include <glm/glm.hpp>
 #include <vector>
 
 #include <uvw/avatar/JointDefinition.hpp>
@@ -27,6 +29,8 @@ struct SkinningData {
     /// CSR offsets of size (vertexCount + 1): vertex v uses influences[offsets[v] .. offsets[v+1]).
     std::vector<std::uint32_t> vertexInfluenceOffsets;
     std::vector<SkinInfluence> influences;
+    /// Skin-specific inverse bind matrices in UVW JointIndex order; empty means use skeleton bind pose.
+    std::vector<glm::mat4> inverseBindMatrices;
     AssetExtensions extensions;
 
     [[nodiscard]] std::size_t vertexCount() const noexcept {
