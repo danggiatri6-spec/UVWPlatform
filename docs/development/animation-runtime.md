@@ -2,7 +2,7 @@
 
 ## Status
 
-The standalone C++20 runtime slice includes clip sampling, local-pose blending, clip validation, a deterministic transition state machine, and a minimal animation graph evaluator.
+The standalone C++20 code under `modules/avatar-animation` is now an experimental prototype/test slice, not the production AvatarInstance animation API. Production clip data, bone mapping, math, pose storage, and graph playback live in `source/avatar_runtime` and are documented in [P1 Animation Runtime Unification](P1_ANIMATION_RUNTIME_UNIFICATION.md).
 
 **Validation boundary:** the Animation Graph source is compiled by the library target and its graph-specific tests are registered independently. Passing CI is required before the module is described as build-verified. The Avatar Workspace CI separately validates the `source/` CMake workspace; neither workflow validates the Overte host adapter or real model rendering.
 
@@ -42,6 +42,13 @@ The existing animation test executable continues to cover clip sampling, interpo
 ## Deliberately not implemented
 
 Graph serialization/editing/hot reload; conditional transitions and parameter blackboard; per-node clocks; additive layers; retargeting; IK; root motion; events; compression; direct integration with Avatar Runtime / Render Bridge.
+
+## Production API boundary
+
+- Production clips are `uvw::runtime::avatar::AnimationClip` / `BoneTrack`, keyed by canonical `uvw::avatar::BoneID`.
+- Runtime graph evaluation resolves BoneIDs through each asset's `CanonicalRigBinding` and uses `uvw::avatar::Transform`.
+- `AnimationGraphPlayer` applies complete local poses through `RuntimePoseState::applyLocalPose` into the per-instance `PoseBuffer`.
+- The independent Vec3/Quat/Transform/Pose types below remain prototype-only and must not own live AvatarInstance pose state.
 
 ## Design boundaries
 

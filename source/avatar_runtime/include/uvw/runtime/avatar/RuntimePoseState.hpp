@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include <uvw/asset/AvatarAsset.hpp>
 #include <uvw/avatar/CanonicalBoneRegistry.hpp>
@@ -27,6 +28,9 @@ public:
 
     bool evaluateModelPose();
     bool computeSkinMatrices();
+
+    /// Applies a complete local pose and updates FK/skinning matrices transactionally.
+    bool applyLocalPose(const std::vector<uvw::avatar::Transform>& localTransforms);
 
     [[nodiscard]] const uvw::avatar::PoseBuffer& poseBuffer() const noexcept { return _poseBuffer; }
 

@@ -1,6 +1,7 @@
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
 
 #include <cmath>
+#include <utility>
 
 namespace uvw::runtime::avatar {
 
@@ -38,22 +39,31 @@ bool AnimationPlayer::update(float deltaSeconds, AvatarInstance& target) {
 }
 
 bool AnimationPlayer::evaluateCurrentPose(AvatarInstance& target) const {
-    if (!_clip || !target.canUseAnimation()) {
+    if (!_clip || !validateAnimationClip(*_clip) || !target.canUseAnimation()) {
         return false;
     }
 
-    auto& pose = target.poseState();
-    for (const auto& track : _clip->tracks) {
-        const uvw::avatar::JointIndex jIdx = pose.findJoint(track.targetBoneId);
-        if (jIdx == uvw::avatar::kInvalidJointIndex) {
-            continue;
-        }
-        uvw::avatar::Transform tx = pose.localTransform(jIdx);
-        AnimationClip::sampleTrack(track, _currentTime, _clip->durationSeconds, _looping, tx);
-        pose.setLocalTransform(jIdx, tx);
+    const auto asset = target.asset();
+    if (!asset || !asset->bindPose.isValid()) {
+        return false;
     }
 
-    return pose.evaluateModelPose() && pose.computeSkinMatrices();
+    std::vector<uvw::avatar::Transform> candidate = asset->bindPose.localTransforms();
+    const float sampleTime = _clip->wrapTime(_currentTime, _looping);
+    for (const BoneTrack& track : _clip->tracks) {
+        const uvw::avatar::JointIndex joint = asset->canonicalRig.findJoint(track.targetBoneId);
+        if (joint == uvw::avatar::kInvalidJointIndex) {
+            continue;
+        }
+        if (joint < 0 || static_cast<std::size_t>(joint) >= candidate.size()) {
+            return false;
+        }
+        AnimationClip::sampleTrack(
+            track, sampleTime, _clip->durationSeconds, false,
+            candidate[static_cast<std::size_t>(joint)]);
+    }
+
+    return target.poseState().applyLocalPose(candidate);
 }
 
 } // namespace uvw::runtime::avatar

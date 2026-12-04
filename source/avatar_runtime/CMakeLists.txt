@@ -9,6 +9,8 @@ endif()
 
 add_library(uvw_avatar_runtime STATIC
     src/AnimationClip.cpp
+    src/AnimationGraph.cpp
+    src/AnimationGraphPlayer.cpp
     src/AnimationPlayer.cpp
     src/AvatarInstance.cpp
     src/AvatarSaveData.cpp
