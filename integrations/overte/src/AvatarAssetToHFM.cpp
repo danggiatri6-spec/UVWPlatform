@@ -678,6 +678,92 @@ bool appendMesh(
     return true;
 }
 
+bool appendMorphTargets(
+    const uvw::asset::AvatarAsset& asset,
+    HFMModel& model,
+    ProcessedAvatarHfm& result) {
+
+    if (asset.morphTargets.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        setError(result, "AvatarAsset morph target count exceeds Overte channel index limits.");
+        return false;
+    }
+
+    std::unordered_set<std::string> morphIds;
+    model.blendshapeChannelNames.clear();
+    for (const auto& morph : asset.morphTargets) {
+        if (morph.morphId.empty() || !morphIds.insert(morph.morphId).second) {
+            setError(result, "AvatarAsset contains an empty or duplicate morphId.");
+            return false;
+        }
+        model.blendshapeChannelNames.push_back(QString::fromStdString(morph.morphId));
+    }
+
+    for (auto& mesh : model.meshes) {
+        mesh.blendshapes.resize(static_cast<int>(asset.morphTargets.size()));
+    }
+
+    for (std::size_t channel = 0; channel < asset.morphTargets.size(); ++channel) {
+        const auto& morph = asset.morphTargets[channel];
+        if (morph.meshIndex >= asset.meshes.size() ||
+            morph.meshIndex >= static_cast<std::uint32_t>(model.meshes.size())) {
+            setError(result, "MorphTarget '" + morph.morphId + "' references an invalid mesh.");
+            return false;
+        }
+
+        const auto& sourceMesh = asset.meshes[morph.meshIndex];
+        auto& targetMesh = model.meshes[static_cast<int>(morph.meshIndex)];
+        const std::size_t sourceVertexCount = sourceMesh.positions.size();
+        if (morph.positionDeltas.size() != sourceVertexCount ||
+            (!morph.normalDeltas.empty() && morph.normalDeltas.size() != sourceVertexCount) ||
+            (!morph.tangentDeltas.empty() && morph.tangentDeltas.size() != sourceVertexCount) ||
+            targetMesh.originalIndices.size() != targetMesh.vertices.size()) {
+            setError(result, "MorphTarget '" + morph.morphId + "' has incompatible delta or expanded-vertex counts.");
+            return false;
+        }
+
+        HFMBlendshape& target = targetMesh.blendshapes[static_cast<int>(channel)];
+        for (int expandedIndex = 0; expandedIndex < targetMesh.originalIndices.size(); ++expandedIndex) {
+            const int sourceIndex = targetMesh.originalIndices[expandedIndex];
+            if (sourceIndex < 0 || static_cast<std::size_t>(sourceIndex) >= sourceVertexCount) {
+                setError(result, "MorphTarget '" + morph.morphId + "' encountered an invalid expanded source vertex.");
+                return false;
+            }
+
+            const auto sourceVertex = static_cast<std::size_t>(sourceIndex);
+            const glm::vec3 positionDelta = morph.positionDeltas[sourceVertex];
+            const glm::vec3 normalDelta = morph.normalDeltas.empty()
+                ? glm::vec3(0.0f)
+                : morph.normalDeltas[sourceVertex];
+            const glm::vec3 tangentDelta = morph.tangentDeltas.empty()
+                ? glm::vec3(0.0f)
+                : morph.tangentDeltas[sourceVertex];
+
+            if (!finite(positionDelta) || !finite(normalDelta) || !finite(tangentDelta)) {
+                setError(result, "MorphTarget '" + morph.morphId + "' contains a non-finite vertex delta.");
+                return false;
+            }
+
+            const bool hasDelta =
+                glm::dot(positionDelta, positionDelta) > 0.0f ||
+                glm::dot(normalDelta, normalDelta) > 0.0f ||
+                glm::dot(tangentDelta, tangentDelta) > 0.0f;
+            if (!hasDelta) {
+                continue;
+            }
+
+            target.indices.append(expandedIndex);
+            target.vertices.append(positionDelta);
+            // Overte's Blender indexes normals for every sparse vertex entry.
+            target.normals.append(normalDelta);
+            if (!morph.tangentDeltas.empty()) {
+                target.tangents.append(tangentDelta);
+            }
+        }
+    }
+
+    return true;
+}
+
 HFMModel::Pointer makeRawModel(
     const uvw::asset::AvatarAsset& asset,
     ProcessedAvatarHfm& result) {
@@ -745,9 +831,8 @@ HFMModel::Pointer makeRawModel(
         }
     }
 
-    if (!asset.morphTargets.empty()) {
-        result.warnings.emplace_back(
-            "AvatarAsset morph targets are not converted in this milestone; the base mesh is displayed without morph deformation.");
+    if (!appendMorphTargets(asset, *model, result)) {
+        return {};
     }
     if (!asset.appearance.entries.empty()) {
         result.warnings.emplace_back(
