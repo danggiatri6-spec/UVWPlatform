@@ -15,7 +15,11 @@ bool validOptions(const AnimationRetargetOptions& options) noexcept {
         std::isfinite(options.minSegmentScale) &&
         std::isfinite(options.maxSegmentScale) &&
         options.minSegmentScale > 0.0f &&
-        options.maxSegmentScale >= options.minSegmentScale;
+        options.maxSegmentScale >= options.minSegmentScale &&
+        (options.translationReference == TranslationReferenceMode::RestPose ||
+         options.translationReference == TranslationReferenceMode::FirstKey ||
+         options.translationReference == TranslationReferenceMode::RootMotionOnly ||
+         options.translationReference == TranslationReferenceMode::Disabled);
 }
 
 glm::vec3 safeScaleRatio(const glm::vec3& value, const glm::vec3& rest) noexcept {
@@ -217,9 +221,14 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                 const glm::quat sourceDelta = glm::normalize(sourceRestInverse * glm::normalize(key.value));
                 const glm::quat canonicalDelta = glm::normalize(
                     axisCorrection * sourceDelta * inverseCorrection);
-                targetTrack.rotations.push_back({
-                    key.time, glm::normalize(targetRest * canonicalDelta)
-                });
+                glm::quat targetRotation = glm::normalize(targetRest * canonicalDelta);
+                // q and -q encode the same orientation. Keep adjacent keys in one
+                // hemisphere so interpolation follows the shortest continuous arc.
+                if (!targetTrack.rotations.empty() &&
+                    glm::dot(targetTrack.rotations.back().value, targetRotation) < 0.0f) {
+                    targetRotation = -targetRotation;
+                }
+                targetTrack.rotations.push_back({key.time, targetRotation});
             }
         }
 
