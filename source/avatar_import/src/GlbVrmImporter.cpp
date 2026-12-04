@@ -1,6 +1,7 @@
 #include "uvw/import/GlbVrmImporter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -264,6 +265,42 @@ float readFloat(const std::uint8_t* p) noexcept {
     return v;
 }
 
+std::optional<std::vector<std::uint8_t>> decodeBase64DataUri(
+    std::string_view uri,
+    std::string& mediaType) {
+    if (!uri.starts_with("data:")) return std::nullopt;
+    const std::size_t comma = uri.find(',');
+    if (comma == std::string_view::npos) return std::nullopt;
+    const std::string_view header = uri.substr(5, comma - 5);
+    if (header.find(";base64") == std::string_view::npos) return std::nullopt;
+    const std::size_t semicolon = header.find(';');
+    mediaType = std::string(header.substr(0, semicolon));
+
+    static const std::string alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::array<int, 256> decode{};
+    decode.fill(-1);
+    for (std::size_t i = 0; i < alphabet.size(); ++i) {
+        decode[static_cast<unsigned char>(alphabet[i])] = static_cast<int>(i);
+    }
+
+    std::vector<std::uint8_t> bytes;
+    int accumulator = 0;
+    int bits = -8;
+    for (const unsigned char c : uri.substr(comma + 1)) {
+        if (c == '=') break;
+        const int value = decode[c];
+        if (value < 0) return std::nullopt;
+        accumulator = (accumulator << 6) | value;
+        bits += 6;
+        if (bits >= 0) {
+            bytes.push_back(static_cast<std::uint8_t>((accumulator >> bits) & 0xFF));
+            bits -= 8;
+        }
+    }
+    return bytes;
+}
+
 std::string toLowerAscii(std::string_view s) {
     std::string out(s);
     for (char& c : out) {
@@ -397,6 +434,90 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
     builder.setMetadata(uvw::asset::AssetMetadata{isVrm ? "ImportedVRM" : "ImportedGLB", "External", "", {isVrm ? "vrm" : "gltf"}});
     builder.setSourceProvenance(uvw::asset::SourceProvenance{isVrm ? "vrm" : "gltf", "2.0", {}});
 
+    // Import embedded and external image resources before materials so texture references
+    // can be resolved to stable AvatarAsset resource IDs.
+    std::vector<std::string> imageResourceIds;
+    if (const auto* images = root.get("images"); images && images->isArray()) {
+        const auto* bufferViews = root.get("bufferViews");
+        const JsonArray* viewArray = (bufferViews && bufferViews->isArray())
+            ? &std::get<JsonArray>(bufferViews->data) : nullptr;
+        const auto& imageArray = std::get<JsonArray>(images->data);
+        imageResourceIds.resize(imageArray.size());
+        for (std::size_t imageIndex = 0; imageIndex < imageArray.size(); ++imageIndex) {
+            const auto& imageNode = imageArray[imageIndex];
+            uvw::asset::ResourceRef resource;
+            resource.resourceId = "glb.image." + std::to_string(imageIndex);
+            resource.uri = "embedded://glb/image/" + std::to_string(imageIndex);
+            if (const auto* mime = imageNode.get("mimeType")) {
+                resource.mediaType = mime->asString();
+            }
+
+            bool usable = false;
+            if (const auto* viewNode = imageNode.get("bufferView");
+                viewNode && viewArray) {
+                const auto viewIndex = viewNode->asInt(-1);
+                if (viewIndex >= 0 && static_cast<std::size_t>(viewIndex) < viewArray->size()) {
+                    const auto& view = (*viewArray)[static_cast<std::size_t>(viewIndex)];
+                    const auto bufferIndex = view.get("buffer") ? view.get("buffer")->asInt(0) : 0;
+                    const auto byteOffset = view.get("byteOffset") ? view.get("byteOffset")->asInt(0) : 0;
+                    const auto byteLength = view.get("byteLength") ? view.get("byteLength")->asInt(0) : 0;
+                    if (bufferIndex == 0 && byteOffset >= 0 && byteLength > 0 &&
+                        static_cast<std::uint64_t>(byteOffset) + static_cast<std::uint64_t>(byteLength) <= binChunk.size()) {
+                        const auto begin = binChunk.begin() + byteOffset;
+                        resource.embeddedData.assign(begin, begin + byteLength);
+                        resource.byteLength = resource.embeddedData.size();
+                        usable = true;
+                    }
+                }
+            } else if (const auto* uriNode = imageNode.get("uri")) {
+                const std::string uri = uriNode->asString();
+                std::string dataMediaType;
+                if (auto decoded = decodeBase64DataUri(uri, dataMediaType)) {
+                    resource.embeddedData = std::move(*decoded);
+                    resource.byteLength = resource.embeddedData.size();
+                    if (!dataMediaType.empty()) resource.mediaType = std::move(dataMediaType);
+                    usable = !resource.embeddedData.empty();
+                } else {
+                    // Keep external URIs (and unsupported non-base64 data URIs) intact for
+                    // resolution by the asset resource layer.
+                    resource.uri = uri;
+                    usable = !uri.empty();
+                }
+            }
+            if (usable) {
+                imageResourceIds[imageIndex] = resource.resourceId;
+                builder.addResource(std::move(resource));
+            }
+        }
+    }
+
+    std::vector<std::int64_t> textureImageSources;
+    if (const auto* textures = root.get("textures"); textures && textures->isArray()) {
+        const auto& textureArray = std::get<JsonArray>(textures->data);
+        textureImageSources.reserve(textureArray.size());
+        for (const auto& texture : textureArray) {
+            const auto* source = texture.get("source");
+            textureImageSources.push_back(source ? source->asInt(-1) : -1);
+        }
+    }
+
+    const auto bindTexture = [&](const JsonNode* textureInfo, uvw::asset::TextureRef& target) {
+        if (!textureInfo || !textureInfo->isObject()) return;
+        const auto* indexNode = textureInfo->get("index");
+        if (!indexNode) return;
+        const auto textureIndex = indexNode->asInt(-1);
+        if (textureIndex < 0 || static_cast<std::size_t>(textureIndex) >= textureImageSources.size()) return;
+        const auto imageIndex = textureImageSources[static_cast<std::size_t>(textureIndex)];
+        if (imageIndex < 0 || static_cast<std::size_t>(imageIndex) >= imageResourceIds.size()) return;
+        const auto& resourceId = imageResourceIds[static_cast<std::size_t>(imageIndex)];
+        if (resourceId.empty()) return;
+        target.resourceId = resourceId;
+        if (const auto* texCoord = textureInfo->get("texCoord")) {
+            const auto set = texCoord->asInt(0);
+            if (set >= 0) target.texCoordSet = static_cast<std::uint32_t>(set);
+        }
+    };
+
     // Materials
     if (const auto* mats = root.get("materials"); mats && mats->isArray()) {
         for (const auto& m : std::get<JsonArray>(mats->data)) {
@@ -415,6 +536,35 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
                 if (const auto* mf = pbr->get("metallicFactor")) mat.metallicFactor = static_cast<float>(mf->asNumber(0.0));
                 if (const auto* rf = pbr->get("roughnessFactor")) mat.roughnessFactor = static_cast<float>(rf->asNumber(0.8));
+                bindTexture(pbr->get("baseColorTexture"), mat.baseColorTexture);
+                bindTexture(pbr->get("metallicRoughnessTexture"), mat.metallicRoughnessTexture);
+            }
+            if (const auto* emissive = m.get("emissiveFactor"); emissive && emissive->isArray()) {
+                const auto& values = std::get<JsonArray>(emissive->data);
+                if (values.size() >= 3) {
+                    mat.emissiveFactor = glm::vec3(
+                        static_cast<float>(values[0].asNumber()),
+                        static_cast<float>(values[1].asNumber()),
+                        static_cast<float>(values[2].asNumber()));
+                }
+            }
+            bindTexture(m.get("normalTexture"), mat.normalTexture);
+            bindTexture(m.get("occlusionTexture"), mat.occlusionTexture);
+            bindTexture(m.get("emissiveTexture"), mat.emissiveTexture);
+            if (const auto* normal = m.get("normalTexture"); normal && normal->get("scale")) {
+                mat.normalScale = static_cast<float>(normal->get("scale")->asNumber(1.0));
+            }
+            if (const auto* occlusion = m.get("occlusionTexture"); occlusion && occlusion->get("strength")) {
+                mat.occlusionStrength = static_cast<float>(occlusion->get("strength")->asNumber(1.0));
+            }
+            if (const auto* alpha = m.get("alphaMode")) {
+                const std::string mode = alpha->asString("OPAQUE");
+                if (mode == "MASK") mat.alphaMode = uvw::asset::AlphaMode::Mask;
+                else if (mode == "BLEND") mat.alphaMode = uvw::asset::AlphaMode::Blend;
+            }
+            if (const auto* cutoff = m.get("alphaCutoff")) mat.alphaCutoff = static_cast<float>(cutoff->asNumber(0.5));
+            if (const auto* sided = m.get("doubleSided")) {
+                if (const auto* value = std::get_if<bool>(&sided->data)) mat.doubleSided = *value;
             }
             builder.addMaterial(std::move(mat));
         }
@@ -498,7 +648,9 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
     // Meshes & Skinning
     if (const auto* meshes = root.get("meshes"); meshes && meshes->isArray()) {
         std::uint32_t meshCounter = 0;
+        std::size_t sourceMeshIndex = 0;
         for (const auto& m : std::get<JsonArray>(meshes->data)) {
+            const std::size_t currentSourceMeshIndex = sourceMeshIndex++;
             const auto* prims = m.get("primitives");
             if (!prims || !prims->isArray()) continue;
             for (const auto& prim : std::get<JsonArray>(prims->data)) {
@@ -627,7 +779,21 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 // glTF morph targets are primitive-local and preserve the primitive's vertex order.
                 // Import POSITION/NORMAL/TANGENT deltas into UVW's mesh-bound MorphTargetData.
                 if (const auto* targets = prim.get("targets"); targets && targets->isArray()) {
-                    const auto* meshWeights = m.get("weights");
+                    const JsonNode* effectiveWeights = m.get("weights");
+                    // A glTF node may override its referenced mesh's default morph weights.
+                    // The current AvatarAsset mesh model stores one mesh per primitive rather
+                    // than multiple node instances, so use the first node instance's override.
+                    if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
+                        for (const auto& node : std::get<JsonArray>(nodes->data)) {
+                            const auto* nodeMesh = node.get("mesh");
+                            if (nodeMesh && nodeMesh->asInt(-1) == static_cast<std::int64_t>(currentSourceMeshIndex)) {
+                                if (const auto* nodeWeights = node.get("weights"); nodeWeights && nodeWeights->isArray()) {
+                                    effectiveWeights = nodeWeights;
+                                }
+                                break;
+                            }
+                        }
+                    }
                     const auto* extras = m.get("extras");
                     const auto* targetNames = extras ? extras->get("targetNames") : nullptr;
                     const auto& targetArray = std::get<JsonArray>(targets->data);
@@ -650,8 +816,8 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         morph.morphId = meshName + "::" + targetName + "::" + std::to_string(meshCounter);
                         morph.category = uvw::asset::MorphCategory::Custom;
                         morph.meshIndex = meshCounter;
-                        if (meshWeights && meshWeights->isArray()) {
-                            const auto& weights = std::get<JsonArray>(meshWeights->data);
+                        if (effectiveWeights && effectiveWeights->isArray()) {
+                            const auto& weights = std::get<JsonArray>(effectiveWeights->data);
                             if (targetIdx < weights.size()) {
                                 morph.defaultWeight = static_cast<float>(weights[targetIdx].asNumber(0.0));
                                 morph.minWeight = std::min(0.0f, morph.defaultWeight);

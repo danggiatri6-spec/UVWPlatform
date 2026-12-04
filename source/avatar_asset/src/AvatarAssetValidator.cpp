@@ -245,6 +245,10 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             res.valid = false;
             res.errors.push_back("Duplicate or empty resourceId: " + r.resourceId);
         }
+        if (!r.embeddedData.empty() && r.byteLength != r.embeddedData.size()) {
+            res.valid = false;
+            res.errors.push_back("Resource " + r.resourceId + " byteLength does not match embeddedData size.");
+        }
     }
 
     const bool allowStaticExternalWithoutSkeleton =
