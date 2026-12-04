@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <unordered_set>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -38,10 +37,28 @@ bool SkeletonProfile::build(
     SkeletonProfile& outProfile,
     std::string* errorOut) {
     SkeletonProfile candidate;
-    if (skeleton.isEmpty() || skeleton.hasDuplicateNames() ||
-        !binding.validate(skeleton, nullptr)) {
-        if (errorOut) *errorOut = "Skeleton or canonical rig binding is invalid";
+    if (skeleton.isEmpty()) {
+        if (errorOut) *errorOut = "Skeleton is empty";
         return false;
+    }
+
+    // Source motion skeletons are often partial (for example, a BVH without
+    // fingers/toes). Do not call CanonicalRigBinding::validate here because
+    // that validator intentionally enforces the target avatar's required Core rig.
+    for (const auto& bone : uvw::avatar::CanonicalBoneRegistry::allBones()) {
+        const auto jointIndex = binding.findJoint(bone.id);
+        if (jointIndex != uvw::avatar::kInvalidJointIndex &&
+            (jointIndex < 0 || static_cast<std::size_t>(jointIndex) >= skeleton.jointCount())) {
+            if (errorOut) *errorOut = "Canonical binding contains an out-of-range joint index";
+            return false;
+        }
+    }
+    for (const auto& custom : binding.customBones()) {
+        if (custom.jointIndex < 0 ||
+            static_cast<std::size_t>(custom.jointIndex) >= skeleton.jointCount()) {
+            if (errorOut) *errorOut = "Custom bone binding contains an out-of-range joint index";
+            return false;
+        }
     }
 
     candidate._bones.reserve(skeleton.jointCount());
@@ -50,6 +67,10 @@ bool SkeletonProfile::build(
         const auto boneId = binding.findBone(jointIndex);
         if (boneId == uvw::avatar::kInvalidBoneID) {
             continue;
+        }
+        if (binding.findJoint(boneId) != jointIndex) {
+            if (errorOut) *errorOut = "Canonical rig binding is not one-to-one";
+            return false;
         }
         const auto& joint = skeleton.joint(jointIndex);
         if (!joint.localBindTransform.isFinite() ||
@@ -144,18 +165,17 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     key.time, glm::normalize(targetRest * sourceDelta)
                 });
             }
-        } else {
-            targetTrack.rotations = sourceTrack.rotations;
         }
 
         if (options.retargetTranslations) {
             float ratio = 1.0f;
-            if (sourceTrack.targetBoneId == options.rootBoneId) {
-                if (options.scaleRootTranslation) ratio = options.rootTranslationScale;
+            const bool isRoot = sourceTrack.targetBoneId == options.rootBoneId;
+            if (isRoot) {
+                ratio = options.scaleRootTranslation ? options.rootTranslationScale : 1.0f;
             } else if (sourceBone->segmentLengthMeters > 1.0e-6f) {
                 ratio = targetBone->segmentLengthMeters / sourceBone->segmentLengthMeters;
+                ratio = std::clamp(ratio, options.minSegmentScale, options.maxSegmentScale);
             }
-            ratio = std::clamp(ratio, options.minSegmentScale, options.maxSegmentScale);
             targetTrack.translations.reserve(sourceTrack.translations.size());
             for (const auto& key : sourceTrack.translations) {
                 const glm::vec3 delta = key.value - sourceBone->restLocal.translation;
@@ -163,8 +183,6 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     key.time, targetBone->restLocal.translation + delta * ratio
                 });
             }
-        } else {
-            targetTrack.translations = sourceTrack.translations;
         }
 
         if (options.retargetScales) {
@@ -175,10 +193,13 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     targetBone->restLocal.scale * safeScaleRatio(key.value, sourceBone->restLocal.scale)
                 });
             }
-        } else {
-            targetTrack.scales = sourceTrack.scales;
         }
 
+        if (targetTrack.rotations.empty() && targetTrack.translations.empty() &&
+            targetTrack.scales.empty()) {
+            ++result.skippedTrackCount;
+            continue;
+        }
         result.clip.tracks.push_back(std::move(targetTrack));
         ++result.mappedTrackCount;
     }
