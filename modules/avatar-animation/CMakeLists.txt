@@ -3,6 +3,7 @@ project(uvw_avatar_animation LANGUAGES CXX)
 
 add_library(uvw_avatar_animation
     src/animation.cpp
+    src/animation_graph.cpp
 )
 add_library(UVW::AvatarAnimation ALIAS uvw_avatar_animation)
 
@@ -21,7 +22,12 @@ endif()
 option(UVW_ANIMATION_BUILD_TESTS "Build Avatar Animation tests" ON)
 if(UVW_ANIMATION_BUILD_TESTS)
     enable_testing()
+
     add_executable(uvw_avatar_animation_tests tests/animation_tests.cpp)
     target_link_libraries(uvw_avatar_animation_tests PRIVATE UVW::AvatarAnimation)
     add_test(NAME uvw_avatar_animation_tests COMMAND uvw_avatar_animation_tests)
+
+    add_executable(uvw_avatar_animation_graph_tests tests/animation_graph_tests.cpp)
+    target_link_libraries(uvw_avatar_animation_graph_tests PRIVATE UVW::AvatarAnimation)
+    add_test(NAME uvw_avatar_animation_graph_tests COMMAND uvw_avatar_animation_graph_tests)
 endif()
