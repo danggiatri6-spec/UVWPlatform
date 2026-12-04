@@ -348,7 +348,7 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
         {"name": "RightUpperLeg", "translation": [-0.1, -0.05, 0], "children": [13]},
         {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
         {"name": "RightFoot", "translation": [0, -0.45, 0]},
-        {"name": "HeadTwistHelper", "translation": [0, 0.2, 0], "children": [2]}
+        {"name": "HeadTwistHelper", "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0.2,0,1], "children": [2]}
       ],
       "skins": [{"inverseBindMatrices": 8, "joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
       "animations": [
