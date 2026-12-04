@@ -53,6 +53,9 @@ private:
     render::ScenePointer _scene;
     uvw::avatar::SkeletonDefinition _deformSkeleton;
     std::vector<glm::vec3> _jointBindScales;
+    std::vector<glm::quat> _lastAppliedRotations;
+    std::vector<glm::vec3> _lastAppliedTranslations;
+    bool _hasAppliedPose = false;
 };
 
 struct AvatarModelInstanceResult {
