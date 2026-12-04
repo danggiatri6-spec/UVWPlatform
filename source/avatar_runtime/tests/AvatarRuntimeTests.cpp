@@ -8,6 +8,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
+#include "uvw/runtime/avatar/AnimationGraphPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
 #include "uvw/runtime/avatar/SkinPackage.hpp"
@@ -778,4 +779,104 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->baseColorTexture->uri == "imported/my_head.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->normalTexture->uri == "imported/my_head_nrm.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "imported/my_body.png");
+}
+
+TEST_CASE("21. Canonical animation graph evaluates BoneID tracks into AvatarInstance PoseBuffer", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.canUseAnimation());
+
+    auto clipA = std::make_shared<AnimationClip>();
+    clipA->clipId = "graph_a";
+    clipA->durationSeconds = 1.0f;
+    BoneTrack trackA;
+    trackA.targetBoneId = CanonicalBones::LeftUpperArm;
+    trackA.translations = {
+        {0.0f, glm::vec3{0.2f, 0.3f, 0.0f}},
+        {1.0f, glm::vec3{0.4f, 0.3f, 0.0f}}
+    };
+    clipA->tracks.push_back(trackA);
+
+    auto clipB = std::make_shared<AnimationClip>();
+    clipB->clipId = "graph_b";
+    clipB->durationSeconds = 1.0f;
+    BoneTrack trackB;
+    trackB.targetBoneId = CanonicalBones::LeftUpperArm;
+    trackB.translations = {
+        {0.0f, glm::vec3{0.6f, 0.3f, 0.0f}},
+        {1.0f, glm::vec3{0.6f, 0.3f, 0.0f}}
+    };
+    clipB->tracks.push_back(trackB);
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Clip, 1},
+        {3, AnimationGraphNodeKind::Blend, 0, 1, 2, 0.25f},
+        {4, AnimationGraphNodeKind::Output, 0, 3}
+    };
+    graph.outputNode = 4;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {clipA, clipB}, false));
+    REQUIRE(player.isConfigured());
+    player.setTime(0.5f);
+
+    const JointIndex leftArm = instance.poseState().findJoint(CanonicalBones::LeftUpperArm);
+    const JointIndex rightArm = instance.poseState().findJoint(CanonicalBones::RightUpperArm);
+    REQUIRE(leftArm != kInvalidJointIndex);
+    REQUIRE(rightArm != kInvalidJointIndex);
+
+    // A stale runtime pose must not leak into channels omitted by the graph.
+    Transform stale = instance.poseState().localTransform(leftArm);
+    stale.translation.x = 99.0f;
+    REQUIRE(instance.poseState().setLocalTransform(leftArm, stale));
+    stale = instance.poseState().localTransform(rightArm);
+    stale.translation.x = 99.0f;
+    REQUIRE(instance.poseState().setLocalTransform(rightArm, stale));
+
+    REQUIRE(player.evaluateCurrentPose(instance));
+    REQUIRE_THAT(instance.poseState().localTransform(leftArm).translation.x, WithinAbs(0.375f, 1e-5f));
+    REQUIRE_THAT(instance.poseState().localTransform(leftArm).translation.y, WithinAbs(0.3f, 1e-5f));
+    REQUIRE_THAT(instance.poseState().localTransform(rightArm).translation.x, WithinAbs(-0.2f, 1e-5f));
+    REQUIRE(instance.poseState().computeSkinMatrices());
+}
+
+TEST_CASE("22. Canonical animation graph rejects invalid graphs without replacing active configuration", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "single";
+    clip->durationSeconds = 1.0f;
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.rotations = {
+        {0.0f, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}},
+        {1.0f, glm::angleAxis(glm::radians(30.0f), glm::vec3{0.0f, 0.0f, 1.0f})}
+    };
+    clip->tracks.push_back(track);
+
+    AnimationGraph valid;
+    valid.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    valid.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(valid, {clip}, false));
+
+    AnimationGraph invalid = valid;
+    invalid.nodes[1].inputA = 99;
+    REQUIRE_FALSE(player.setGraph(invalid, {clip}, false));
+    REQUIRE(player.isConfigured());
+
+    player.setTime(0.5f);
+    REQUIRE(player.evaluateCurrentPose(instance));
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE(std::abs(instance.poseState().localTransform(head).rotation.z) > 0.01f);
 }
