@@ -265,7 +265,7 @@
   - `integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch`
 - **实现范围**：从 UVW AvatarAsset 检查顶点/索引/属性及 Submesh 完整覆盖，建立 HFM Mesh parts、PBR 标量材质；映射 deformSkeleton、BindPose、每 Mesh joint-to-cluster remap 与四权重 LBS，调用 Overte `baker::Baker` 输出已处理 HFMModel / MaterialMapping。
 - **宿主接线**：Overte CMake 可选目标 `uvw::overte_avatar_adapter`；通过 `-DUVW_SOURCE_ROOT=<UVW仓库路径>` 启用。该目标包含 AvatarAsset 转换器和 Model/Scene 生命周期封装，并链接 `model-baker`、`model-networking`、`render-utils`。应用脚本按顺序预检并应用两个 host patch。
-- **明确未完成**：运行时 Pose 更新、Morph GPU buffers、纹理上传、服装/Appearance 与真实场景显示。
+- **明确未完成**：宿主自动化测试与真实场景显示、AnimationPlayer 持续驱动闭环、Morph GPU buffers、纹理上传、服装/Appearance。RuntimePoseState→Overte Rig 的单次姿态写入桥已实现但未验证。
 - **验证状态**：远程源码与文档已提交；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
 - **下一步**：补齐宿主自动化测试，接入运行时 Pose 更新，再实现 Morph / 贴图；等闭环达到阶段验收条件后再集中本地验证。
 
@@ -286,5 +286,15 @@
 - **Skinning 映射**：按 Mesh 收集实际使用的非 root joints，生成局部 cluster 列表；每顶点 CSR influences 聚合重复 JointIndex，排序并保留最强 4 个，归一化后量化为 Overte 的 4×uint16 cluster index/weight。
 - **Mesh 展开一致性**：按 SubmeshRange 展开共享顶点时同步复制对应 skinning 数据；无 SkinningData 的 Mesh 在有 skeleton 的模型中绑定到 root joint。
 - **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
-- **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
+- **尚未完成**：AnimationPlayer 持续驱动闭环、Morph GPU buffers、纹理资源上传、服装/Appearance。新 Model 初始以 bind pose 安装，RuntimePoseState 单次更新桥已提交但尚未宿主验证。
 - **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
+
+
+### Milestone 2A-4 增量记录（续）：RuntimePoseState → Overte Rig
+
+- **新增运行时接口**：`AvatarModelInstance::applyPose(const RuntimePoseState&)`，逐关节将 UVW local rotation / translation 写入 Overte `Model::setJointState`；仅允许在 Model owning thread 调用。
+- **防错约束**：`RuntimePoseState::matchesSkeleton` 比较关节数量、名称和父级索引；实例保存创建时 deformSkeleton 与 bind scale；运行时 scale 偏离 bind scale 会拒绝，避免静默丢失 scale 动画。
+- **Baker 防错**：Baker 完成后核对 HFM joint count / name / parentIndex 与源 deformSkeleton；若顺序或拓扑变化，转换失败，不允许数组下标错绑。
+- **单元测试**：新增相同 joint count、不同关节名称时的 Skeleton identity 拒绝测试。
+- **尚未完成**：Overte 宿主编译与场景验证、单关节旋转/父子链实际变形测试、AnimationPlayer 持续驱动与更新调度、Morph GPU buffers、纹理上传。
+- **验证状态**：按用户决定暂不本地验证；本轮仅远程源码和文档更新，不代表 Overte 已编译或 Avatar 已在场景中变形。
