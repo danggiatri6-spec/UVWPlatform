@@ -44,7 +44,7 @@ Then build the integration target together with the host libraries:
 cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter model-networking render-utils
 ```
 
-The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It links to Overte's existing `model-baker` target. If the configured Overte build does not expose `model-baker` as a target at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
+The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It publicly links to Overte's existing `model-baker`, `model-networking` and `render-utils` targets so consumers of the adapter also receive the HFM, ModelCache, Model and Scene interfaces. If the configured Overte build does not expose these targets at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
 
 ## Current Avatar-to-HFM path
 
