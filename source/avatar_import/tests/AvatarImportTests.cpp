@@ -17,6 +17,7 @@
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
+#include "uvw/runtime/avatar/AnimationGraphPlayer.hpp"
 
 using Catch::Matchers::WithinAbs;
 using namespace uvw::avatar;
