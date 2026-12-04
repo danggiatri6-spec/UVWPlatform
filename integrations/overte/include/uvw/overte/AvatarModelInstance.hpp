@@ -9,6 +9,7 @@
 #include <render/Scene.h>
 
 #include <uvw/asset/AvatarAsset.hpp>
+#include <uvw/runtime/avatar/RuntimePoseState.hpp>
 
 namespace uvw::overte {
 
@@ -16,7 +17,7 @@ namespace uvw::overte {
 /// Call removeFromScene() on the Model's owning thread before releasing the instance.
 class AvatarModelInstance final {
 public:
-    explicit AvatarModelInstance(ModelPointer model);
+    AvatarModelInstance(ModelPointer model, std::vector<glm::vec3> jointBindScales);
 
     [[nodiscard]] const ModelPointer& model() const noexcept { return _model; }
     [[nodiscard]] bool isInScene() const noexcept { return static_cast<bool>(_scene); }
@@ -27,9 +28,17 @@ public:
     /// Removes the model's render items and submits the transaction to its current Scene.
     [[nodiscard]] bool removeFromScene(std::string* errorOut = nullptr);
 
+    /// Applies UVW local joint transforms to Overte Rig on the Model owning thread.
+    /// Runtime joint scale changes are rejected because Model::setJointState accepts only rotation/translation.
+    [[nodiscard]] bool applyPose(
+        const uvw::runtime::avatar::RuntimePoseState& pose,
+        float priority = 1.0f,
+        std::string* errorOut = nullptr);
+
 private:
     ModelPointer _model;
     render::ScenePointer _scene;
+    std::vector<glm::vec3> _jointBindScales;
 };
 
 struct AvatarModelInstanceResult {
