@@ -268,3 +268,13 @@
 - **明确未完成**：真实 deformSkeleton/skin weights、Morph GPU buffers、纹理上传、服装/Appearance、Model/Scene 生命周期封装和真实场景显示。
 - **验证状态**：本轮只提交远程代码与文档；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
 - **下一步**：开发 Model/Scene 生命周期封装和静态适配器宿主测试；随后实现 per-mesh cluster remap 与 LBS 蒙皮。等闭环达到阶段验收条件后再集中本地验证。
+
+
+### Milestone 2A-4 增量记录（续）：静态 Avatar Model / Scene 生命周期封装
+
+- **新增**：`integrations/overte/include/uvw/overte/AvatarModelInstance.hpp` 与 `integrations/overte/src/AvatarModelInstance.cpp`。
+- **闭环代码路径**：`AvatarAsset` → 静态 HFM 转换 → Overte Baker → ModelCache 内存 Geometry 工厂 → 新 Model 内存安装 → Scene add/remove 与事务提交。
+- **线程约束**：创建过程要求在 ModelCache 所属线程；Model 的 add/remove 要求在 Model 所属线程；跨线程调用明确失败，不隐式切换线程。
+- **资源约束**：实例析构不隐式修改 Scene；调用方必须先显式 removeFromScene，再释放实例。
+- **CMake**：`uvw::overte_avatar_adapter` 目标现在包含转换器与 Model/Scene 封装两个源文件，并显式链接 Overte `model-baker`、`model-networking`、`render-utils`。
+- **状态**：远程代码已提交；仍未在本地 Overte 构建、未加入真实 Scene 运行、未取得 Avatar 截图。下一步是宿主自动化测试，再开发 per-mesh cluster LBS 蒙皮。
