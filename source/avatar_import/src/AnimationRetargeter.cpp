@@ -1,6 +1,7 @@
 #include "uvw/import/AnimationRetargeter.hpp"
 
 #include <cmath>
+#include <unordered_set>
 #include <utility>
 
 #include <glm/gtc/quaternion.hpp>
