@@ -1,0 +1,47 @@
+# UVW V0 Viewer — MPFB2 GLB Preview
+
+The V0 Viewer keeps its original proxy-humanoid mode and adds a focused preview path for UVW's current MPFB2/MakeHuman-derived GLB assets.
+
+## Run the proxy avatar
+
+```powershell
+.\uvw_v0_viewer.exe
+```
+
+## Run an MPFB2 GLB preview
+
+```powershell
+.\uvw_v0_viewer.exe --glb "K:\UVW\experiments\makehuman_uv_poc\glb\uvw_female_head_body_mat.glb"
+```
+
+The preview imports the GLB through `uvw::avatar_import`, creates an `AvatarInstance`, evaluates the current Morph + Skinning result through `AvatarInstance::evaluateDeformedMesh()`, and draws every imported mesh/submesh.
+
+## Controls
+
+- Left mouse drag: orbit the avatar.
+- Mouse wheel: zoom.
+- R: show/hide the imported skeleton overlay.
+- Comma / period: select the previous/next imported custom Morph target.
+- Minus / plus: decrease/increase the selected Morph weight by 0.05.
+- Arrow keys: orbit the camera.
+- Escape: exit.
+
+The proxy mode retains SPACE / T / M animation controls. Imported GLB preview deliberately remains in bind-pose mode until the imported rig's animation retargeting is separately verified.
+
+## Screenshot verification
+
+```powershell
+.\uvw_v0_viewer.exe --glb "K:\UVW\experiments\makehuman_uv_poc\glb\uvw_female_head_body_mat.glb" --verify-screenshots "J:\uvw_build\mpfb2-preview"
+```
+
+The verification run writes `v0_tpose.bmp`, `v0_animated.bmp`, and `v0_viewer_run.log`. In imported-asset mode both images are static preview captures; the second filename is retained for compatibility with the existing screenshot harness.
+
+## Current preview scope and limitations
+
+- Embedded PNG/JPEG image resources are decoded through Windows Imaging Component (WIC) and uploaded as OpenGL textures.
+- Base-color textures use the material's selected TEXCOORD_0, TEXCOORD_1, or TEXCOORD_2 channel.
+- Materials without a successfully decoded base-color image use semantic fallback colors.
+- Metallic/roughness, normal, occlusion, emissive maps, alpha blending/masking, and external image URI downloading are not rendered yet.
+- The current GLB importer does not yet preserve arbitrary glTF mesh-node transforms or multiple independent glTF skin instances. Validate the MPFB2 source scene's node transforms before treating a preview as production-correct.
+- This is a focused import/runtime/render integration prototype, not the final Vulkan renderer or the final UVW Native Avatar packaging pipeline.
+- No Windows build or live Viewer result is implied by adding this source code; use the project validation worktree to compile and run it.

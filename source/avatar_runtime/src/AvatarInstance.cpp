@@ -119,8 +119,7 @@ bool AvatarInstance::applySaveData(const AvatarSaveData& saveData, std::string* 
     }
     if (_capabilities.avatar.bodyMorphSliders ||
         _capabilities.avatar.faceMorphSliders ||
-        _capabilities.avatar.muscleMorphSliders ||
-        _capabilities.avatar.genericMorphControls) {
+        _capabilities.avatar.muscleMorphSliders) {
         for (const auto& [morphId, weight] : saveData.morphWeights) {
             _morphState.setMorphWeight(morphId, weight);
         }
