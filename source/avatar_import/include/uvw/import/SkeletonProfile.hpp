@@ -11,6 +11,7 @@ struct SkeletonProfileJoint {
     uvw::avatar::BoneID canonicalBoneId = uvw::avatar::kInvalidBoneID;
     uvw::avatar::Transform restLocal{};
     glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    bool hasExplicitRestRotation = false;
 };
 struct SkeletonProfile {
     std::vector<SkeletonProfileJoint> joints;
