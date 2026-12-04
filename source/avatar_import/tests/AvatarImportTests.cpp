@@ -314,7 +314,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::uint8_t joints1[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
     const std::size_t jnt1Offset = bin.size();
     appendBytes(joints1, sizeof(joints1));
-    const float weights1[12] = {0.25f,0,0,0, 0.25f,0,0,0, 0.25f,0,0,0};
+    const std::uint8_t weights1[12] = {64,0,0,0, 64,0,0,0, 64,0,0,0};
     const std::size_t wgt1Offset = bin.size();
     appendBytes(weights1, sizeof(weights1));
     glm::mat4 inverseBindMatrices[15];
@@ -338,7 +338,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(morphTangentOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(imageOffset) + R"(, "byteLength": 8},
         {"buffer": 0, "byteOffset": )" + std::to_string(jnt1Offset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgt1Offset) + R"(, "byteLength": 48},
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgt1Offset) + R"(, "byteLength": 12},
         {"buffer": 0, "byteOffset": )" + std::to_string(ibmOffset) + R"(, "byteLength": 960}
       ],
       "accessors": [
@@ -351,7 +351,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 7, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 9, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 10, "componentType": 5126, "count": 3, "type": "VEC4"},
+        {"bufferView": 10, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC4"},
         {"bufferView": 11, "componentType": 5126, "count": 15, "type": "MAT4"}
       ],
       "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
@@ -407,8 +407,8 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
     REQUIRE(res.asset->skinning[0].vertexInfluences(0).size() == 2);
-    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[0].weight, WithinAbs(0.75f, 1e-6f));
-    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[1].weight, WithinAbs(0.25f, 1e-6f));
+    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[0].weight, WithinAbs(0.7493f, 0.002f));
+    REQUIRE_THAT(res.asset->skinning[0].vertexInfluences(0)[1].weight, WithinAbs(0.2507f, 0.002f));
     REQUIRE(res.asset->skinning[0].inverseBindMatrices.size() == 15);
     REQUIRE_THAT(res.asset->skinning[0].inverseBindMatrices[0][3][0], WithinAbs(-0.25f, 1e-6f));
     // Runtime BindPose consumes the skin-provided IBM, not only the skeleton-derived fallback.
