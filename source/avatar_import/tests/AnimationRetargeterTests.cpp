@@ -117,3 +117,53 @@ Frame Time: 0.1
     REQUIRE(hips.translations[1].value.x == Catch::Approx(0.1f));
     REQUIRE(hips.translations[1].value.y == Catch::Approx(1.0f));
 }
+
+TEST_CASE("Retargeter folds static intermediary helper rest transforms into canonical tracks", "[import][retarget][helpers]") {
+    SkeletonProfile source;
+    SkeletonProfileJoint helper;
+    helper.name = "HeadTwistHelper";
+    helper.parentIndex = -1;
+    helper.restLocal.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 0, 1));
+    helper.hasRestModel = true;
+    helper.restModel = helper.restLocal;
+    helper.isHelper = true;
+    helper.hasDeformationRole = true;
+    source.joints.push_back(helper);
+
+    SkeletonProfileJoint hips;
+    hips.name = "Hips";
+    hips.parentIndex = 0;
+    hips.canonicalBoneId = CanonicalBones::Hips;
+    hips.restLocal.translation = glm::vec3(0, 1, 0);
+    hips.restModel = Transform::compose(helper.restModel, hips.restLocal);
+    hips.hasRestModel = true;
+    hips.segmentLengthMeters = 1.0f;
+    source.joints.push_back(hips);
+    REQUIRE(source.validate());
+
+    uvw::runtime::avatar::AnimationClip clip;
+    clip.clipId = "helper-fold";
+    clip.displayName = "Helper Fold";
+    clip.durationSeconds = 1.0f;
+    uvw::runtime::avatar::BoneTrack track;
+    track.targetBoneId = CanonicalBones::Hips;
+    track.rotations = {
+        {0.0f, helper.restLocal.rotation},
+        {1.0f, glm::normalize(helper.restLocal.rotation *
+            glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(1, 0, 0)))}
+    };
+    clip.tracks.push_back(track);
+
+    const auto target = makeTargetAvatar();
+    const auto result = AnimationRetargeter{}.retarget(clip, source, target);
+    REQUIRE(result.success);
+    REQUIRE(result.animation.tracks.size() == 1);
+    const auto& output = result.animation.tracks.front();
+    const glm::quat targetRest = target.bindPose.localTransform(0).rotation;
+    REQUIRE(std::abs(glm::dot(output.rotations.front().value, targetRest)) ==
+        Catch::Approx(1.0f).margin(1.0e-4f));
+    const glm::quat expected = glm::normalize(targetRest *
+        glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(1, 0, 0)));
+    REQUIRE(std::abs(glm::dot(output.rotations.back().value, expected)) ==
+        Catch::Approx(1.0f).margin(1.0e-4f));
+}
