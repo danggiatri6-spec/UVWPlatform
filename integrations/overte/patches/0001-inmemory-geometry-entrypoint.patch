@@ -27,7 +27,7 @@ diff --git a/libraries/model-networking/src/model-networking/ModelCache.cpp b/li
 +    const HFMModel::Pointer& hfmModel,
 +    const MaterialMapping& materialMapping,
 +    const QUrl& textureBaseUrl) {
-+    if (!hfmModel || hfmModel->meshes.empty() || hfmModel->joints.empty()) {
++    if (QThread::currentThread() != thread() || !hfmModel || hfmModel->meshes.empty() || hfmModel->joints.empty()) {
 +        return {};
 +    }
 +
