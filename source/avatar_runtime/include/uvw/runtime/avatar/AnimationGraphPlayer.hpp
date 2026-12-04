@@ -23,7 +23,7 @@ public:
     void stop() noexcept;
     void setTime(float timeSeconds) noexcept;
     void setSpeed(float speed) noexcept;
-    void setLooping(bool looping) noexcept { _looping = looping; }
+    void setLooping(bool looping) noexcept;
 
     [[nodiscard]] bool isConfigured() const noexcept { return _configured; }
     [[nodiscard]] bool isPlaying() const noexcept { return _playing; }
