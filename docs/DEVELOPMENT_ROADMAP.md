@@ -288,3 +288,14 @@
 - **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
 - **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
 - **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
+
+
+---
+
+## 本地同步与构建验收记录（2026-12-04，`d86f12b`）
+
+- **同步基线**：从远端 `origin/feature/avatar-render-bridge-core` 获取最新提交 `d86f12bf705a7d6c709bc23b38e1dbe1001e932e`（`d86f12b`，包含 `dd7774c` 及其后续提交），同步至独立工作分支 `work/sync-verify-d86f12b`。
+- **构建目录复用**：复用 `J:\uvw_build\phase1_clang_dbg`（`CMAKE_HOME_DIRECTORY=K:/UVW/source`、`Ninja`、`Debug`、`llvm-mingw` `clang++.exe`、`vcpkg` `x64-mingw-static`），CMake 自动重配置完成，40/40 目标编译零错误通过。
+- **C++ / CTest 结果**：`ctest --test-dir J:\uvw_build\phase1_clang_dbg --output-on-failure` `5/5` 全部通过（耗时 `2.36 sec`）：`uvw_avatar_core_tests`、`uvw_avatar_asset_tests`、`uvw_avatar_runtime_tests`、`uvw_avatar_import_tests`、`uvw_avatar_render_bridge_tests`（注：`uvw_avatar_render_bridge_tests` 仍为 `RecordingBackend` Mock 测试，非真实 GPU/Overte 渲染）。
+- **Python 验证结果**：使用 `K:\UVW\tools\python\python.exe` 执行 `tests/avatar_validator/test_validator.py` `15/15` 通过（`0.241s`），`tests/verify_coord_transforms.py` 全部坐标校验通过。
+- **未验证边界**：`integrations/overte/` 宿主补丁与 `uvw::overte_avatar_adapter` 尚未在本地 Overte 工作树应用与编译；GitHub 当前存在两个待审 PR（PR #1 `feature/terrain-height-layer-system -> main`、PR #2 `feature/animation-runtime-core -> feature/avatar-render-bridge-core`）。
