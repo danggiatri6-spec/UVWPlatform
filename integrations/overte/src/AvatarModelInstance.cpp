@@ -159,14 +159,32 @@ bool AvatarModelInstance::applyPose(
         });
     }
 
-    for (std::size_t i = 0; i < updates.size(); ++i) {
-        _model->setJointState(
-            static_cast<int>(i),
-            true,
-            updates[i].rotation,
-            updates[i].translation,
-            1.0f);
+    if (_lastAppliedRotations.size() != updates.size() ||
+        _lastAppliedTranslations.size() != updates.size()) {
+        _lastAppliedRotations.assign(updates.size(), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        _lastAppliedTranslations.assign(updates.size(), glm::vec3(0.0f));
+        _hasAppliedPose = false;
     }
+
+    constexpr float kRotationDotThreshold = 0.9999999f;
+    constexpr float kTranslationTolerance = 1.0e-5f;
+    for (std::size_t i = 0; i < updates.size(); ++i) {
+        const auto& update = updates[i];
+        const bool changed = !_hasAppliedPose ||
+            std::abs(glm::dot(update.rotation, _lastAppliedRotations[i])) < kRotationDotThreshold ||
+            glm::length(update.translation - _lastAppliedTranslations[i]) > kTranslationTolerance;
+        if (changed) {
+            _model->setJointState(
+                static_cast<int>(i),
+                true,
+                update.rotation,
+                update.translation,
+                1.0f);
+            _lastAppliedRotations[i] = update.rotation;
+            _lastAppliedTranslations[i] = update.translation;
+        }
+    }
+    _hasAppliedPose = true;
     return true;
 }
 
