@@ -80,7 +80,8 @@ This first adapter is a **static/bind-pose display path**, not the complete nati
 
 - It creates a synthetic `UVW_StaticRoot` joint and one identity cluster per mesh, following the static OBJ serializer pattern.
 - It expands indexed triangles into per-part vertex streams so each HFM part owns the vertex indices it references.
-- It maps scalar base color, metallic, roughness, emissive and opacity into Overte material data.
+- It maps linear base-color/emissive values through the same linear-to-sRGB conversion used by Overte's glTF serializer, plus metallic, roughness, opacity, alpha mode/cutoff and double-sided culling into Overte material data.
+- The synthetic root is marked as a non-skinned static model (`hasSkeletonJoints = false`), matching the intent of Overte's OBJ static-mesh path.
 - It uses Overte's Baker to generate the actual `graphics::Mesh` objects before Geometry creation.
 - UVW skin weights, the real deform skeleton, MorphTargets, texture resource uploads, clothing/appearance overlays and runtime pose updates are not converted yet. The function reports these as warnings; the original AvatarAsset remains unchanged.
 - Texture references are not silently treated as loaded textures. The current adapter maps scalar material factors only.
