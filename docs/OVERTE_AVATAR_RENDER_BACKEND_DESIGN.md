@@ -136,9 +136,9 @@
 处理顺序：
 
 1. 检查 Mesh 顶点、索引、子网格范围、材质索引及可选顶点属性；拒绝非有限数值、越界索引和非三角形索引范围。
-2. 创建 Overte HFMModel，并按 OBJ 静态模型的已核验模式创建 `UVW_StaticRoot` 合成根骨骼及每 Mesh 一个 identity cluster。
+2. 创建 Overte HFMModel，并按 OBJ 静态模型的已核验模式创建 `UVW_StaticRoot` 合成根骨骼及每 Mesh 一个 identity cluster；静态路径明确设置 `hasSkeletonJoints = false`，不伪装为已蒙皮模型。
 3. 按 UVW SubmeshRange 建立 HFM parts。为使每个 part 的 triangleIndices 指向其自身的 HFM 顶点流，按三角形展开共享索引顶点。
-4. 将 baseColor、metallic、roughness、emissive、opacity 标量映射到 HFMMaterial / graphics::Material。
+4. 将线性 baseColor / emissive 转换为 sRGB，并将 metallic、roughness、opacity、alpha mode/cutoff、double-sided 映射到 HFMMaterial / graphics::Material。
 5. 运行 Overte `baker::Baker`，输出已处理 HFMModel、MaterialMapping；同时检查 Baker 是否为每个 Mesh 生成 graphics::Mesh。
 
 ### 8.2 明确限制（不伪装为完整 Avatar）
