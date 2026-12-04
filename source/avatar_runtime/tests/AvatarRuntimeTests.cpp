@@ -956,3 +956,28 @@ TEST_CASE("24. AnimationGraphPlayer advances, applies playback speed, and clamps
     REQUIRE_FALSE(player.isPlaying());
     REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.2f, 1e-5f));
 }
+
+TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influence skinning", "[runtime][deformation]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    REQUIRE(instance.morphState().setMorphWeight("head.smile", 1.0f));
+    DeformedMeshBuffers bindBuffers;
+    REQUIRE(instance.evaluateDeformedMesh(0, bindBuffers));
+    REQUIRE(bindBuffers.positions.size() == asset->meshes[0].positions.size());
+    REQUIRE_THAT(bindBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
+
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    Transform movedHead = instance.poseState().localTransform(head);
+    movedHead.translation.x += 0.2f;
+    REQUIRE(instance.poseState().setLocalTransform(head, movedHead));
+    REQUIRE(instance.poseState().evaluateModelPose());
+    REQUIRE(instance.poseState().computeSkinMatrices());
+
+    DeformedMeshBuffers posedBuffers;
+    REQUIRE(instance.evaluateDeformedMesh(0, posedBuffers));
+    REQUIRE_THAT(posedBuffers.positions[0].x, WithinAbs(0.2f, 1e-4f));
+    REQUIRE_THAT(posedBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
+}

@@ -139,6 +139,18 @@ bool AvatarInstance::evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBu
         *_asset, _morphState, _capabilities.avatar, meshIndex, outDeltas);
 }
 
+bool AvatarInstance::evaluateDeformedMesh(
+    std::size_t meshIndex,
+    DeformedMeshBuffers& outBuffers) const {
+    if (!isReady() || !_asset) return false;
+    MeshMorphDeltaBuffer morphDeltas;
+    if (!evaluateMorphDeltas(meshIndex, morphDeltas)) return false;
+    const std::span<const glm::mat4> skinMatrices = _poseState.isInitialized()
+        ? std::span<const glm::mat4>(_poseState.poseBuffer().skinMatrices())
+        : std::span<const glm::mat4>{};
+    return RuntimeMeshDeformer::evaluate(*_asset, meshIndex, skinMatrices, morphDeltas, outBuffers);
+}
+
 bool AvatarInstance::evaluateClothingPositions(
     std::string_view itemId,
     std::size_t fitIndex,

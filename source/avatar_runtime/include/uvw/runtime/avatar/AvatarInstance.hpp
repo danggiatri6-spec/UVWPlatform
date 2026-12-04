@@ -11,6 +11,7 @@
 #include "ClothingFitEvaluator.hpp"
 #include "RuntimeAppearanceState.hpp"
 #include "RuntimeMorphEvaluator.hpp"
+#include "RuntimeMeshDeformer.hpp"
 #include "RuntimeMorphState.hpp"
 #include "RuntimePoseState.hpp"
 
@@ -63,6 +64,8 @@ public:
     bool applySaveData(const AvatarSaveData& saveData, std::string* errorOut = nullptr);
 
     [[nodiscard]] bool evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const;
+    /// Evaluates current morph deltas and the latest evaluated pose into CPU-deformed mesh buffers.
+    [[nodiscard]] bool evaluateDeformedMesh(std::size_t meshIndex, struct DeformedMeshBuffers& outBuffers) const;
     [[nodiscard]] bool evaluateClothingPositions(
         std::string_view itemId,
         std::size_t fitIndex,

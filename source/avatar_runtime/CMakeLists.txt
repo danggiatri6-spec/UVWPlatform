@@ -18,6 +18,7 @@ add_library(uvw_avatar_runtime STATIC
     src/FacialAnimator.cpp
     src/RuntimeAppearanceState.cpp
     src/RuntimeMorphEvaluator.cpp
+    src/RuntimeMeshDeformer.cpp
     src/RuntimeMorphState.cpp
     src/RuntimePoseState.cpp
     src/SkinPackage.cpp
