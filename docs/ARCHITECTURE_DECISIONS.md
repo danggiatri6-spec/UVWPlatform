@@ -122,3 +122,20 @@
   3. Universal Avatar System 作为跨终端统一人物标准；
   4. 全球服务、主世界、游戏实例（Luau/Wasmtime 沙箱）分层独立。
 - **规范全文**：[2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)
+
+
+---
+
+## ADR-014: SL-style Heightfield Land Editing with Configurable Elevation Material Layers
+
+- **Decision**:
+  1. UVW first-generation land authoring uses an **SL-style heightfield brush workflow** (raise/lower, smooth, flatten, brush radius/strength and numeric target elevation). Free-form SketchUp-style triangle topology editing is not part of the first milestone.
+  2. Terrain appearance uses a **configurable multi-layer elevation-driven material profile**. Creators can add/remove/reorder/enable layers; the authoring schema has no fixed four-layer or eight-layer limit.
+  3. Each layer supports centimetre-increment elevation thresholds (0.01 m), independent transition widths, overlapping elevation ranges and PBR material references. Optional slope influence can refine the elevation result.
+  4. Height sample spacing, terrain chunk size, material threshold precision and texture resolution are independent parameters. Centimetre-level material thresholds do not require a one-centimetre heightfield grid.
+  5. Final height sample spacing and chunk dimensions remain open until a representative Windows prototype compares candidate values and records measured CPU/GPU/memory/update costs.
+  6. Heightfield data and material profiles are persisted independently. Height edits must not silently erase material-layer settings. A future manual material-mask extension may be added separately, but is not required for the first milestone.
+- **Rationale**: This preserves an approachable land-editing workflow for a large shared world, avoids the complexity of user-editable triangle topology and per-triangle textures, and provides rich terrain stratification through continuous multi-layer material blending.
+- **Specification**: [UNIVERSAL_TERRAIN_SYSTEM.md](architecture/UNIVERSAL_TERRAIN_SYSTEM.md).
+- **Implementation plan**: [TERRAIN_ROADMAP.md](TERRAIN_ROADMAP.md).
+- **Status**: Architecture baseline only; no implementation or performance result is implied.

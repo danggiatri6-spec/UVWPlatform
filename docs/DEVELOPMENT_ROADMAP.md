@@ -202,3 +202,14 @@
 - 已正式确立 [2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md) 作为后续所有研发的上位架构约束：
   - 2026–2028 年以 **Windows PC 桌面体验（SDL3 + Vulkan 1.3 + 第三/第一人称 + 社交生活）** 为第一优先级，OpenXR 作为可选扩展，确保无 VR 头显的普通 PC 用户可完整运行平台。
   - 后续 Phase 2/3 将严格按照“统一 Viewer + Platform Runtime、Renderer/Camera/Input/Interaction 解耦、主世界与游戏实例隔离”推进。
+
+
+---
+
+## Terrain System — Architecture Baseline (2026-12-04; implementation not started)
+
+- Established ADR-014: SL-style heightfield brush editing with a configurable multi-layer elevation-driven material system.
+- Material layers are creator-configurable; no fixed four/eight-layer authoring limit. Elevation thresholds support centimetre increments (0.01 m), with overlapping intervals and independent soft-transition widths.
+- Height sample spacing, chunk size, material threshold precision and texture resolution are independent. Final height sampling/chunk defaults require measured Windows prototype comparisons.
+- First milestone excludes free-form triangle editing and per-triangle texture painting. Heightfield and material profile persistence are independent.
+- See [UNIVERSAL_TERRAIN_SYSTEM.md](architecture/UNIVERSAL_TERRAIN_SYSTEM.md) and [TERRAIN_ROADMAP.md](TERRAIN_ROADMAP.md).
