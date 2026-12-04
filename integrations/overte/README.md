@@ -1,52 +1,70 @@
 # UVW / Overte host integration
 
-This directory contains the versioned Overte host-side integration overlay. The Overte source tree itself is not copied into this repository.
+This directory contains the versioned Overte host-side integration overlay and the UVW-to-HFM adapter source. The Overte source tree itself is not copied into this repository.
 
 ## Pinned host revision
 
 - Repository: `overte-org/overte`
 - Required commit: `3b8f0feff1ef95a14d8d18030dee7601826138ba`
-- Patch: `patches/0001-inmemory-geometry-entrypoint.patch`
+- Host patches, applied in order:
+  1. `patches/0001-inmemory-geometry-entrypoint.patch`
+  2. `patches/0002-static-avatar-hfm-adapter-target.patch`
 
-The patch is deliberately pinned to one exact upstream commit. Do not apply it to a moving branch or another commit.
+The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
 ## Apply on Windows
 
 From PowerShell, run the script with the actual local Overte source path:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File "K:\UVW\integrations\overte\scripts\apply-inmemory-geometry-patch.ps1" -OverteRoot "K:\UVW\reference\overte"
+powershell -ExecutionPolicy Bypass -File "K:\UVW\integrations\overte\scripts\apply-inmemory-geometry-patch.ps1" -OverteRoot "K:\UVW\reference\overte"
 ```
 
 The script:
 - checks the exact Overte HEAD commit;
-- refuses to modify a dirty Overte working tree;
-- performs `git apply --check` before applying;
-- recognizes the exact patch as already applied;
+- recognizes either patch as already applied;
+- preflights all missing patches before applying any of them;
+- refuses unrelated dirty paths;
 - runs `git diff --check` after applying;
 - does not commit, reset, clean, delete, or move files.
 
 If the local Overte path differs, pass its real path. The script never assumes that `K:\UVW\reference\overte` exists.
 
-## First in-memory geometry path
+## Enable the adapter in the Overte build
 
-The host patch adds two deliberately narrow APIs:
+The second patch adds an optional `uvw::overte_avatar_adapter` CMake target. Configure the existing Overte build with the UVW repository path:
 
-1. `ModelCache::createGeometryFromProcessedHFMModel(...)`
-   - accepts an already-baked `HFMModel` plus its `MaterialMapping`;
-   - reuses Overte's existing `GeometryResource::setGeometryDefinition` path to create mesh parts and NetworkMaterials;
-   - returns an independently owned `Geometry` copy, so the temporary resource can be destroyed safely.
-2. `Model::setGeometryFromMemory(...)`
-   - installs the prepared geometry without starting a URL request;
-   - is one-shot for a fresh Model instance, requires the Model's owning thread, and must be called before Scene insertion;
-   - copies the Geometry/material state into the Model;
-   - disconnects any pending URL-backed watcher before replacing geometry.
+```powershell
+cmake -S "K:\UVW\reference\overte" -B "<existing-overte-build-dir>" -DUVW_SOURCE_ROOT="K:\UVW"
+```
 
-The intended caller sequence is:
+Then build the integration target together with the host libraries:
+
+```powershell
+cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter model-networking render-utils
+```
+
+The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It links to Overte's existing `model-baker` target. If the configured Overte build does not expose `model-baker` as a target at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
+
+## Current Avatar-to-HFM path
+
+The new adapter is in:
+
+- `include/uvw/overte/AvatarAssetToHFM.hpp`
+- `src/AvatarAssetToHFM.cpp`
+
+Its entry point is:
+
+```cpp
+uvw::overte::ProcessedAvatarHfm result =
+    uvw::overte::buildProcessedAvatarHfm(avatarAsset);
+```
+
+On success, the result contains a Baker-processed `HFMModel` and its `MaterialMapping`. The intended host sequence is:
 
 ```text
 UVW AvatarAsset
-  -> UVW-to-HFM conversion
+  -> static bind-pose HFM conversion
   -> Overte baker::Baker
   -> ModelCache::createGeometryFromProcessedHFMModel
   -> Model::setGeometryFromMemory
@@ -54,15 +72,24 @@ UVW AvatarAsset
   -> Scene::enqueueTransaction
 ```
 
-The UVW-to-HFM converter is not included in this first patch. The HFM input must already be processed by Overte's Baker and must contain at least one mesh and one joint. A static mesh therefore needs a valid synthetic root joint so Overte Model can initialize one MeshState per mesh. `setGeometryFromMemory` intentionally rejects a Model that already owns geometry, has initialized rig state, or has Scene render items; create a fresh Model for each initial installation.
+### Deliberate first-milestone limits
 
-## Current implementation boundary
+This first adapter is a **static/bind-pose display path**, not the complete native Avatar backend:
 
-- The patch is a host integration change, not a completed UVW renderer backend.
-- The affected upstream CMake targets are named `model-networking` and `render-utils` in their respective `CMakeLists.txt` files. Build those targets first; a full `interface` build is only needed if the configured build tree cannot resolve the library targets independently.
-- It does not yet convert UVW vertex, material, skeleton, skinning, or morph data into HFM.
-- It does not yet create or display an Avatar by itself.
-- It has not been compiled against the local Overte checkout. Antigravity must apply it and perform the first host build because the actual Overte build tree is local.
+- It creates a synthetic `UVW_StaticRoot` joint and one identity cluster per mesh, following the static OBJ serializer pattern.
+- It expands indexed triangles into per-part vertex streams so each HFM part owns the vertex indices it references.
+- It maps scalar base color, metallic, roughness, emissive and opacity into Overte material data.
+- It uses Overte's Baker to generate the actual `graphics::Mesh` objects before Geometry creation.
+- UVW skin weights, the real deform skeleton, MorphTargets, texture resource uploads, clothing/appearance overlays and runtime pose updates are not converted yet. The function reports these as warnings; the original AvatarAsset remains unchanged.
+- Texture references are not silently treated as loaded textures. The current adapter maps scalar material factors only.
+
+The next implementation step is to add a real Model/Scene lifecycle wrapper around this adapter, then extend the converter with per-mesh skin clusters and pose updates. Morph GPU buffers and texture uploads follow after those paths are established.
+
+## Verification boundary
+
+- The host patches and adapter source are versioned in UVW.
+- No local Overte build or scene test has been run for this adapter yet.
+- A successful C++ compile is not proof of a visible Avatar.
 - Do not report the first Avatar as rendered until a real Overte Scene screenshot and corresponding runtime log exist.
 
 The patch files in this directory are the version-controlled source of truth for the host overlay until a dedicated UVW Overte fork is established. Never edit ignored files under `reference/overte` without also updating the corresponding tracked patch here.
