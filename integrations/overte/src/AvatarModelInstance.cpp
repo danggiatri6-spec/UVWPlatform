@@ -189,6 +189,10 @@ bool AvatarModelInstance::updateAnimation(
         setError(errorOut, "Animation update must run on the Model owning thread.");
         return false;
     }
+    if (!_model->isLoaded() || !_model->isRenderable()) {
+        setError(errorOut, "Overte Model is not loaded and renderable for animation.");
+        return false;
+    }
     if (!avatar.isReady() || !avatar.poseState().isInitialized()) {
         setError(errorOut, "UVW AvatarInstance is not ready for animation.");
         return false;
