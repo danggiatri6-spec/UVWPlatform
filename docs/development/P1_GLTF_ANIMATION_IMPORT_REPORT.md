@@ -35,7 +35,7 @@ Base: `feature/avatar-animation-runtime-unification`
 
 ## Test status
 
-A GitHub Actions Avatar Workspace CI run was triggered for this branch. Its result is pending at the time this report was written; no build or test success is claimed until the run completes.
+GitHub Actions run `47376500598` (commit `f6e92fd85f1e19d81855e11fa12a106d3c814e2f`) completed the Ubuntu workspace build and tests successfully: configure passed, full build passed, and all 5 CTest targets passed, including `uvw_avatar_import_tests`. The Windows job in the same run was still in progress when this report was updated. A separate earlier run exposed a missing test include; that was corrected before this run.
 
 ## Known limitations
 
@@ -44,7 +44,7 @@ A GitHub Actions Avatar Workspace CI run was triggered for this branch. Its resu
 - External URI buffers are not supported in this increment.
 - Morph-weight animation is diagnosed and deferred.
 - Exact canonical node names are required; retargeting and fuzzy matching are intentionally excluded.
-- The current regression fixture covers one LINEAR translation channel. Rotation, scale, multiple clips/bones, malformed-data matrix, and real-asset validation remain to be added.
+- The current synthetic regression fixture covers LINEAR translation, rotation, and scale channels on the Head bone, checks glTF-to-GLM quaternion ordering, and verifies the imported clip through AnimationGraphPlayer into AvatarInstance. Multiple clips/bones, malformed-data matrix, and real-asset validation remain to be added.
 - Imported clip playback through AnimationGraphPlayer has not yet been demonstrated end-to-end.
 - No real external GLB/VRM asset has been used, and no Overte scene playback claim is made.
 
