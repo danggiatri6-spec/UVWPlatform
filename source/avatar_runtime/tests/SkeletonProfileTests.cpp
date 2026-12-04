@@ -223,3 +223,25 @@ TEST_CASE("Translation policies retain root motion only or disable translations"
     REQUIRE(disabledResult.clip.tracks[1].translations.empty());
     REQUIRE(disabledResult.clip.tracks[0].rotations.size() == 1);
 }
+
+TEST_CASE("Retargeted quaternion keys preserve hemisphere continuity", "[retarget][quaternion]") {
+    SkeletonProfile sourceProfile;
+    SkeletonProfile targetProfile;
+    REQUIRE(makeProfile(false, sourceProfile));
+    REQUIRE(makeProfile(true, targetProfile));
+
+    AnimationClip source;
+    source.clipId = "quaternion-sign";
+    source.durationSeconds = 1.0f;
+    BoneTrack arm;
+    arm.targetBoneId = CanonicalBones::LeftUpperArm;
+    const glm::quat q = glm::angleAxis(glm::radians(179.0f), glm::vec3{0, 1, 0});
+    arm.rotations = {{0.0f, q}, {1.0f, -q}};
+    source.tracks.push_back(arm);
+
+    const auto result = AnimationRetargeter::retarget(source, sourceProfile, targetProfile);
+    REQUIRE(result.success);
+    REQUIRE(result.clip.tracks.front().rotations.size() == 2);
+    REQUIRE(glm::dot(result.clip.tracks.front().rotations[0].value,
+                     result.clip.tracks.front().rotations[1].value) >= 0.0f);
+}
