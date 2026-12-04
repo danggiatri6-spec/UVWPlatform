@@ -960,6 +960,7 @@ TEST_CASE("24. AnimationGraphPlayer advances, applies playback speed, and clamps
 TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influence skinning", "[runtime][deformation]") {
     auto asset = makeSharedTestAsset();
     asset->meshes[0].tangents = {{1,0,0,1}, {1,0,0,1}, {1,0,0,1}};
+    asset->morphTargets[0].normalDeltas = {{0,0.1f,0}, {0,0.1f,0}, {0,0.1f,0}};
     asset->morphTargets[0].tangentDeltas = {{0,0.1f,0}, {0,0.1f,0}, {0,0.1f,0}};
     AvatarInstance instance = AvatarInstance::create(asset);
     REQUIRE(instance.isReady());
@@ -969,6 +970,8 @@ TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influe
     REQUIRE(instance.evaluateDeformedMesh(0, bindBuffers));
     REQUIRE(bindBuffers.positions.size() == asset->meshes[0].positions.size());
     REQUIRE_THAT(bindBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.normals[0].y, WithinAbs(0.0995037f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.normals[0].z, WithinAbs(0.995037f, 1e-5f));
     REQUIRE(bindBuffers.tangents.size() == 3);
     REQUIRE_THAT(bindBuffers.tangents[0].x, WithinAbs(0.995037f, 1e-5f));
     REQUIRE_THAT(bindBuffers.tangents[0].y, WithinAbs(0.0995037f, 1e-5f));
