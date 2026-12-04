@@ -20,6 +20,7 @@ public:
     [[nodiscard]] bool isInitialized() const noexcept { return _asset != nullptr; }
     [[nodiscard]] std::size_t jointCount() const noexcept { return _poseBuffer.jointCount(); }
     [[nodiscard]] uvw::avatar::JointIndex findJoint(uvw::avatar::BoneID boneId) const noexcept;
+    [[nodiscard]] bool matchesSkeleton(const uvw::avatar::SkeletonDefinition& skeleton) const noexcept;
 
     bool resetToBindPose();
     bool setLocalTransform(uvw::avatar::JointIndex idx, const uvw::avatar::Transform& transform);
