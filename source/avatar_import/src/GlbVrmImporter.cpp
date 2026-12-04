@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "uvw/import/AvatarAssetBuilder.hpp"
+#include "GlbAnimationDecoder.hpp"
 
 namespace uvw::import {
 
@@ -550,7 +551,16 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         }
     }
 
-    return builder.build();
+    ImportResult result = builder.build();
+    if (result.success) {
+        auto animationResult = detail::decodeGlbAnimations(glbBytes);
+        result.animations = std::move(animationResult.clips);
+        result.diagnostics.insert(
+            result.diagnostics.end(),
+            std::make_move_iterator(animationResult.diagnostics.begin()),
+            std::make_move_iterator(animationResult.diagnostics.end()));
+    }
+    return result;
 }
 
 ImportResult GlbVrmImporter::importFromFile(const std::filesystem::path& filePath) const {
