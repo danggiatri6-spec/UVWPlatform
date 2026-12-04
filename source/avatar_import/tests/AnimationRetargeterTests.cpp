@@ -148,9 +148,8 @@ TEST_CASE("Retargeter folds static intermediary helper rest transforms into cano
     uvw::runtime::avatar::BoneTrack track;
     track.targetBoneId = CanonicalBones::Hips;
     track.rotations = {
-        {0.0f, helper.restLocal.rotation},
-        {1.0f, glm::normalize(helper.restLocal.rotation *
-            glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(1, 0, 0)))}
+        {0.0f, glm::quat(1, 0, 0, 0)},
+        {1.0f, glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(1, 0, 0))}
     };
     clip.tracks.push_back(track);
 
