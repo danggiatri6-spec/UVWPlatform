@@ -298,6 +298,12 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t uv2Offset = bin.size();
     appendBytes(uv2, sizeof(uv2));
 
+    const float baseNormals[9] = {0,0,1, 0,0,1, 0,0,1};
+    const std::size_t baseNormalOffset = bin.size();
+    appendBytes(baseNormals, sizeof(baseNormals));
+    const float baseTangents[12] = {1,0,0,1, 1,0,0,1, 1,0,0,1};
+    const std::size_t baseTangentOffset = bin.size();
+    appendBytes(baseTangents, sizeof(baseTangents));
     const float morphPositions[9] = {0.0f, 0.1f, 0.0f, 0.0f, 0.2f, 0.0f, 0.0f, 0.3f, 0.0f};
     while (bin.size() % 4 != 0) bin.push_back(0);
     const std::size_t morphOffset = bin.size();
@@ -344,7 +350,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(jnt1Offset) + R"(, "byteLength": 12},
         {"buffer": 0, "byteOffset": )" + std::to_string(wgt1Offset) + R"(, "byteLength": 12},
         {"buffer": 0, "byteOffset": )" + std::to_string(ibmOffset) + R"(, "byteLength": 960},
-        {"buffer": 0, "byteOffset": )" + std::to_string(uv1Offset) + R"(, "byteLength": 6}
+        {"buffer": 0, "byteOffset": )" + std::to_string(uv1Offset) + R"(, "byteLength": 6},
+        {"buffer": 0, "byteOffset": )" + std::to_string(baseNormalOffset) + R"(, "byteLength": 36},
+        {"buffer": 0, "byteOffset": )" + std::to_string(baseTangentOffset) + R"(, "byteLength": 48}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
@@ -358,7 +366,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 9, "componentType": 5121, "count": 3, "type": "VEC4"},
         {"bufferView": 10, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC4"},
         {"bufferView": 11, "componentType": 5126, "count": 15, "type": "MAT4"},
-        {"bufferView": 12, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"}
+        {"bufferView": 12, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"},
+        {"bufferView": 13, "componentType": 5126, "count": 3, "type": "VEC3"},
+        {"bufferView": 14, "componentType": 5126, "count": 3, "type": "VEC4"}
       ],
       "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
       "textures": [{"source": 0}, {"source": 1}],
@@ -367,7 +377,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "HeadMat"},
         {"name": "MPFB_Female_Base.female_casualsuit01"}
       ],
-      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_1": 12, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 13, "TANGENT": 14, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_1": 12, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
         {"name": "spine_01", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
@@ -429,6 +439,10 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::LeftUpperArm));
     REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::RightUpperArm));
     REQUIRE(res.asset->meshes.size() == 1);
+    REQUIRE(res.asset->meshes[0].normals.size() == 3);
+    REQUIRE_THAT(res.asset->meshes[0].normals[0].z, WithinAbs(1.0f, 1e-6f));
+    REQUIRE(res.asset->meshes[0].tangents.size() == 3);
+    REQUIRE_THAT(res.asset->meshes[0].tangents[0].x, WithinAbs(1.0f, 1e-6f));
     REQUIRE(res.asset->meshes[0].texCoords1.size() == 3);
     REQUIRE_THAT(res.asset->meshes[0].texCoords1[0].x, WithinAbs(0.0f, 1e-6f));
     REQUIRE_THAT(res.asset->meshes[0].texCoords1[0].y, WithinAbs(1.0f, 1e-6f));

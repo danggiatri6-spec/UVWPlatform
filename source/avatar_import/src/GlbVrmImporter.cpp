@@ -229,38 +229,60 @@ std::optional<AccessorSlice> resolveAccessor(
     if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
 
     const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
-    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
-    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
-    const std::size_t totalOffset = bvOffset + accOffset;
-    if (totalOffset >= bin.size()) return std::nullopt;
+    const auto bufferIndex = bv.get("buffer") ? bv.get("buffer")->asInt(0) : 0;
+    const auto bvOffsetValue = bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0;
+    const auto bvLengthValue = bv.get("byteLength") ? bv.get("byteLength")->asInt(-1) : -1;
+    const auto accOffsetValue = acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0;
+    const auto countValue = acc.get("count") ? acc.get("count")->asInt(0) : 0;
+    const auto strideValue = bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0;
+    if (bufferIndex != 0 || bvOffsetValue < 0 || bvLengthValue <= 0 ||
+        accOffsetValue < 0 || countValue <= 0 || strideValue < 0) {
+        return std::nullopt;
+    }
+
+    const std::uint64_t bvOffset = static_cast<std::uint64_t>(bvOffsetValue);
+    const std::uint64_t bvLength = static_cast<std::uint64_t>(bvLengthValue);
+    const std::uint64_t accOffset = static_cast<std::uint64_t>(accOffsetValue);
+    if (bvOffset > bin.size() || bvLength > bin.size() - bvOffset || accOffset > bvLength) {
+        return std::nullopt;
+    }
 
     AccessorSlice slice;
-    slice.ptr = bin.data() + totalOffset;
-    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
+    slice.count = static_cast<std::size_t>(countValue);
     slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
     if (const auto* normalized = acc.get("normalized")) {
         if (const auto* value = std::get_if<bool>(&normalized->data)) slice.normalized = *value;
     }
     slice.type = acc.get("type") ? acc.get("type")->asString() : "";
 
-    std::size_t compBytes = 4;
-    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
-    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
-    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
-    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
+    std::size_t compBytes = 0;
+    if (slice.componentType == 5120 || slice.componentType == 5121) compBytes = 1;
+    else if (slice.componentType == 5122 || slice.componentType == 5123) compBytes = 2;
+    else if (slice.componentType == 5125 || slice.componentType == 5126) compBytes = 4;
+    else return std::nullopt;
 
-    std::size_t numComps = 1;
-    if (slice.type == "VEC2") numComps = 2;
+    std::size_t numComps = 0;
+    if (slice.type == "SCALAR") numComps = 1;
+    else if (slice.type == "VEC2") numComps = 2;
     else if (slice.type == "VEC3") numComps = 3;
     else if (slice.type == "VEC4") numComps = 4;
     else if (slice.type == "MAT4") numComps = 16;
+    else return std::nullopt;
 
-    const std::size_t elemSize = compBytes * numComps;
-    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
-    slice.stride = (bvStride > 0) ? bvStride : elemSize;
-    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+    const std::uint64_t elemSize = compBytes * numComps;
+    const std::uint64_t stride = (strideValue > 0) ? static_cast<std::uint64_t>(strideValue) : elemSize;
+    if (stride < elemSize || stride % compBytes != 0 ||
+        accOffset > bvLength || elemSize > bvLength - accOffset) {
         return std::nullopt;
     }
+    const std::uint64_t availableAfterFirst = bvLength - accOffset - elemSize;
+    if (slice.count > 1 && static_cast<std::uint64_t>(slice.count - 1) > availableAfterFirst / stride) {
+        return std::nullopt;
+    }
+
+    const std::uint64_t totalOffset = bvOffset + accOffset;
+    slice.ptr = bin.data() + static_cast<std::size_t>(totalOffset);
+    slice.stride = static_cast<std::size_t>(stride);
     return slice;
 }
 
@@ -751,7 +773,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 if (!posAccNode) continue;
 
                 const auto posSlice = resolveAccessor(root, binChunk, posAccNode->asInt(-1));
-                if (!posSlice || posSlice->count == 0) continue;
+                if (!posSlice || posSlice->count == 0 || posSlice->componentType != 5126 || posSlice->type != "VEC3") continue;
 
                 uvw::asset::MeshData meshData;
                 meshData.name = m.get("name") ? m.get("name")->asString("GlbMesh") : "GlbMesh";
@@ -763,7 +785,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
 
                 if (const auto* nNode = attrs->get("NORMAL")) {
                     if (const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
-                        nSlice && nSlice->count == posSlice->count) {
+                        nSlice && nSlice->count == posSlice->count && nSlice->componentType == 5126 && nSlice->type == "VEC3") {
                         meshData.normals.resize(nSlice->count);
                         for (std::size_t i = 0; i < nSlice->count; ++i) {
                             const auto* p = nSlice->ptr + i * nSlice->stride;
@@ -771,6 +793,18 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         }
                     }
                 }
+                if (const auto* tangentNode = attrs->get("TANGENT")) {
+                    if (const auto tangentSlice = resolveAccessor(root, binChunk, tangentNode->asInt(-1));
+                        tangentSlice && tangentSlice->count == posSlice->count &&
+                        tangentSlice->componentType == 5126 && tangentSlice->type == "VEC4") {
+                        meshData.tangents.resize(tangentSlice->count);
+                        for (std::size_t i = 0; i < tangentSlice->count; ++i) {
+                            const auto* p = tangentSlice->ptr + i * tangentSlice->stride;
+                            meshData.tangents[i] = {readFloat(p), readFloat(p + 4), readFloat(p + 8), readFloat(p + 12)};
+                        }
+                    }
+                }
+
                 if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
                     if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
                         uvSlice && uvSlice->count == posSlice->count && uvSlice->type == "VEC2") {
@@ -824,7 +858,9 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
 
                 if (const auto* idxNode = prim.get("indices")) {
-                    if (const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1))) {
+                    if (const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1));
+                        iSlice && iSlice->type == "SCALAR" &&
+                        (iSlice->componentType == 5121 || iSlice->componentType == 5123 || iSlice->componentType == 5125)) {
                         meshData.indices.resize(iSlice->count);
                         for (std::size_t i = 0; i < iSlice->count; ++i) {
                             const auto* p = iSlice->ptr + i * iSlice->stride;
