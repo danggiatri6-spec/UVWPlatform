@@ -1,0 +1,41 @@
+diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
+--- a/libraries/model-networking/CMakeLists.txt
++++ b/libraries/model-networking/CMakeLists.txt
+@@ -7,3 +7,29 @@ include_hifi_library_headers(image)
+ include_hifi_library_headers(ktx)
+ include_hifi_library_headers(material-networking)
++
++# Optional UVW adapter integration. The adapter is kept in the UVW repository;
++# this host overlay only wires it into the pinned Overte build when requested.
++if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
++    if(NOT EXISTS "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarAssetToHFM.cpp")
++        message(FATAL_ERROR "UVW_SOURCE_ROOT does not contain integrations/overte/src/AvatarAssetToHFM.cpp")
++    endif()
++
++    set(UVW_AVATAR_BUILD_TESTS OFF CACHE BOOL "Disable UVW core tests in the Overte host build" FORCE)
++    set(UVW_AVATAR_ASSET_BUILD_TESTS OFF CACHE BOOL "Disable UVW asset tests in the Overte host build" FORCE)
++    add_subdirectory(
++        "${UVW_SOURCE_ROOT}/source/avatar_asset"
++        "${CMAKE_BINARY_DIR}/uvw-avatar-asset"
++        EXCLUDE_FROM_ALL)
++
++    add_library(uvw_overte_avatar_adapter STATIC
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarAssetToHFM.cpp")
++    add_library(uvw::overte_avatar_adapter ALIAS uvw_overte_avatar_adapter)
++    target_compile_features(uvw_overte_avatar_adapter PUBLIC cxx_std_20)
++    set_target_properties(uvw_overte_avatar_adapter PROPERTIES
++        CXX_STANDARD 20
++        CXX_STANDARD_REQUIRED ON
++        CXX_EXTENSIONS OFF)
++    target_include_directories(uvw_overte_avatar_adapter
++        PUBLIC "${UVW_SOURCE_ROOT}/integrations/overte/include")
++    target_link_libraries(uvw_overte_avatar_adapter
++        PUBLIC uvw::avatar_asset
++        PRIVATE model-baker)
++
++    if(MSVC)
++        target_compile_options(uvw_overte_avatar_adapter PRIVATE /W4 /permissive-)
++    else()
++        target_compile_options(uvw_overte_avatar_adapter PRIVATE -Wall -Wextra -Wpedantic)
++    endif()
++endif()
