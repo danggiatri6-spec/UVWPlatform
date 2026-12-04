@@ -779,6 +779,26 @@ ProcessedAvatarHfm buildProcessedAvatarHfm(const uvw::asset::AvatarAsset& asset)
             return result;
         }
 
+        if (!asset.deformSkeleton.isEmpty()) {
+            const auto& sourceJoints = asset.deformSkeleton.joints();
+            if (static_cast<std::size_t>(result.model->joints.size()) != sourceJoints.size()) {
+                setError(result, "Overte Baker changed the deform skeleton joint count; RuntimePoseState mapping would be unsafe.");
+                result.model.reset();
+                return result;
+            }
+            for (std::size_t i = 0; i < sourceJoints.size(); ++i) {
+                const auto& bakedJoint = result.model->joints[static_cast<int>(i)];
+                const auto& sourceJoint = sourceJoints[i];
+                if (bakedJoint.name != QString::fromStdString(sourceJoint.name) ||
+                    bakedJoint.parentIndex != sourceJoint.parentIndex) {
+                    setError(result, "Overte Baker changed deform skeleton joint order/topology at index " +
+                        std::to_string(i) + "; explicit joint remapping is required before pose updates.");
+                    result.model.reset();
+                    return result;
+                }
+            }
+        }
+
         for (std::size_t i = 0; i < static_cast<std::size_t>(result.model->meshes.size()); ++i) {
             if (!result.model->meshes[static_cast<int>(i)]._mesh) {
                 setError(result, "Overte Baker did not create a graphics::Mesh for mesh " + std::to_string(i) + ".");
