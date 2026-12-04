@@ -722,12 +722,31 @@ bool appendMorphTargets(
         const auto& sourceMesh = asset.meshes[morph.meshIndex];
         auto& targetMesh = model.meshes[static_cast<int>(morph.meshIndex)];
         const std::size_t sourceVertexCount = sourceMesh.positions.size();
-        if (morph.positionDeltas.size() != sourceVertexCount ||
+        if (!morph.hasValidWeightRange() ||
+            morph.positionDeltas.size() != sourceVertexCount ||
             (!morph.normalDeltas.empty() && morph.normalDeltas.size() != sourceVertexCount) ||
             (!morph.tangentDeltas.empty() && morph.tangentDeltas.size() != sourceVertexCount) ||
             targetMesh.originalIndices.size() != targetMesh.vertices.size()) {
             setError(result, "MorphTarget '" + morph.morphId + "' has incompatible delta or expanded-vertex counts.");
             return false;
+        }
+        for (const auto& delta : morph.positionDeltas) {
+            if (!finite(delta)) {
+                setError(result, "MorphTarget '" + morph.morphId + "' contains a non-finite position delta.");
+                return false;
+            }
+        }
+        for (const auto& delta : morph.normalDeltas) {
+            if (!finite(delta)) {
+                setError(result, "MorphTarget '" + morph.morphId + "' contains a non-finite normal delta.");
+                return false;
+            }
+        }
+        for (const auto& delta : morph.tangentDeltas) {
+            if (!finite(delta)) {
+                setError(result, "MorphTarget '" + morph.morphId + "' contains a non-finite tangent delta.");
+                return false;
+            }
         }
 
         HFMBlendshape& target = targetMesh.blendshapes[static_cast<int>(channel)];
