@@ -1,5 +1,4 @@
 diff --git a/libraries/model-networking/src/model-networking/ModelCache.h b/libraries/model-networking/src/model-networking/ModelCache.h
-index 0000000..0000000 100644
 --- a/libraries/model-networking/src/model-networking/ModelCache.h
 +++ b/libraries/model-networking/src/model-networking/ModelCache.h
 @@ -170,6 +170,13 @@ public:
@@ -18,7 +17,6 @@ index 0000000..0000000 100644
  protected:
      friend class GeometryResource;
 diff --git a/libraries/model-networking/src/model-networking/ModelCache.cpp b/libraries/model-networking/src/model-networking/ModelCache.cpp
-index 0000000..0000000 100644
 --- a/libraries/model-networking/src/model-networking/ModelCache.cpp
 +++ b/libraries/model-networking/src/model-networking/ModelCache.cpp
 @@ -400,6 +400,25 @@ GeometryResource::Pointer ModelCache::getCollisionGeometryResource(const QUrl& u
@@ -50,7 +48,6 @@ index 0000000..0000000 100644
      QVariantMap textures;
      for (const auto& material : _materials) {
 diff --git a/libraries/render-utils/src/Model.h b/libraries/render-utils/src/Model.h
-index 0000000..0000000 100644
 --- a/libraries/render-utils/src/Model.h
 +++ b/libraries/render-utils/src/Model.h
 @@ -101,6 +101,11 @@ public:
@@ -67,7 +64,6 @@ index 0000000..0000000 100644
  
      // new Scene/Engine rendering support
 diff --git a/libraries/render-utils/src/Model.cpp b/libraries/render-utils/src/Model.cpp
-index 0000000..0000000 100644
 --- a/libraries/render-utils/src/Model.cpp
 +++ b/libraries/render-utils/src/Model.cpp
 @@ -1348,6 +1348,39 @@ void Model::setURL(const QUrl& url) {
@@ -113,7 +109,6 @@ index 0000000..0000000 100644
          _visualGeometryRequestFailed = true;
 diff --git a/README.md b/README.md
 new file mode 100644
-index 0000000..0000000 100644
 --- /dev/null
 +++ b/README.md
 @@ -0,0 +1,6 @@
