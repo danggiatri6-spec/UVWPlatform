@@ -278,3 +278,13 @@
 - **资源约束**：实例析构不隐式修改 Scene；调用方必须先显式 removeFromScene，再释放实例。
 - **CMake**：`uvw::overte_avatar_adapter` 目标现在包含转换器与 Model/Scene 封装两个源文件，并显式链接 Overte `model-baker`、`model-networking`、`render-utils`。
 - **状态**：远程代码已提交；仍未在本地 Overte 构建、未加入真实 Scene 运行、未取得 Avatar 截图。下一步是宿主自动化测试，再开发 per-mesh cluster LBS 蒙皮。
+
+
+### Milestone 2A-4 增量记录（续）：真实 deformSkeleton 与 LBS cluster remap
+
+- **Skeleton 映射**：从 UVW `deformSkeleton` 生成 Overte HFMJoint 层级、local TRS、bind model matrices、jointIndices 与 bind extents；缺失/过期 BindPose 时，在不修改源 AvatarAsset 的前提下由 SkeletonDefinition 重建局部副本。
+- **Skinning 映射**：按 Mesh 收集实际使用的非 root joints，生成局部 cluster 列表；每顶点 CSR influences 聚合重复 JointIndex，排序并保留最强 4 个，归一化后量化为 Overte 的 4×uint16 cluster index/weight。
+- **Mesh 展开一致性**：按 SubmeshRange 展开共享顶点时同步复制对应 skinning 数据；无 SkinningData 的 Mesh 在有 skeleton 的模型中绑定到 root joint。
+- **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false)，匹配 Overte OBJ 静态路径。
+- **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
+- **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
