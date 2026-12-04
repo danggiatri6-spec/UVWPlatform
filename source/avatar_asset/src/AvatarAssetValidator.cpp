@@ -312,7 +312,9 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
     for (std::size_t m = 0; m < asset.materials.size(); ++m) {
         const auto& mat = asset.materials[m];
         if (!isFiniteVec4(mat.baseColorFactor) || !isFiniteVec3(mat.emissiveFactor) ||
-            !std::isfinite(mat.metallicFactor) || !std::isfinite(mat.roughnessFactor)) {
+            !std::isfinite(mat.metallicFactor) || !std::isfinite(mat.roughnessFactor) ||
+            !std::isfinite(mat.normalScale) || !std::isfinite(mat.occlusionStrength) ||
+            !std::isfinite(mat.alphaCutoff)) {
             res.valid = false;
             res.errors.push_back("Material " + std::to_string(m) + " has non-finite PBR factor.");
         }
@@ -356,9 +358,31 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             res.valid = false;
             res.errors.push_back("MorphTarget " + mt.morphId + " normalDeltas count mismatch.");
         }
+        if (!mt.normalDeltas.empty() && asset.meshes[mt.meshIndex].normals.empty()) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " has normalDeltas but its mesh has no base normals.");
+        }
+        for (const auto& d : mt.normalDeltas) {
+            if (!isFiniteVec3(d)) {
+                res.valid = false;
+                res.errors.push_back("MorphTarget " + mt.morphId + " has non-finite normal delta.");
+                break;
+            }
+        }
         if (!mt.tangentDeltas.empty() && mt.tangentDeltas.size() != vCount) {
             res.valid = false;
             res.errors.push_back("MorphTarget " + mt.morphId + " tangentDeltas count mismatch.");
+        }
+        if (!mt.tangentDeltas.empty() && asset.meshes[mt.meshIndex].tangents.empty()) {
+            res.valid = false;
+            res.errors.push_back("MorphTarget " + mt.morphId + " has tangentDeltas but its mesh has no base tangents.");
+        }
+        for (const auto& d : mt.tangentDeltas) {
+            if (!isFiniteVec3(d)) {
+                res.valid = false;
+                res.errors.push_back("MorphTarget " + mt.morphId + " has non-finite tangent delta.");
+                break;
+            }
         }
         if (!mt.hasValidWeightRange()) {
             res.valid = false;
