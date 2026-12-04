@@ -2,6 +2,8 @@
 
 #include <QThread>
 
+#include <glm/gtx/quaternion.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
