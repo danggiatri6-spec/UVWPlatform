@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -7,3 +7,39 @@ include_hifi_library_headers(image)
+@@ -7,3 +7,40 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
