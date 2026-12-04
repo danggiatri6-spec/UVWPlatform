@@ -91,3 +91,13 @@ The source descriptor explicitly labels glTF as glTF coordinates and does not si
 - Explicit caller-provided BVH axis corrections take precedence and are marked as explicit in the source profile.
 - `AnimationRetargetOptions::sourceToTargetCoordinateRotation` makes the global source-to-target basis conversion explicit. Its identity default is only correct when the caller has established that both declared coordinate bases are aligned; this code does not silently infer an axis conversion from BVH offsets.
 - Regression coverage checks a source helper/rest frame rotated relative to a target bind frame and verifies the resulting global motion orientation.
+
+
+### Root-motion extraction and one-shot consumption
+
+- `AnimationClip` now has an independent cumulative `rootMotionTranslations` track. It is validated alongside bone tracks and sampled in unwrapped time; looping playback accumulates each clip's cycle displacement, including negative playback time.
+- `RootMotionOnly` retargeting moves the configured root bone's translation keys out of its pose track, converts the displacement into target model-space using the target root rest orientation, and leaves no duplicate root translation to be applied by skeletal pose evaluation.
+- `AnimationGraph` evaluates root displacement through Clip, Blend, and Output nodes, so graph blends produce a blended root trajectory.
+- `AnimationGraphPlayer` accumulates displacement between updates and exposes `consumeRootMotionDelta`. Each accumulated delta can be consumed once; subsequent calls return false until another update produces motion. Multiple unconsumed updates accumulate safely.
+- The world/controller layer remains the owner of applying this displacement to the Avatar's world transform. The Avatar pose player does not move the entity itself, preventing double application.
+- Root rotation extraction and yaw-only filtering are not included yet; this increment handles translation-only root motion.
