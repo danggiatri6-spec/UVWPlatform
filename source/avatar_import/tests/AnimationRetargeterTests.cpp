@@ -49,8 +49,9 @@ TEST_CASE("Animation retargeter composes source delta onto target bind orientati
     REQUIRE(result.success);
     REQUIRE(result.animation.tracks.size() == 1);
     const auto& output = result.animation.tracks.front();
-    const glm::quat expected = glm::normalize(target.bindPose.localTransform(0).rotation *
-        glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 0, 1)));
+    const glm::quat expected = glm::normalize(
+        glm::angleAxis(glm::half_pi<float>(), glm::vec3(0, 0, 1)) *
+        target.bindPose.localTransform(0).rotation);
     REQUIRE(std::abs(glm::dot(output.rotations.back().value, expected)) == Catch::Approx(1.0f).margin(1.0e-4f));
     REQUIRE(output.translations.front().value.x == Catch::Approx(0.0f));
     REQUIRE(output.translations.back().value.x == Catch::Approx(1.0f));
