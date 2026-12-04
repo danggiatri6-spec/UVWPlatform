@@ -403,7 +403,12 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "gltf");
-    REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
+    REQUIRE(res.asset->deformSkeleton.jointCount() == 16); // Skin joints plus intermediary helper
+    const JointIndex assetHelper = res.asset->deformSkeleton.findJoint("HeadTwistHelper");
+    const JointIndex assetHead = res.asset->canonicalRig.findJoint(CanonicalBones::Head);
+    REQUIRE(assetHelper != kInvalidJointIndex);
+    REQUIRE(assetHead != kInvalidJointIndex);
+    REQUIRE(res.asset->deformSkeleton.joint(assetHead).parentIndex == assetHelper);
     REQUIRE(res.sourceSkeleton.has_value());
     REQUIRE(res.sourceSkeleton->validate());
     REQUIRE(res.sourceSkeleton->sourceFormat == SourceSkeletonFormat::Gltf);
