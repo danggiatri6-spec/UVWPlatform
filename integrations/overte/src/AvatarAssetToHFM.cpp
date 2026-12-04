@@ -912,11 +912,52 @@ ProcessedAvatarHfm buildProcessedAvatarHfm(const uvw::asset::AvatarAsset& asset)
             }
         }
 
+        if (static_cast<std::size_t>(result.model->blendshapeChannelNames.size()) != asset.morphTargets.size()) {
+            setError(result, "Overte Baker changed the Morph channel count.");
+            result.model.reset();
+            return result;
+        }
+        std::vector<bool> meshHasMorph(asset.meshes.size(), false);
+        for (std::size_t channel = 0; channel < asset.morphTargets.size(); ++channel) {
+            const auto& morph = asset.morphTargets[channel];
+            if (result.model->blendshapeChannelNames[static_cast<int>(channel)] !=
+                QString::fromStdString(morph.morphId)) {
+                setError(result, "Overte Baker changed Morph channel order at index " + std::to_string(channel) + ".");
+                result.model.reset();
+                return result;
+            }
+            meshHasMorph[morph.meshIndex] = true;
+        }
+
         for (std::size_t i = 0; i < static_cast<std::size_t>(result.model->meshes.size()); ++i) {
-            if (!result.model->meshes[static_cast<int>(i)]._mesh) {
+            const auto& bakedMesh = result.model->meshes[static_cast<int>(i)];
+            if (!bakedMesh._mesh) {
                 setError(result, "Overte Baker did not create a graphics::Mesh for mesh " + std::to_string(i) + ".");
                 result.model.reset();
                 return result;
+            }
+            const std::size_t expectedChannelCount = meshHasMorph[i] ? asset.morphTargets.size() : 0;
+            if (static_cast<std::size_t>(bakedMesh.blendshapes.size()) != expectedChannelCount) {
+                setError(result, "Overte Baker changed the per-mesh blendshape channel layout for mesh " + std::to_string(i) + ".");
+                result.model.reset();
+                return result;
+            }
+            for (const auto& blendshape : bakedMesh.blendshapes) {
+                if (blendshape.indices.size() != blendshape.vertices.size() ||
+                    blendshape.indices.size() != blendshape.normals.size() ||
+                    (!blendshape.tangents.isEmpty() &&
+                     blendshape.tangents.size() != blendshape.indices.size())) {
+                    setError(result, "Overte Baker returned inconsistent sparse blendshape arrays for mesh " + std::to_string(i) + ".");
+                    result.model.reset();
+                    return result;
+                }
+                for (const int vertexIndex : blendshape.indices) {
+                    if (vertexIndex < 0 || vertexIndex >= bakedMesh.vertices.size()) {
+                        setError(result, "Overte Baker returned an out-of-range blendshape vertex index.");
+                        result.model.reset();
+                        return result;
+                    }
+                }
             }
         }
     } catch (const std::exception& exception) {
