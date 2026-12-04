@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include <uvw/asset/AvatarAsset.hpp>
 #include <uvw/avatar/CanonicalBoneRegistry.hpp>
