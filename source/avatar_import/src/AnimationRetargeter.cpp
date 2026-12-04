@@ -66,6 +66,7 @@ SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& source
         joint.restLocal.translation = source.offsetMeters;
         joint.restLocal.rotation = source.restLocalRotation;
         joint.hasExplicitRestRotation = source.hasExplicitRestRotation;
+        joint.hasExplicitAxisCorrection = source.hasExplicitAxisCorrection;
         joint.sourceToCanonicalRotation = source.sourceToCanonicalRotation;
         joint.restModel = joint.parentIndex < 0
             ? joint.restLocal
