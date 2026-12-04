@@ -121,11 +121,6 @@ bool AvatarModelInstance::applyPose(
         setError(errorOut, "RuntimePoseState is not initialized.");
         return false;
     }
-    if (!std::isfinite(priority)) {
-        setError(errorOut, "Pose priority must be finite.");
-        return false;
-    }
-
     const std::size_t modelJointCount = static_cast<std::size_t>(_model->getHFMModel().joints.size());
     if (_deformSkeleton.isEmpty() ||
         !pose.matchesSkeleton(_deformSkeleton) ||
