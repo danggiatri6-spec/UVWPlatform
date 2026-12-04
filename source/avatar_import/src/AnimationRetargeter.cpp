@@ -1,5 +1,7 @@
 #include "uvw/import/AnimationRetargeter.hpp"
 
+#include <algorithm>
+
 #include <cmath>
 #include <unordered_set>
 #include <utility>
