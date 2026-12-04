@@ -160,7 +160,7 @@
 ### 8.4 下一步（继续远程开发，不要求每次本地验证）
 
 1. 补 Overte 宿主自动化测试：多 Mesh / Submesh / 多材质、空数据、非法索引、Baker 失败、Scene add/remove、CSR 输入、joint-to-cluster remap、bind pose LBS 与重复 RuntimePose 更新。
-2. 接入 Morph GPU buffers 与贴图资源上传；再处理服装/Appearance、HiddenFaceGroup 和换装。
+2. Morph HFM / ModelBlender 路径已接入；补齐其宿主测试后，接入贴图资源上传，再处理服装/Appearance、HiddenFaceGroup 和换装。
 3. 增加真实动画片段驱动与 Pose 更新调度，避免每帧不必要的全骨骼写入。
 4. 上述代码形成完整闭环后，再安排一次集中本地 Overte 构建、真实 Scene 截图与性能测量。
 
@@ -204,7 +204,7 @@ built.instance->removeFromScene(&error);
 - 第二个 host overlay 的 CMake 目标现在编译两个适配器源文件，并显式链接 `model-baker`、`model-networking`、`render-utils`。
 - 所有代码仍未在本地 Overte 构建环境编译；没有真实 Scene 截图或运行日志。
 
-下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove / LBS cluster remap），并接入运行时 pose 更新。随后实现 Morph GPU buffers 与贴图上传。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
+下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove / LBS cluster remap / RuntimePose / Morph channel），随后接入贴图上传与 Appearance。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
 
 
 ## 10. Milestone 2A-4 / Spike 4：RuntimePoseState → Overte Rig 姿态桥（远程代码已提交，待宿主验证）
