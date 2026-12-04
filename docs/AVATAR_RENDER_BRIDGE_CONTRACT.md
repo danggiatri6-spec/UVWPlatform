@@ -13,6 +13,7 @@ The bridge is built on the current repository types:
 - `RuntimePoseState::poseBuffer().skinMatrices()`: current skinning matrices in deform-skeleton joint order.
 - `RuntimeMorphState::morphEntries()`: current per-instance direct morph weights and mesh indices.
 - `RuntimeMorphState::expressionWeight()`: current logical expression weights, kept separate from direct morph weights.
+- `AvatarInstance::avatarCapabilities()`: runtime feature gates derived from the source asset.
 
 The bridge does not redefine these structures and does not alter the Avatar Runtime public API.
 
@@ -37,11 +38,12 @@ An implementation of `IAvatarRenderBackend` must:
 
 1. Create renderer resources from an `AvatarAsset` and return a non-zero handle.
 2. Copy/upload the data it needs during `createAvatar`; it must not retain references into the caller's asset.
-3. Interpret pose matrices in the exact deform-skeleton joint order used by `AvatarAsset::deformSkeleton`.
-4. Apply direct morph weights against immutable morph target data in the asset.
-5. Resolve logical expression weights through `AvatarAsset::expressions`, combine them with direct morph weights, and clamp each result to its `MorphTargetData` weight range. Apply the existing Avatar capability/category rules when deciding which targets are active.
-6. Own GPU buffers, textures, material instances and other renderer-specific resources.
-7. Release all resources in `destroyAvatar`.
+3. Use the supplied `RenderAvatarCapabilities` (computed by Avatar Runtime) as the feature gate for morph and animation support.
+4. Interpret pose matrices in the exact deform-skeleton joint order used by `AvatarAsset::deformSkeleton`.
+5. Apply direct morph weights against immutable morph target data in the asset.
+6. Resolve logical expression weights through `AvatarAsset::expressions`, combine them with direct morph weights, and clamp each result to its `MorphTargetData` weight range. Apply the capability/category rules represented by `RenderAvatarCapabilities`.
+7. Own GPU buffers, textures, material instances and other renderer-specific resources.
+8. Release all resources in `destroyAvatar`.
 
 The backend receives the whole asset at creation, so it can inspect mesh layouts, submesh material indices, PBR factors, texture ResourceIds, skinning CSR data and morph target arrays. Actual GPU conversion remains backend-specific.
 
