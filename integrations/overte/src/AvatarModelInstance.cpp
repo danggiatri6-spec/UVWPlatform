@@ -33,9 +33,13 @@ bool finite(const glm::quat& value) {
 
 AvatarModelInstance::AvatarModelInstance(
     ModelPointer model,
-    std::vector<glm::vec3> jointBindScales)
+    uvw::avatar::SkeletonDefinition deformSkeleton)
     : _model(std::move(model)),
-      _jointBindScales(std::move(jointBindScales)) {
+      _deformSkeleton(std::move(deformSkeleton)) {
+    _jointBindScales.reserve(_deformSkeleton.jointCount());
+    for (const auto& joint : _deformSkeleton.joints()) {
+        _jointBindScales.push_back(joint.localBindTransform.scale);
+    }
 }
 
 bool AvatarModelInstance::addToScene(
@@ -122,10 +126,11 @@ bool AvatarModelInstance::applyPose(
     }
 
     const std::size_t modelJointCount = static_cast<std::size_t>(_model->getHFMModel().joints.size());
-    if (_jointBindScales.empty() ||
+    if (_deformSkeleton.isEmpty() ||
+        !pose.matchesSkeleton(_deformSkeleton) ||
         pose.jointCount() != _jointBindScales.size() ||
         modelJointCount != _jointBindScales.size()) {
-        setError(errorOut, "RuntimePoseState joint count does not match the installed HFM skeleton.");
+        setError(errorOut, "RuntimePoseState skeleton identity/order does not match the installed HFM skeleton.");
         return false;
     }
 
@@ -206,16 +211,9 @@ AvatarModelInstanceResult createAvatarModelInstance(
         return result;
     }
 
-    std::vector<glm::vec3> jointBindScales;
-    if (!asset.deformSkeleton.isEmpty()) {
-        jointBindScales.reserve(asset.deformSkeleton.jointCount());
-        for (const auto& joint : asset.deformSkeleton.joints()) {
-            jointBindScales.push_back(joint.localBindTransform.scale);
-        }
-    }
     result.instance = std::make_shared<AvatarModelInstance>(
         std::move(model),
-        std::move(jointBindScales));
+        asset.deformSkeleton);
     return result;
 }
 
