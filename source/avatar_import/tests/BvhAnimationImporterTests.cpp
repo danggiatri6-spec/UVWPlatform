@@ -198,10 +198,12 @@ Frame Time: 0.1
     REQUIRE(result.success);
     REQUIRE(result.sourceSkeleton.size() == 2);
     REQUIRE(result.sourceSkeleton[1].canonicalBoneId == CanonicalBones::LeftUpperArm);
+    REQUIRE(result.sourceSkeleton[1].hasExplicitAxisCorrection);
     REQUIRE(std::abs(glm::dot(result.sourceSkeleton[1].sourceToCanonicalRotation, correction)) ==
             Catch::Approx(1.0f).margin(1e-5f));
     const auto profile = makeBvhSkeletonProfile(result.sourceSkeleton);
     REQUIRE(profile.validate());
+    REQUIRE(profile.joints[1].hasExplicitAxisCorrection);
     REQUIRE(std::abs(glm::dot(profile.joints[1].sourceToCanonicalRotation, correction)) ==
             Catch::Approx(1.0f).margin(1e-5f));
 }
