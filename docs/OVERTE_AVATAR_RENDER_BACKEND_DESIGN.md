@@ -84,3 +84,37 @@
 - `GeometryResource::setGeometryDefinition` 是 protected，且 `ModelCache` 是其 friend；Model 内部 GeometryResourceWatcher 管理 Geometry 装载。尚未发现公开的从内存 HFMModel 直接注入 Model 的 API。
 
 因此，真实后端实现的首要技术任务已经收敛为：在 Overte 宿主侧提供一个受控的 in-memory Geometry 初始化入口，或让 UVW 资产经过正式 ModelLoader/Serializer 路径。只有这条路径确定后，才实现 UVW-to-HFM 转换与 `Model::addToScene`。不应先写一个假设 Geometry 可直接注入的 backend。
+
+## 7. Milestone 2A-4 / Spike 1：受控内存 Geometry 入口（补丁已准备，待宿主验证）
+
+为解决第 6 节确认的 Geometry 注入阻塞，UVW 仓库新增了版本化 Overte host overlay：
+
+- [集成说明](../integrations/overte/README.md)
+- [固定版本补丁](../integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch)
+- [Windows 补丁应用脚本](../integrations/overte/scripts/apply-inmemory-geometry-patch.ps1)
+
+补丁固定针对 Overte commit `3b8f0feff1ef95a14d8d18030dee7601826138ba`，增加两个窄接口：
+
+1. `ModelCache::createGeometryFromProcessedHFMModel(...)`
+   - 输入必须是已经经过 Overte `baker::Baker` 处理的 `HFMModel` 和对应 `MaterialMapping`；
+   - 通过临时 `GeometryResource` 调用原有 `setGeometryDefinition`，复用其 MeshPart 与 NetworkMaterial 创建逻辑；
+   - 返回独立 `Geometry` 副本，避免返回对象依赖临时 Resource 的生命周期。
+2. `Model::setGeometryFromMemory(...)`
+   - 在 Model 所属线程、Scene 注册前安装 Geometry；
+   - 断开旧的 URL-backed watcher，复制 Geometry/material 状态并初始化 Model；
+   - 不发起 URL 请求，不绕过 Model 后续的 `addToScene` / `removeFromScene` 生命周期。
+
+### 7.1 当前边界
+
+- 这是待应用、待编译的 Overte 内核补丁，不是已验证的上游 API，也不是已完成的 UVW 后端。
+- 调用方仍须把 UVW 数据转换为 HFMModel，并运行 Overte Baker；该转换器尚未实现。
+- 输入 HFMModel 必须至少含一个 Mesh 和一个 Joint。纯静态网格也必须提供有效 root joint，以便 Model 初始化每 Mesh 的 MeshState。
+- 补丁未在本地 Overte 构建环境编译；尚无真实 Scene 显示截图。
+- 尚未实现 UVW `AvatarAsset` 到 HFM joints / meshes / materials / skin clusters / blendshapes 的转换。
+
+### 7.2 下一步验收
+
+1. Antigravity 在干净的固定版本 Overte 工作树中运行补丁应用脚本。
+2. 编译受影响的 Overte `model-networking` 与 `render-utils` 目标；若项目生成器不能单独构建这些目标，则执行宿主完整构建。
+3. 在 Overte host 测试中验证：从已处理 HFM 创建 Geometry、安装到新 Model、加入 Scene、移出 Scene、释放 Model；重点检查重复释放、空 HFM、无 Joint、跨线程调用和 URL watcher 取消。
+4. 上述通过后再实现 UVW-to-HFM 转换及真实 Avatar 后端；不把补丁准备完成写成真实渲染成功。
