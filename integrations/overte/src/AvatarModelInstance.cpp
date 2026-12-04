@@ -130,13 +130,6 @@ bool AvatarModelInstance::applyPose(
         return false;
     }
 
-    struct JointUpdate {
-        glm::quat rotation;
-        glm::vec3 translation;
-    };
-    std::vector<JointUpdate> updates;
-    updates.reserve(pose.jointCount());
-
     constexpr float kScaleTolerance = 1.0e-4f;
     for (std::size_t i = 0; i < pose.jointCount(); ++i) {
         const auto& transform = pose.localTransform(static_cast<uvw::avatar::JointIndex>(i));
@@ -153,35 +146,33 @@ bool AvatarModelInstance::applyPose(
             setError(errorOut, "Runtime joint scale changes are not supported by Overte Model::setJointState.");
             return false;
         }
-        updates.push_back({
-            glm::normalize(transform.rotation),
-            transform.translation
-        });
     }
 
-    if (_lastAppliedRotations.size() != updates.size() ||
-        _lastAppliedTranslations.size() != updates.size()) {
-        _lastAppliedRotations.assign(updates.size(), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-        _lastAppliedTranslations.assign(updates.size(), glm::vec3(0.0f));
+    if (_lastAppliedRotations.size() != pose.jointCount() ||
+        _lastAppliedTranslations.size() != pose.jointCount()) {
+        _lastAppliedRotations.assign(pose.jointCount(), glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        _lastAppliedTranslations.assign(pose.jointCount(), glm::vec3(0.0f));
         _hasAppliedPose = false;
     }
 
     constexpr float kRotationDotThreshold = 0.9999999f;
     constexpr float kTranslationTolerance = 1.0e-5f;
-    for (std::size_t i = 0; i < updates.size(); ++i) {
-        const auto& update = updates[i];
+    for (std::size_t i = 0; i < pose.jointCount(); ++i) {
+        const auto& transform = pose.localTransform(static_cast<uvw::avatar::JointIndex>(i));
+        const glm::quat rotation = glm::normalize(transform.rotation);
+        const glm::vec3 translation = transform.translation;
         const bool changed = !_hasAppliedPose ||
-            std::abs(glm::dot(update.rotation, _lastAppliedRotations[i])) < kRotationDotThreshold ||
-            glm::length(update.translation - _lastAppliedTranslations[i]) > kTranslationTolerance;
+            std::abs(glm::dot(rotation, _lastAppliedRotations[i])) < kRotationDotThreshold ||
+            glm::length(translation - _lastAppliedTranslations[i]) > kTranslationTolerance;
         if (changed) {
             _model->setJointState(
                 static_cast<int>(i),
                 true,
-                update.rotation,
-                update.translation,
+                rotation,
+                translation,
                 1.0f);
-            _lastAppliedRotations[i] = update.rotation;
-            _lastAppliedTranslations[i] = update.translation;
+            _lastAppliedRotations[i] = rotation;
+            _lastAppliedTranslations[i] = translation;
         }
     }
     _hasAppliedPose = true;
