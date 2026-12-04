@@ -6,10 +6,14 @@ option(UVW_AVATAR_IMPORT_BUILD_TESTS "Build uvw_avatar_import unit tests" ON)
 if(NOT TARGET uvw::avatar_asset)
     add_subdirectory(../avatar_asset avatar_asset)
 endif()
+if(NOT TARGET uvw::avatar_runtime)
+    add_subdirectory(../avatar_runtime avatar_runtime)
+endif()
 
 add_library(uvw_avatar_import STATIC
     src/AvatarAssetBuilder.cpp
     src/GlbVrmImporter.cpp
+    src/GlbAnimationDecoder.cpp
     src/MockAvatarImporters.cpp
     src/ObjImporter.cpp
 )
@@ -29,7 +33,7 @@ target_include_directories(uvw_avatar_import
         $<INSTALL_INTERFACE:include>
 )
 
-target_link_libraries(uvw_avatar_import PUBLIC uvw::avatar_asset)
+target_link_libraries(uvw_avatar_import PUBLIC uvw::avatar_asset uvw::avatar_runtime)
 
 if(MSVC)
     target_compile_options(uvw_avatar_import PRIVATE /W4 /permissive-)
