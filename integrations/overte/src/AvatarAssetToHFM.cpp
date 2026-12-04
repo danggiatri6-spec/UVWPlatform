@@ -42,6 +42,20 @@ QString materialId(std::size_t index) {
     return QStringLiteral("uvw_material_%1").arg(static_cast<qulonglong>(index));
 }
 
+float linearToSrgb(float value) {
+    value = std::max(value, 0.0f);
+    return value <= 0.0031308f
+        ? 12.92f * value
+        : 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
+}
+
+glm::vec3 toSrgb(const glm::vec3& linear) {
+    return glm::vec3(
+        linearToSrgb(linear.r),
+        linearToSrgb(linear.g),
+        linearToSrgb(linear.b));
+}
+
 void setError(ProcessedAvatarHfm& result, const std::string& message) {
     result.error = message;
 }
@@ -59,27 +73,47 @@ bool appendMaterial(
     }
 
     const QString id = materialId(index);
-    const glm::vec3 albedo(source.baseColorFactor);
+    const glm::vec3 albedo = toSrgb(glm::vec3(source.baseColorFactor));
+    const glm::vec3 emissive = toSrgb(source.emissiveFactor);
     const float opacity = std::clamp(source.baseColorFactor.a, 0.0f, 1.0f);
 
     HFMMaterial material(
         albedo,
         glm::vec3(0.02f),
-        source.emissiveFactor,
+        emissive,
         23.0f,
         opacity);
 
     material.name = QString::fromStdString(
         source.name.empty() ? ("Material " + std::to_string(index)) : source.name);
     material.materialID = id;
+    material.isPBSMaterial = true;
     material.metallic = std::clamp(source.metallicFactor, 0.0f, 1.0f);
     material.roughness = std::clamp(source.roughnessFactor, 0.0f, 1.0f);
+    material.alphaCutoff = std::clamp(source.alphaCutoff, 0.0f, 1.0f);
     material._material = std::make_shared<graphics::Material>();
     material._material->setAlbedo(albedo);
     material._material->setMetallic(material.metallic);
     material._material->setRoughness(material.roughness);
-    material._material->setEmissive(source.emissiveFactor);
+    material._material->setEmissive(emissive);
     material._material->setOpacity(opacity);
+    material._material->setOpacityCutoff(material.alphaCutoff);
+
+    switch (source.alphaMode) {
+        case uvw::asset::AlphaMode::Opaque:
+            material.alphaMode = graphics::MaterialKey::OPACITY_MAP_OPAQUE;
+            break;
+        case uvw::asset::AlphaMode::Mask:
+            material.alphaMode = graphics::MaterialKey::OPACITY_MAP_MASK;
+            break;
+        case uvw::asset::AlphaMode::Blend:
+            material.alphaMode = graphics::MaterialKey::OPACITY_MAP_BLEND;
+            break;
+    }
+    material._material->setOpacityMapMode(material.alphaMode);
+    if (source.doubleSided) {
+        material._material->setCullFaceMode(graphics::MaterialKey::CullFaceMode::CULL_NONE);
+    }
 
     target.materials.insert(id, material);
 
