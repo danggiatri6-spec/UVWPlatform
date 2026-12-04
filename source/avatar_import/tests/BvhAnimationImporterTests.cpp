@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include <uvw/import/BvhAnimationImporter.hpp>
+#include <uvw/import/CanonicalBoneMapper.hpp>
 #include <uvw/avatar/CanonicalBoneTable.generated.hpp>
 
 using namespace uvw::import;
@@ -127,4 +128,41 @@ Frame Time: 0.1
     REQUIRE(std::any_of(result.diagnostics.begin(), result.diagnostics.end(), [](const auto& d) {
         return d.code == "BVH-UNMAPPED-BONE";
     }));
+}
+
+TEST_CASE("Canonical mapper supports explicit CMU aliases and manual overrides", "[import][mapping]") {
+    CanonicalBoneMappingOptions options;
+    options.sourceRig = SourceRigProfile::CMU;
+    REQUIRE(CanonicalBoneMapper::map("mixamorig:Hips").boneId == CanonicalBones::Hips);
+    REQUIRE(CanonicalBoneMapper::map("LeftUpperArm").kind == BoneMappingKind::CanonicalExact);
+    REQUIRE(CanonicalBoneMapper::map("lHumerus", options).boneId == CanonicalBones::LeftUpperArm);
+    REQUIRE(CanonicalBoneMapper::map("unrecognized_left_arm", options).boneId == kInvalidBoneID);
+    options.manualOverrides.emplace("customleftarm", CanonicalBones::LeftUpperArm);
+    const auto mapped = CanonicalBoneMapper::map("custom-left-arm", options);
+    REQUIRE(mapped.kind == BoneMappingKind::ManualOverride);
+    REQUIRE(mapped.boneId == CanonicalBones::LeftUpperArm);
+}
+
+TEST_CASE("BVH importer uses the selected CMU mapping profile", "[import][bvh][mapping]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 3 Xposition Yposition Zposition
+ JOINT lHumerus {
+  OFFSET 25 0 0
+  CHANNELS 1 Zrotation
+ }
+}
+MOTION
+Frames: 2
+Frame Time: 0.1
+0 0 0 0
+10 0 0 30
+)";
+    BvhImportOptions options;
+    options.boneMapping.sourceRig = SourceRigProfile::CMU;
+    const auto result = BvhAnimationImporter{}.importFromText(bvh, options);
+    REQUIRE(result.success);
+    REQUIRE(result.animations.front().tracks.size() == 2);
+    REQUIRE(result.animations.front().tracks.back().targetBoneId == CanonicalBones::LeftUpperArm);
 }
