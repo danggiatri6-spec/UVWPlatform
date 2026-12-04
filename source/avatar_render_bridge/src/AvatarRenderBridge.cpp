@@ -73,14 +73,22 @@ BridgeResult AvatarRenderBridge::synchronize(
         return BridgeResult::BackendFailure;
     }
 
-    if (!buildMorphWeights(instance, _morphScratch)) {
-        if (errorOut) *errorOut = "Failed to build the Avatar morph-weight update.";
+    if (!buildMorphWeights(instance, _morphScratch) ||
+        !buildExpressionWeights(instance, _expressionScratch)) {
+        if (errorOut) *errorOut = "Failed to build the Avatar morph/expression update.";
         return BridgeResult::InvalidInstance;
     }
 
     if (!_backend.updateMorphWeights(found->second, _morphScratch, backendError)) {
         if (errorOut) *errorOut = backendError.empty()
             ? "Renderer backend rejected the morph-weight update."
+            : backendError;
+        return BridgeResult::BackendFailure;
+    }
+
+    if (!_backend.updateExpressionWeights(found->second, _expressionScratch, backendError)) {
+        if (errorOut) *errorOut = backendError.empty()
+            ? "Renderer backend rejected the expression-weight update."
             : backendError;
         return BridgeResult::BackendFailure;
     }
@@ -106,6 +114,7 @@ void AvatarRenderBridge::detachAll() noexcept {
     }
     _handles.clear();
     _morphScratch.clear();
+    _expressionScratch.clear();
 }
 
 bool AvatarRenderBridge::isAttached(
@@ -124,6 +133,26 @@ bool AvatarRenderBridge::buildMorphWeights(
             return false;
         }
         outWeights.push_back(RenderMorphWeight{entry.morphId, entry.meshIndex, entry.weight});
+    }
+    return true;
+}
+
+bool AvatarRenderBridge::buildExpressionWeights(
+    const uvw::runtime::avatar::AvatarInstance& instance,
+    std::vector<RenderExpressionWeight>& outWeights) const {
+    outWeights.clear();
+    const auto asset = instance.asset();
+    if (!asset) {
+        return false;
+    }
+    outWeights.reserve(asset->expressions.size());
+    for (const auto& expression : asset->expressions) {
+        if (expression.expressionId.empty()) {
+            return false;
+        }
+        outWeights.push_back(RenderExpressionWeight{
+            expression.expressionId,
+            instance.morphState().expressionWeight(expression.expressionId).value_or(0.0f)});
     }
     return true;
 }
