@@ -52,6 +52,8 @@ The new adapter is in:
 
 - `include/uvw/overte/AvatarAssetToHFM.hpp`
 - `src/AvatarAssetToHFM.cpp`
+- `include/uvw/overte/AvatarModelInstance.hpp`
+- `src/AvatarModelInstance.cpp`
 
 Its entry point is:
 
@@ -83,7 +85,20 @@ This first adapter is a **static/bind-pose display path**, not the complete nati
 - UVW skin weights, the real deform skeleton, MorphTargets, texture resource uploads, clothing/appearance overlays and runtime pose updates are not converted yet. The function reports these as warnings; the original AvatarAsset remains unchanged.
 - Texture references are not silently treated as loaded textures. The current adapter maps scalar material factors only.
 
-The next implementation step is to add a real Model/Scene lifecycle wrapper around this adapter, then extend the converter with per-mesh skin clusters and pose updates. Morph GPU buffers and texture uploads follow after those paths are established.
+The Model/Scene lifecycle wrapper is now included:
+
+```cpp
+auto built = uvw::overte::createAvatarModelInstance(modelCache, avatarAsset);
+if (built.succeeded()) {
+    built.instance->addToScene(scene, &error);
+}
+// Later, on the Model owning thread:
+built.instance->removeFromScene(&error);
+```
+
+`AvatarModelInstance` checks Model thread affinity, rejects null/different Scenes, adds/removes render items through Overte `Model::addToScene` / `removeFromScene`, and submits the resulting transactions through `Scene::enqueueTransaction`. Call `removeFromScene()` before releasing the instance; it deliberately does not hide Scene mutation inside its destructor.
+
+The next implementation step is to add host-side automated tests around this full create/install/add/remove path, then extend the converter with per-mesh skin clusters and pose updates. Morph GPU buffers and texture uploads follow after those paths are established.
 
 ## Verification boundary
 
