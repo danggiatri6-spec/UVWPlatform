@@ -12,7 +12,7 @@
 | **Milestone 2A-1** | Overte Renderer 技术调查与最小验证 | **已完成** | 完成 Overte 渲染链路初步调研与文档记录。 |
 | **Milestone 2A-2** | `AvatarRenderBridge` 集成与 Mock 单测 | **已完成** | `source/avatar_render_bridge` 接入构建，Debug/Release CTest `5/5` 通过；**注：仅使用 `RecordingBackend` Mock，非真实 GPU 渲染**。 |
 | **Milestone 2A-3** | Overte API 源码核验与后端设计收敛 | **已完成** | 基于官方 Overte `3b8f0feff1ef95a14d8d18030dee7601826138ba` 完成核验，纠正了 `ModelMeshPartPayload`、`GeometryResource::setGeometryDefinition`、`updateClusterBuffer` 与 `setBlendshapeBuffer` 的接口假设。 |
-| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **进行中：Spike 1/2/3/4 远程代码已提交，未做本地宿主验证** | 已有受控内存 Geometry 注入、AvatarAsset→HFM、Overte Baker、Model/Scene 生命周期及真实 deformSkeleton / per-mesh cluster remap / 四权重 LBS 转换；可选 CMake 目标已接线。尚未在本地 Overte 编译或真实 Scene 显示；RuntimePoseState→Overte Rig 桥及 Baker joint 顺序保护已远程实现，尚待宿主测试与持续动画驱动闭环；Morph 和贴图仍未接入。下一步补宿主测试、动画更新调度。 |
+| **Milestone 2A-4** | **Overte In-Memory Avatar Integration** | **进行中：Spike 1/2/3/4 远程代码已提交，未做本地宿主验证** | 已有受控内存 Geometry 注入、AvatarAsset→HFM、Overte Baker、Model/Scene 生命周期及真实 deformSkeleton / per-mesh cluster remap / 四权重 LBS 转换；可选 CMake 目标已接线。尚未在本地 Overte 编译或真实 Scene 显示；RuntimePoseState / AnimationPlayer→Overte Rig、MorphTarget→HFM Blendshape→ModelBlender 已远程实现，尚待宿主测试与 Performance Scheduler 接线；贴图资源上传仍未接入。下一步补宿主测试、纹理上传。 |
 
 ---
 
@@ -28,7 +28,7 @@
   3. **Model/Scene 生命周期封装（Spike 3 代码已提交）**：`AvatarModelInstance` 连接 ModelCache、Model 内存安装、Scene add/remove 与事务提交；尚待宿主测试。
   4. **宿主自动化测试**：覆盖多 Mesh/Submesh/材质、非法输入、Baker 失败、Scene add/remove、CSR 数据、joint-to-cluster remap 与四权重归一化。
   5. **运行时 Pose 更新（Spike 4 代码已提交）**：`AvatarModelInstance::applyPose` 将 RuntimePoseState local TRS 写入 Overte `Model::setJointState`；校验线程、Skeleton 名称/顺序/父级、bind scale，Baker joint count/name/parentIndex 变化会直接拒绝。已新增 `AvatarModelInstance::updateAnimation(AnimationPlayer&, deltaSeconds, AvatarInstance&)` 作为显式逐帧入口；尚待宿主测试与 Performance Scheduler 接线。
-  6. **Morph 与贴图联调**：实现 Morph GPU buffers、TextureResource 上传与 skin texture 接入。
+  6. **Morph 与贴图联调（Morph 代码已提交）**：MorphTarget 已映射 HFM Blendshape channels，并复用 Overte ModelBlender 生成 GPU offsets；剩余 TextureResource 上传与 skin texture 接入。
   7. **同硬件基线对比**：对 **1 个真实人体模型** 采集真实 FPS、主线程 P95 ms、GPU P95 ms、RAM/VRAM 峰值，并与原版 Overte / SL 横向对比。
 - **出口验收标准**：至少 1 个真实人体 Avatar 通过 Overte 真实渲染管线在窗口中正确显示并响应姿态与 Morph 更新，且有真实硬件实测性能基线报告。
 
