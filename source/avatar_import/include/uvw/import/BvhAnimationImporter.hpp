@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <unordered_map>
 #include "uvw/import/CanonicalBoneMapper.hpp"
 
 #include <glm/glm.hpp>
@@ -20,6 +21,7 @@ struct BvhSourceJoint {
     glm::vec3 offsetMeters{0.0f};
     uvw::avatar::BoneID canonicalBoneId = uvw::avatar::kInvalidBoneID;
     std::vector<std::string> channels;
+    glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct BvhAnimationImportResult {
@@ -36,6 +38,8 @@ struct BvhImportOptions {
     // and position channels are centimeters; callers may explicitly override it.
     float translationScaleToMeters = 0.01f;
     CanonicalBoneMappingOptions boneMapping{};
+    // Optional explicit per-joint local-axis calibration, keyed by normalized source joint name.
+    std::unordered_map<std::string, glm::quat> sourceToCanonicalAxisCorrections;
 };
 
 /// Imports BVH hierarchy and motion data into UVW canonical BoneID animation clips.
