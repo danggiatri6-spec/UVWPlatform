@@ -77,3 +77,43 @@ TEST_CASE("Animation retargeter rejects ambiguous source BoneID mappings", "[imp
     REQUIRE_FALSE(result.success);
     REQUIRE_FALSE(result.diagnostics.empty());
 }
+
+
+TEST_CASE("BVH importer profile adapter retargets motion onto target bind pose", "[import][retarget][bvh]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+ JOINT LeftArm {
+  OFFSET 25 0 0
+  CHANNELS 3 Zrotation Xrotation Yrotation
+ }
+}
+MOTION
+Frames: 2
+Frame Time: 0.1
+0 0 0 0 0 0  0 0 0
+10 0 0 0 0 0  0 0 0
+)";
+    const auto imported = BvhAnimationImporter{}.importFromText(bvh);
+    REQUIRE(imported.success);
+    REQUIRE(imported.sourceSkeleton.size() == 2);
+
+    const auto sourceProfile = makeBvhSkeletonProfile(imported.sourceSkeleton);
+    REQUIRE(sourceProfile.validate());
+
+    const auto target = makeTargetAvatar();
+    const auto result = AnimationRetargeter{}.retarget(
+        imported.animations.front(), sourceProfile, target);
+    REQUIRE(result.success);
+    REQUIRE(result.animation.tracks.size() == 1);
+    REQUIRE_FALSE(result.diagnostics.empty()); // LeftUpperArm is absent on this target rig.
+
+    const auto& hips = result.animation.tracks.front();
+    REQUIRE(hips.targetBoneId == CanonicalBones::Hips);
+    REQUIRE(hips.translations.size() == 2);
+    REQUIRE(hips.translations[0].value.x == Catch::Approx(0.0f));
+    REQUIRE(hips.translations[0].value.y == Catch::Approx(1.0f));
+    REQUIRE(hips.translations[1].value.x == Catch::Approx(0.1f));
+    REQUIRE(hips.translations[1].value.y == Catch::Approx(1.0f));
+}
