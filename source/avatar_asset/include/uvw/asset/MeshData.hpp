@@ -29,6 +29,7 @@ enum class VertexAttributeSemantic : std::uint8_t {
     Tangent,
     TexCoord0,
     TexCoord1,
+    TexCoord2,
     Color0,
     Custom,
 };
@@ -65,6 +66,7 @@ struct MeshData {
     std::vector<glm::vec4> tangents;
     std::vector<glm::vec2> texCoords0;
     std::vector<glm::vec2> texCoords1; // e.g. USUV secondary UV channel
+    std::vector<glm::vec2> texCoords2; // MPFB2 Head/Body partitioning may use TEXCOORD_2
     std::vector<glm::vec4> vertexColors;
     std::vector<std::uint32_t> indices;
     std::vector<SubmeshRange> submeshes;

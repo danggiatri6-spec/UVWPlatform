@@ -279,6 +279,66 @@ uvw::avatar::BoneID matchCanonicalBoneByName(std::string_view rawName) noexcept 
             return b.id;
         }
     }
+
+    // MPFB2 game_engine rig aliases. These are import-time names only:
+    // the runtime remains bound to UVW Canonical BoneIDs.
+    static const std::unordered_map<std::string, uvw::avatar::BoneID> kMpfb2Aliases{
+        {"pelvis", uvw::avatar::CanonicalBones::Hips},
+        {"spine_01", uvw::avatar::CanonicalBones::Spine},
+        {"spine_02", uvw::avatar::CanonicalBones::Chest},
+        {"spine_03", uvw::avatar::CanonicalBones::UpperChest},
+        {"neck_01", uvw::avatar::CanonicalBones::Neck},
+        {"head", uvw::avatar::CanonicalBones::Head},
+        {"clavicle_l", uvw::avatar::CanonicalBones::LeftShoulder},
+        {"upperarm_l", uvw::avatar::CanonicalBones::LeftUpperArm},
+        {"lowerarm_l", uvw::avatar::CanonicalBones::LeftLowerArm},
+        {"hand_l", uvw::avatar::CanonicalBones::LeftHand},
+        {"clavicle_r", uvw::avatar::CanonicalBones::RightShoulder},
+        {"upperarm_r", uvw::avatar::CanonicalBones::RightUpperArm},
+        {"lowerarm_r", uvw::avatar::CanonicalBones::RightLowerArm},
+        {"hand_r", uvw::avatar::CanonicalBones::RightHand},
+        {"thigh_l", uvw::avatar::CanonicalBones::LeftUpperLeg},
+        {"calf_l", uvw::avatar::CanonicalBones::LeftLowerLeg},
+        {"foot_l", uvw::avatar::CanonicalBones::LeftFoot},
+        {"ball_l", uvw::avatar::CanonicalBones::LeftToes},
+        {"thigh_r", uvw::avatar::CanonicalBones::RightUpperLeg},
+        {"calf_r", uvw::avatar::CanonicalBones::RightLowerLeg},
+        {"foot_r", uvw::avatar::CanonicalBones::RightFoot},
+        {"ball_r", uvw::avatar::CanonicalBones::RightToes},
+        {"thumb_01_l", uvw::avatar::CanonicalBones::LeftThumbProximal},
+        {"thumb_02_l", uvw::avatar::CanonicalBones::LeftThumbIntermediate},
+        {"thumb_03_l", uvw::avatar::CanonicalBones::LeftThumbDistal},
+        {"index_01_l", uvw::avatar::CanonicalBones::LeftIndexProximal},
+        {"index_02_l", uvw::avatar::CanonicalBones::LeftIndexIntermediate},
+        {"index_03_l", uvw::avatar::CanonicalBones::LeftIndexDistal},
+        {"middle_01_l", uvw::avatar::CanonicalBones::LeftMiddleProximal},
+        {"middle_02_l", uvw::avatar::CanonicalBones::LeftMiddleIntermediate},
+        {"middle_03_l", uvw::avatar::CanonicalBones::LeftMiddleDistal},
+        {"ring_01_l", uvw::avatar::CanonicalBones::LeftRingProximal},
+        {"ring_02_l", uvw::avatar::CanonicalBones::LeftRingIntermediate},
+        {"ring_03_l", uvw::avatar::CanonicalBones::LeftRingDistal},
+        {"pinky_01_l", uvw::avatar::CanonicalBones::LeftLittleProximal},
+        {"pinky_02_l", uvw::avatar::CanonicalBones::LeftLittleIntermediate},
+        {"pinky_03_l", uvw::avatar::CanonicalBones::LeftLittleDistal},
+        {"thumb_01_r", uvw::avatar::CanonicalBones::RightThumbProximal},
+        {"thumb_02_r", uvw::avatar::CanonicalBones::RightThumbIntermediate},
+        {"thumb_03_r", uvw::avatar::CanonicalBones::RightThumbDistal},
+        {"index_01_r", uvw::avatar::CanonicalBones::RightIndexProximal},
+        {"index_02_r", uvw::avatar::CanonicalBones::RightIndexIntermediate},
+        {"index_03_r", uvw::avatar::CanonicalBones::RightIndexDistal},
+        {"middle_01_r", uvw::avatar::CanonicalBones::RightMiddleProximal},
+        {"middle_02_r", uvw::avatar::CanonicalBones::RightMiddleIntermediate},
+        {"middle_03_r", uvw::avatar::CanonicalBones::RightMiddleDistal},
+        {"ring_01_r", uvw::avatar::CanonicalBones::RightRingProximal},
+        {"ring_02_r", uvw::avatar::CanonicalBones::RightRingIntermediate},
+        {"ring_03_r", uvw::avatar::CanonicalBones::RightRingDistal},
+        {"pinky_01_r", uvw::avatar::CanonicalBones::RightLittleProximal},
+        {"pinky_02_r", uvw::avatar::CanonicalBones::RightLittleIntermediate},
+        {"pinky_03_r", uvw::avatar::CanonicalBones::RightLittleDistal},
+    };
+    if (const auto it = kMpfb2Aliases.find(lower); it != kMpfb2Aliases.end()) {
+        return it->second;
+    }
     return uvw::avatar::kInvalidBoneID;
 }
 
@@ -475,6 +535,26 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
                             meshData.texCoords0[i] = {readFloat(p), readFloat(p + 4)};
+                        }
+                    }
+                }
+                if (const auto* uvNode = attrs->get("TEXCOORD_1")) {
+                    if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
+                        uvSlice && uvSlice->count == posSlice->count) {
+                        meshData.texCoords1.resize(uvSlice->count);
+                        for (std::size_t i = 0; i < uvSlice->count; ++i) {
+                            const auto* p = uvSlice->ptr + i * uvSlice->stride;
+                            meshData.texCoords1[i] = {readFloat(p), readFloat(p + 4)};
+                        }
+                    }
+                }
+                if (const auto* uvNode = attrs->get("TEXCOORD_2")) {
+                    if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
+                        uvSlice && uvSlice->count == posSlice->count) {
+                        meshData.texCoords2.resize(uvSlice->count);
+                        for (std::size_t i = 0; i < uvSlice->count; ++i) {
+                            const auto* p = uvSlice->ptr + i * uvSlice->stride;
+                            meshData.texCoords2[i] = {readFloat(p), readFloat(p + 4)};
                         }
                     }
                 }

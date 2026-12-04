@@ -96,6 +96,7 @@ void validateMesh(
     };
     checkUv(mesh.texCoords0, "texCoords0");
     checkUv(mesh.texCoords1, "texCoords1");
+    checkUv(mesh.texCoords2, "texCoords2");
 
     if (!mesh.vertexColors.empty() && mesh.vertexColors.size() != vCount) {
         out.valid = false;

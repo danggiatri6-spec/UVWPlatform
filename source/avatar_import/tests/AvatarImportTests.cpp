@@ -294,6 +294,10 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
 
+    const float uv2[6] = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f};
+    const std::size_t uv2Offset = bin.size();
+    appendBytes(uv2, sizeof(uv2));
+
     std::string json = R"({
       "asset": {"version": "2.0"},
       "extensions": {"VRM": {"exporterVersion": "unit-test"}},
@@ -302,32 +306,34 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48},
+        {"buffer": 0, "byteOffset": )" + std::to_string(uv2Offset) + R"(, "byteLength": 24}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"},
+        {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC2"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
-      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_2": 4}, "indices": 1, "material": 0}]}],
       "nodes": [
-        {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
-        {"name": "Spine", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
-        {"name": "Head", "translation": [0, 0.4, 0]},
-        {"name": "LeftUpperArm", "translation": [0.2, 0.3, 0], "children": [4]},
-        {"name": "LeftLowerArm", "translation": [0.3, 0, 0], "children": [5]},
-        {"name": "LeftHand", "translation": [0.25, 0, 0]},
-        {"name": "RightUpperArm", "translation": [-0.2, 0.3, 0], "children": [7]},
-        {"name": "RightLowerArm", "translation": [-0.3, 0, 0], "children": [8]},
-        {"name": "RightHand", "translation": [-0.25, 0, 0]},
-        {"name": "LeftUpperLeg", "translation": [0.1, -0.05, 0], "children": [10]},
-        {"name": "LeftLowerLeg", "translation": [0, -0.45, 0], "children": [11]},
-        {"name": "LeftFoot", "translation": [0, -0.45, 0]},
-        {"name": "RightUpperLeg", "translation": [-0.1, -0.05, 0], "children": [13]},
-        {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
-        {"name": "RightFoot", "translation": [0, -0.45, 0]}
+        {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
+        {"name": "spine_01", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
+        {"name": "head", "translation": [0, 0.4, 0]},
+        {"name": "upperarm_l", "translation": [0.2, 0.3, 0], "children": [4]},
+        {"name": "lowerarm_l", "translation": [0.3, 0, 0], "children": [5]},
+        {"name": "hand_l", "translation": [0.25, 0, 0]},
+        {"name": "upperarm_r", "translation": [-0.2, 0.3, 0], "children": [7]},
+        {"name": "lowerarm_r", "translation": [-0.3, 0, 0], "children": [8]},
+        {"name": "hand_r", "translation": [-0.25, 0, 0]},
+        {"name": "thigh_l", "translation": [0.1, -0.05, 0], "children": [10]},
+        {"name": "calf_l", "translation": [0, -0.45, 0], "children": [11]},
+        {"name": "foot_l", "translation": [0, -0.45, 0]},
+        {"name": "thigh_r", "translation": [-0.1, -0.05, 0], "children": [13]},
+        {"name": "calf_r", "translation": [0, -0.45, 0], "children": [14]},
+        {"name": "foot_r", "translation": [0, -0.45, 0]}
       ],
       "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]
     })";
@@ -359,6 +365,15 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Hips));
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Spine));
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::Head));
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::LeftUpperArm));
+    REQUIRE(res.asset->canonicalRig.hasBone(CanonicalBones::RightUpperArm));
+    REQUIRE(res.asset->meshes.size() == 1);
+    REQUIRE(res.asset->meshes[0].texCoords2.size() == 3);
+    REQUIRE_THAT(res.asset->meshes[0].texCoords2[0].x, WithinAbs(0.1f, 1e-6f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords2[2].y, WithinAbs(0.6f, 1e-6f));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());

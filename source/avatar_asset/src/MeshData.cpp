@@ -37,6 +37,10 @@ VertexAttributeLayout MeshData::computeAttributeLayout() const noexcept {
         layout.attributes.push_back(VertexAttributeDesc{
             VertexAttributeSemantic::TexCoord1, "", VertexAttributeFormat::Float32x2, 2, 0, 8});
     }
+    if (!texCoords2.empty()) {
+        layout.attributes.push_back(VertexAttributeDesc{
+            VertexAttributeSemantic::TexCoord2, "", VertexAttributeFormat::Float32x2, 2, 0, 8});
+    }
     if (!vertexColors.empty()) {
         layout.attributes.push_back(VertexAttributeDesc{
             VertexAttributeSemantic::Color0, "", VertexAttributeFormat::Float32x4, 4, 0, 16});
