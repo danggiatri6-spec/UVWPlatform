@@ -1,6 +1,6 @@
 # P1 — GLB/VRM Animation Import
 
-Status: implementation planning / source audit  
+Status: implementation in progress; initial LINEAR bone-channel decoder and synthetic GLB coverage committed  
 Branch: `feature/gltf-animation-import`  
 Base: `feature/avatar-animation-runtime-unification` at `1cb7f17a748d8ce1e7b5a5a6d332100f2ef5c93b`
 
@@ -30,7 +30,7 @@ Extend the existing GLB/VRM import path so animation data is imported into the c
 9. Unknown/non-canonical node names are skipped with diagnostics. No guessed retargeting or name fuzzy matching in this increment.
 10. Sparse accessors, non-FLOAT animation accessors, malformed strides, invalid indices, and mismatched input/output counts must fail the affected clip/channel safely with diagnostics.
 
-## Implementation sequence
+## Current implementation state (2026-12-04)\n\nImplemented on this branch:\n\n- `ImportResult` now exposes `std::vector<uvw::runtime::avatar::AnimationClip> animations`; clips remain separate from immutable `AvatarAsset`.\n- `avatar_import` links to `avatar_runtime` and builds the internal `GlbAnimationDecoder`.\n- `GlbVrmImporter::importFromBytes` invokes animation decoding after the static asset has been built successfully.\n- Decoder reads embedded GLB BIN animation accessors for FLOAT SCALAR timestamps and FLOAT VEC3/VEC4 outputs; validates view bounds, accessor bounds, stride/alignment, count, and finite values.\n- LINEAR translation, rotation, and scale channels are mapped by exact case-insensitive canonical node name to `BoneID`; channels for a bone are combined into one `BoneTrack`.\n- glTF XYZW quaternions are converted to GLM WXYZ and normalized after zero/non-finite checks.\n- Unsupported interpolation, morph weights, non-canonical targets, sparse accessors, malformed accessors, and bad timestamps are diagnosed; unsupported channels are skipped.\n- Synthetic GLB fixture now includes a Head translation animation and asserts canonical clip content.\n- Avatar workspace CI was enabled for this feature branch; run status must be checked before claiming build/test success.\n\nNot yet implemented or verified:\n\n- STEP and CUBICSPLINE playback.\n- Sparse accessor decoding.\n- External URI buffers.\n- Morph-weight animation.\n- Multiple-animation / multi-bone / rotation / scale / malformed-data fixture matrix.\n- Real redistributable GLB/VRM fixture validation.\n- Imported-clip AnimationGraphPlayer end-to-end numerical playback test.\n\n## Implementation sequence
 
 ### A. Import result and dependency boundary
 - Add a clip collection to ImportResult using the production runtime AnimationClip type.
