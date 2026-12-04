@@ -36,6 +36,13 @@ public:
         return allowUpdate;
     }
 
+    bool updateExpressionWeights(RenderAvatarHandle handle, std::span<const RenderExpressionWeight> weights, std::string&) override {
+        lastHandle = handle;
+        lastExpressionCount = weights.size();
+        ++expressionCalls;
+        return allowUpdate;
+    }
+
     void destroyAvatar(RenderAvatarHandle handle) noexcept override {
         lastDestroyedHandle = handle;
         ++destroyCalls;
@@ -47,9 +54,11 @@ public:
     std::size_t lastMeshCount = 0;
     std::size_t lastPoseMatrixCount = 0;
     std::size_t lastMorphCount = 0;
+    std::size_t lastExpressionCount = 0;
     int createCalls = 0;
     int poseCalls = 0;
     int morphCalls = 0;
+    int expressionCalls = 0;
     int destroyCalls = 0;
     bool allowCreate = true;
     bool allowUpdate = true;
@@ -94,6 +103,8 @@ TEST_CASE("Bridge attaches, synchronizes, and detaches a static external Avatar"
     REQUIRE(backend.lastPoseMatrixCount == 0); // Static external asset has no skeleton.
     REQUIRE(backend.morphCalls == 1);
     REQUIRE(backend.lastMorphCount == 0);
+    REQUIRE(backend.expressionCalls == 1);
+    REQUIRE(backend.lastExpressionCount == 0);
 
     REQUIRE(bridge.detach(instance.id()) == BridgeResult::Success);
     REQUIRE_FALSE(bridge.isAttached(instance.id()));
