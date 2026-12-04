@@ -25,6 +25,7 @@ struct BvhSourceJoint {
     glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
     glm::quat restLocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
     bool hasExplicitRestRotation = false;
+    bool hasExplicitAxisCorrection = false;
 };
 
 struct BvhAnimationImportResult {
