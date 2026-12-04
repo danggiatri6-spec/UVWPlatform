@@ -7,3 +7,6 @@ temp/
 Thumbs.db
 
 research/hifi_asset_corpus/
+research/avatar_candidate_audit/
+__pycache__/
+*.pyc
