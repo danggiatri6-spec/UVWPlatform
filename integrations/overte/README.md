@@ -85,7 +85,8 @@ This adapter now supports **bind-pose installation plus CPU-side runtime skeleto
 - It maps linear base-color/emissive values through the same linear-to-sRGB conversion used by Overte's glTF serializer, plus metallic, roughness, opacity, alpha mode/cutoff and double-sided culling into Overte material data.
 - The synthetic root is marked as a non-skinned static model (`hasSkeletonJoints = false`), matching the intent of Overte's OBJ static-mesh path.
 - It uses Overte's Baker to generate the actual `graphics::Mesh` objects before Geometry creation.
-- UVW variable-influence LBS data is mapped to Overte's four-influence vertex format using a per-mesh joint-to-cluster remap; the four strongest influences are retained and renormalized when a vertex has more than four. The initial Model is installed in bind pose. `AvatarModelInstance::applyPose` now transfers each UVW `RuntimePoseState` local rotation/translation to Overte `Model::setJointState` on the Model owning thread, after checking exact joint names/order/parents and unchanged bind scales. Overte's public joint-state setter does not expose runtime scale updates, so changed joint scales are rejected.
+- UVW variable-influence LBS data is mapped to Overte's four-influence vertex format using a per-mesh joint-to-cluster remap; the four strongest influences are retained and renormalized when a vertex has more than four. The initial Model is installed in bind pose. `AvatarModelInstance::applyPose` transfers each UVW `RuntimePoseState` local rotation/translation to Overte `Model::setJointState` on the Model owning thread, after checking exact joint names/order/parents and unchanged bind scales. Overte's public joint-state setter does not expose runtime scale updates, so changed joint scales are rejected.
+- UVW `MorphTargetData` is expanded through HFM `originalIndices` into sparse per-mesh `HFMBlendshape` channels. `AvatarModelInstance::applyMorphs` maps per-instance `RuntimeMorphState` weights and logical-expression bindings to the global HFM channel order, then calls Overte `Model::setBlendshapeCoefficients` / `updateBlendshapes`. Overte's existing `ModelBlender` performs packed blendshape-offset generation and the GPU buffer path; UVW does not duplicate that renderer implementation.
 - Texture references are not silently treated as loaded textures. The current adapter maps scalar material factors only.
 
 The Model/Scene lifecycle and animation wrapper is now included:
@@ -99,15 +100,18 @@ if (built.succeeded()) {
 // Each frame, on the Model owning thread:
 built.instance->updateAnimation(animationPlayer, deltaSeconds, avatarInstance, &error);
 
+// Morph-only updates (e.g. facial expression / body slider changes):
+built.instance->applyMorphs(avatarInstance, &error);
+
 // Before releasing the instance, on the Model owning thread:
 built.instance->removeFromScene(&error);
 ```
 
-`updateAnimation` advances the existing UVW `AnimationPlayer`, evaluates the target `AvatarInstance` pose and forwards local joint rotation/translation to Overte `Model::setJointState`. It is an explicit per-frame call; unchanged joint transforms are filtered against the last applied pose to avoid redundant Rig writes. No scheduler or automatic cross-thread dispatch is added yet.
+`updateAnimation` advances the existing UVW `AnimationPlayer`, evaluates the target `AvatarInstance` pose, forwards local joint rotation/translation to Overte `Model::setJointState`, then applies current Morph weights. It is an explicit per-frame call; unchanged joint transforms are filtered against the last applied pose to avoid redundant Rig writes. `applyMorphs` can also be called independently for slider/expression changes. No scheduler or automatic cross-thread dispatch is added yet.
 
 `AvatarModelInstance` checks Model thread affinity, rejects null/different Scenes, adds/removes render items through Overte `Model::addToScene` / `removeFromScene`, and submits the resulting transactions through `Scene::enqueueTransaction`. Call `removeFromScene()` before releasing the instance; it deliberately does not hide Scene mutation inside its destructor.
 
-The RuntimePoseState-to-Rig and AnimationPlayer update bridges are now present in source, but they have not been compiled or exercised in an Overte Scene. Next add host-side automated tests for create/install/add/remove, bind-pose LBS, single-joint rotation, repeated pose updates and skeleton mismatch rejection. Morph GPU buffers and texture uploads follow after that.
+The RuntimePoseState-to-Rig, AnimationPlayer and Morph-to-Overte ModelBlender bridges are now present in source, but they have not been compiled or exercised in an Overte Scene. Next add host-side automated tests for create/install/add/remove, bind-pose LBS, single-joint rotation, repeated pose updates, Morph channel expansion and skeleton mismatch rejection. Texture resource uploads and appearance overlays follow after that.
 
 ## Verification boundary
 
