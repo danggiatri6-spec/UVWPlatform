@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -7,3 +7,30 @@ include_hifi_library_headers(image)
+@@ -7,3 +7,38 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -20,7 +20,8 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +        EXCLUDE_FROM_ALL)
 +
 +    add_library(uvw_overte_avatar_adapter STATIC
-+        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarAssetToHFM.cpp")
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarAssetToHFM.cpp"
+        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarModelInstance.cpp")
 +    add_library(uvw::overte_avatar_adapter ALIAS uvw_overte_avatar_adapter)
 +    target_compile_features(uvw_overte_avatar_adapter PUBLIC cxx_std_20)
 +    set_target_properties(uvw_overte_avatar_adapter PROPERTIES
