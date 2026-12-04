@@ -880,3 +880,37 @@ TEST_CASE("22. Canonical animation graph rejects invalid graphs without replacin
     REQUIRE(head != kInvalidJointIndex);
     REQUIRE(std::abs(instance.poseState().localTransform(head).rotation.z) > 0.01f);
 }
+
+
+TEST_CASE("23. Canonical AnimationClip validation rejects malformed BoneID tracks", "[runtime][animation_clip]") {
+    AnimationClip clip;
+    clip.clipId = "validation";
+    clip.durationSeconds = 1.0f;
+
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.translations = {
+        {0.75f, glm::vec3{0.0f, 0.0f, 0.0f}},
+        {0.25f, glm::vec3{1.0f, 0.0f, 0.0f}}
+    };
+    clip.tracks.push_back(track);
+    REQUIRE_FALSE(validateAnimationClip(clip));
+
+    clip.tracks[0].translations = {
+        {0.0f, glm::vec3{0.0f, 0.0f, 0.0f}},
+        {1.0f, glm::vec3{1.0f, 0.0f, 0.0f}}
+    };
+    REQUIRE(validateAnimationClip(clip));
+
+    clip.tracks.push_back(clip.tracks[0]);
+    REQUIRE_FALSE(validateAnimationClip(clip));
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+    auto invalidClip = std::make_shared<AnimationClip>(clip);
+    REQUIRE_FALSE(validateAnimationGraph(graph, {invalidClip}));
+}
