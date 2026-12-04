@@ -35,9 +35,11 @@ bool finite(const glm::quat& value) {
 
 AvatarModelInstance::AvatarModelInstance(
     ModelPointer model,
-    uvw::avatar::SkeletonDefinition deformSkeleton)
+    uvw::avatar::SkeletonDefinition deformSkeleton,
+    std::vector<std::string> morphChannelIds)
     : _model(std::move(model)),
-      _deformSkeleton(std::move(deformSkeleton)) {
+      _deformSkeleton(std::move(deformSkeleton)),
+      _morphChannelIds(std::move(morphChannelIds)) {
     _jointBindScales.reserve(_deformSkeleton.jointCount());
     for (const auto& joint : _deformSkeleton.joints()) {
         _jointBindScales.push_back(joint.localBindTransform.scale);
@@ -179,6 +181,91 @@ bool AvatarModelInstance::applyPose(
     return true;
 }
 
+bool AvatarModelInstance::applyMorphs(
+    const uvw::runtime::avatar::AvatarInstance& avatar,
+    std::string* errorOut) {
+
+    if (!_model || !_model->isLoaded() || !_model->isRenderable()) {
+        setError(errorOut, "Avatar Model is not loaded and renderable.");
+        return false;
+    }
+    if (QThread::currentThread() != _model->thread()) {
+        setError(errorOut, "Morph updates must run on the Model owning thread.");
+        return false;
+    }
+    if (!avatar.isReady() || !avatar.asset()) {
+        setError(errorOut, "UVW AvatarInstance is not ready for Morph updates.");
+        return false;
+    }
+    if (_morphChannelIds.empty()) {
+        return true;
+    }
+
+    const auto asset = avatar.asset();
+    const auto& hfmModel = _model->getHFMModel();
+    if (asset->morphTargets.size() != _morphChannelIds.size() ||
+        static_cast<std::size_t>(hfmModel.blendshapeChannelNames.size()) != _morphChannelIds.size()) {
+        setError(errorOut, "AvatarAsset Morph channel count does not match the installed HFM model.");
+        return false;
+    }
+
+    for (std::size_t i = 0; i < _morphChannelIds.size(); ++i) {
+        const QString expected = QString::fromStdString(_morphChannelIds[i]);
+        if (asset->morphTargets[i].morphId != _morphChannelIds[i] ||
+            hfmModel.blendshapeChannelNames[static_cast<int>(i)] != expected) {
+            setError(errorOut, "AvatarAsset Morph channel order does not match the installed HFM blendshape channels.");
+            return false;
+        }
+    }
+
+    const auto& capabilities = avatar.avatarCapabilities();
+    const auto categoryAllowed = [&capabilities](uvw::asset::MorphCategory category) {
+        switch (category) {
+            case uvw::asset::MorphCategory::Body:
+                return capabilities.bodyMorphSliders;
+            case uvw::asset::MorphCategory::Face:
+                return capabilities.faceMorphSliders;
+            case uvw::asset::MorphCategory::Muscle:
+                return capabilities.muscleMorphSliders;
+            case uvw::asset::MorphCategory::Expression:
+            case uvw::asset::MorphCategory::Custom:
+                return capabilities.expressionControls;
+        }
+        return false;
+    };
+
+    QVector<float> coefficients;
+    coefficients.resize(static_cast<int>(_morphChannelIds.size()));
+    for (std::size_t i = 0; i < asset->morphTargets.size(); ++i) {
+        const auto& morph = asset->morphTargets[i];
+        if (!categoryAllowed(morph.category)) {
+            coefficients[static_cast<int>(i)] = 0.0f;
+            continue;
+        }
+
+        float weight = avatar.morphState().morphWeight(morph.morphId).value_or(morph.defaultWeight);
+        if (capabilities.expressionControls) {
+            for (const auto& expression : asset->expressions) {
+                const float expressionWeight =
+                    avatar.morphState().expressionWeight(expression.expressionId).value_or(0.0f);
+                if (expressionWeight == 0.0f) {
+                    continue;
+                }
+                for (const auto& binding : expression.bindings) {
+                    if (binding.morphId == morph.morphId) {
+                        weight += expressionWeight * binding.weightMultiplier;
+                    }
+                }
+            }
+        }
+        coefficients[static_cast<int>(i)] = std::clamp(weight, morph.minWeight, morph.maxWeight);
+    }
+
+    _model->setBlendshapeCoefficients(coefficients);
+    _model->updateBlendshapes();
+    return true;
+}
+
 bool AvatarModelInstance::updateAnimation(
     uvw::runtime::avatar::AnimationPlayer& player,
     float deltaSeconds,
@@ -205,7 +292,10 @@ bool AvatarModelInstance::updateAnimation(
         setError(errorOut, "AnimationPlayer could not evaluate the requested AvatarInstance pose.");
         return false;
     }
-    return applyPose(avatar.poseState(), errorOut);
+    if (!applyPose(avatar.poseState(), errorOut)) {
+        return false;
+    }
+    return applyMorphs(avatar, errorOut);
 }
 
 AvatarModelInstanceResult createAvatarModelInstance(
@@ -245,9 +335,15 @@ AvatarModelInstanceResult createAvatarModelInstance(
         return result;
     }
 
+    std::vector<std::string> morphChannelIds;
+    morphChannelIds.reserve(asset.morphTargets.size());
+    for (const auto& morph : asset.morphTargets) {
+        morphChannelIds.push_back(morph.morphId);
+    }
     result.instance = std::make_shared<AvatarModelInstance>(
         std::move(model),
-        asset.deformSkeleton);
+        asset.deformSkeleton,
+        std::move(morphChannelIds));
     return result;
 }
 
