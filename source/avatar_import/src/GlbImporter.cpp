@@ -504,7 +504,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                     joint.restLocal = local;
                     joint.restModel = joint.parentIndex < 0
                         ? local
-                        : Transform::compose(profile.joints[static_cast<std::size_t>(joint.parentIndex)].restModel, local);
+                        : uvw::avatar::Transform::compose(profile.joints[static_cast<std::size_t>(joint.parentIndex)].restModel, local);
                     joint.hasRestModel = true;
                     joint.canonicalBoneId = CanonicalBoneMapper::map(joint.name).boneId;
                     joint.hasDeformationRole = true;
