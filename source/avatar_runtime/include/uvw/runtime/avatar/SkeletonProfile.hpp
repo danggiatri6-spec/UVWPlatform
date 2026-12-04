@@ -15,6 +15,8 @@ struct SkeletonProfileBone {
     uvw::avatar::BoneID boneId = uvw::avatar::kInvalidBoneID;
     uvw::avatar::Transform restLocal{};
     float segmentLengthMeters = 0.0f;
+    /// Converts source-local motion axes into the UVW canonical local frame.
+    glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
 class SkeletonProfile {
@@ -23,6 +25,12 @@ public:
     [[nodiscard]] static bool build(
         const uvw::avatar::SkeletonDefinition& skeleton,
         const uvw::avatar::CanonicalRigBinding& binding,
+        SkeletonProfile& outProfile,
+        std::string* errorOut = nullptr);
+
+    /// Validates and builds a profile from already measured per-bone data.
+    [[nodiscard]] static bool buildFromBones(
+        std::vector<SkeletonProfileBone> bones,
         SkeletonProfile& outProfile,
         std::string* errorOut = nullptr);
 
@@ -40,6 +48,11 @@ private:
     std::unordered_map<uvw::avatar::BoneID, std::size_t> _indexByBone;
 };
 
+enum class TranslationReferenceMode : std::uint8_t {
+    RestPose = 0,   ///< Keys contain absolute local translations (glTF-style).
+    FirstKey = 1    ///< Keys contain offsets from the first sample (common BVH-style).
+};
+
 struct AnimationRetargetOptions {
     /// Canonical root whose translation represents whole-body locomotion.
     uvw::avatar::BoneID rootBoneId = uvw::avatar::CanonicalBones::Hips;
@@ -48,6 +61,7 @@ struct AnimationRetargetOptions {
     float rootTranslationScale = 1.0f;
     bool scaleRootTranslation = false;
     bool retargetTranslations = true;
+    TranslationReferenceMode translationReference = TranslationReferenceMode::RestPose;
     bool retargetRotations = true;
     bool retargetScales = false;
     float minSegmentScale = 0.1f;
