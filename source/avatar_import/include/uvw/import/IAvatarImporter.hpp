@@ -17,7 +17,7 @@ enum class AvatarSourceFormat : std::uint8_t {
     VrmBinary,
 };
 
-/// Unified importer interface (Phase 1 uses Mock importers; real binary VRM/glTF/SL parsers are Planned).
+/// Unified importer interface for mock and real Avatar source-format importers.
 class IAvatarImporter {
 public:
     virtual ~IAvatarImporter() = default;
