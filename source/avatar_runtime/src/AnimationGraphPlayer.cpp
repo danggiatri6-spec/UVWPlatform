@@ -90,44 +90,13 @@ bool AnimationGraphPlayer::evaluateCurrentPose(AvatarInstance& target) const {
         return false;
     }
 
-    AnimationLocalPose bindPose = asset->bindPose.localTransforms();
     AnimationLocalPose candidate;
     if (!evaluateAnimationGraph(
             _graph, _clips, _currentTime, _looping,
-            asset->canonicalRig, bindPose, candidate)) {
+            asset->canonicalRig, asset->bindPose.localTransforms(), candidate)) {
         return false;
     }
-
-    auto& poseState = target.poseState();
-    AnimationLocalPose previous;
-    previous.reserve(poseState.jointCount());
-    for (std::size_t i = 0; i < poseState.jointCount(); ++i) {
-        previous.push_back(poseState.localTransform(static_cast<uvw::avatar::JointIndex>(i)));
-    }
-
-    for (std::size_t i = 0; i < candidate.size(); ++i) {
-        if (!poseState.setLocalTransform(
-                static_cast<uvw::avatar::JointIndex>(i), candidate[i])) {
-            for (std::size_t restore = 0; restore < previous.size(); ++restore) {
-                poseState.setLocalTransform(
-                    static_cast<uvw::avatar::JointIndex>(restore), previous[restore]);
-            }
-            (void)poseState.evaluateModelPose();
-            (void)poseState.computeSkinMatrices();
-            return false;
-        }
-    }
-
-    if (!poseState.evaluateModelPose() || !poseState.computeSkinMatrices()) {
-        for (std::size_t i = 0; i < previous.size(); ++i) {
-            poseState.setLocalTransform(
-                static_cast<uvw::avatar::JointIndex>(i), previous[i]);
-        }
-        (void)poseState.evaluateModelPose();
-        (void)poseState.computeSkinMatrices();
-        return false;
-    }
-    return true;
+    return target.poseState().applyLocalPose(candidate);
 }
 
 } // namespace uvw::runtime::avatar
