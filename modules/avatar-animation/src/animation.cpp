@@ -254,16 +254,13 @@ void blend_poses_masked(
         if (i >= layer.size()) {
             continue;
         }
-        if (i >= base.size()) {
-            blended[i] = layer[i];
-            continue;
-        }
+        const Transform base_transform = i < base.size() ? base[i] : Transform{};
         const float mask = i < joint_mask.size() && std::isfinite(joint_mask[i])
             ? clamp01(joint_mask[i]) : 0.0F;
         const float weight = global_weight * mask;
-        blended[i].translation = lerp(base[i].translation, layer[i].translation, weight);
-        blended[i].rotation = slerp(base[i].rotation, layer[i].rotation, weight);
-        blended[i].scale = lerp(base[i].scale, layer[i].scale, weight);
+        blended[i].translation = lerp(base_transform.translation, layer[i].translation, weight);
+        blended[i].rotation = slerp(base_transform.rotation, layer[i].rotation, weight);
+        blended[i].scale = lerp(base_transform.scale, layer[i].scale, weight);
     }
     output = std::move(blended);
 }
