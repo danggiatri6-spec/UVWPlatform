@@ -238,6 +238,36 @@ void blend_poses(const Pose& a, const Pose& b, float weight_b, Pose& output) {
     output = std::move(blended);
 }
 
+void blend_poses_masked(
+    const Pose& base,
+    const Pose& layer,
+    const std::vector<float>& joint_mask,
+    float layer_weight,
+    Pose& output) {
+    const float global_weight = clamp01(
+        std::isfinite(layer_weight) ? layer_weight : 0.0F);
+    const std::size_t count = std::max(base.size(), layer.size());
+    Pose blended = base;
+    blended.resize(count);
+
+    for (std::size_t i = 0; i < count; ++i) {
+        if (i >= layer.size()) {
+            continue;
+        }
+        if (i >= base.size()) {
+            blended[i] = layer[i];
+            continue;
+        }
+        const float mask = i < joint_mask.size() && std::isfinite(joint_mask[i])
+            ? clamp01(joint_mask[i]) : 0.0F;
+        const float weight = global_weight * mask;
+        blended[i].translation = lerp(base[i].translation, layer[i].translation, weight);
+        blended[i].rotation = slerp(base[i].rotation, layer[i].rotation, weight);
+        blended[i].scale = lerp(base[i].scale, layer[i].scale, weight);
+    }
+    output = std::move(blended);
+}
+
 AnimationStateMachine::AnimationStateMachine(
     std::vector<StateId> states,
     std::vector<AnimationTransition> transitions)
