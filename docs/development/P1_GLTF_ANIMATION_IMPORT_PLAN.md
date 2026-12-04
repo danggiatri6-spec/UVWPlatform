@@ -82,3 +82,18 @@ Synthetic GLB fixtures must cover:
 - Unsupported/malformed animation data is diagnosed clearly and does not corrupt the AvatarAsset.
 - Windows and Ubuntu Avatar workspace CI passes.
 - Docs record actual test outcomes; no real-asset or live-scene claim without evidence.
+
+
+## Scope revision — 2026-12-05: BVH is a first-class animation input
+
+The project decision is that BVH support is required independently of any VRM/VRMA support. VRM-specific Avatar formats and modules are out of scope. The animation import boundary is expected to accept independent motion formats and produce UVW AnimationClip values.
+
+A first BVH text importer is being added in this branch:
+- Parses BVH HIERARCHY, ROOT/JOINT nesting, OFFSET, CHANNELS, End Site, MOTION, frame count, frame time, and frame samples.
+- Converts position channels to meters using an explicit BvhImportOptions::translationScaleToMeters (default 0.01, conventional centimeter assumption; callers must override when source units differ).
+- Converts ordered Euler rotation channels to normalized quaternions.
+- Maps canonical names and a deliberately small set of common BVH/Mixamo aliases to stable BoneIDs.
+- Emits diagnostics for unmapped and duplicate canonical joints; rejects malformed hierarchy, unsupported channels, truncated frames, invalid frame timing, and excessive input sizes.
+- Does not yet perform rest-pose correction, axis-profile conversion, skeleton-length retargeting, twist distribution, or root-motion policy. This is an import/decode step, not complete cross-skeleton retargeting.
+
+BVH importer acceptance is separate from GLB acceptance: synthetic tests cover channel order, unit scaling, aliases, malformed/truncated files, and unmapped-joint diagnostics. Real motion-capture corpus validation and retarget quality remain follow-up work.

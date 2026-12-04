@@ -54,3 +54,12 @@ GitHub Actions run `47377211316` (commit `34b3b72ce5db97cf80474e293604101d617fb7
 2. Add rotation, scale, multiple clips/bones, and malformed accessor tests.
 3. Add an imported clip -> AnimationGraphPlayer -> AvatarInstance pose assertion.
 4. Validate against a redistributable GLB/glTF animation fixture if licensing permits.
+
+
+## Scope revision — 2026-12-05
+
+- VRM-specific importer classes, source-format values, extension detection, mock importer, and tests were removed. Standard glTF 2.0 / GLB remains supported.
+- The Avatar Inspector no longer exposes a VRM mock mode; its default mock mode is glTF.
+- A standalone BVH animation importer is being added, returning canonical UVW AnimationClip values without requiring an AvatarAsset.
+- BVH import currently maps canonical joint names plus a limited alias set and decodes ordered Euler channels. It assumes centimeter source translations by default (configurable) and does not yet perform rest-pose/axis/limb-length retargeting.
+- CI run 47381154826 failed on both platforms because Avatar Inspector still referenced the removed MockVrmImporter. The stale reference has been corrected in the next working commit; the new BVH code has not yet been validated by CI.
