@@ -38,7 +38,7 @@ The host patch adds two deliberately narrow APIs:
    - returns an independently owned `Geometry` copy, so the temporary resource can be destroyed safely.
 2. `Model::setGeometryFromMemory(...)`
    - installs the prepared geometry without starting a URL request;
-   - requires the Model's owning thread and must be called before Scene insertion;
+   - is one-shot for a fresh Model instance, requires the Model's owning thread, and must be called before Scene insertion;
    - copies the Geometry/material state into the Model;
    - disconnects any pending URL-backed watcher before replacing geometry.
 
@@ -54,11 +54,12 @@ UVW AvatarAsset
   -> Scene::enqueueTransaction
 ```
 
-The UVW-to-HFM converter is not included in this first patch. The HFM input must already be processed by Overte's Baker and must contain at least one mesh and one joint. A static mesh therefore needs a valid synthetic root joint so Overte Model can initialize one MeshState per mesh.
+The UVW-to-HFM converter is not included in this first patch. The HFM input must already be processed by Overte's Baker and must contain at least one mesh and one joint. A static mesh therefore needs a valid synthetic root joint so Overte Model can initialize one MeshState per mesh. `setGeometryFromMemory` intentionally rejects a Model that already owns geometry, has initialized rig state, or has Scene render items; create a fresh Model for each initial installation.
 
 ## Current implementation boundary
 
 - The patch is a host integration change, not a completed UVW renderer backend.
+- The affected upstream CMake targets are named `model-networking` and `render-utils` in their respective `CMakeLists.txt` files. Build those targets first; a full `interface` build is only needed if the configured build tree cannot resolve the library targets independently.
 - It does not yet convert UVW vertex, material, skeleton, skinning, or morph data into HFM.
 - It does not yet create or display an Avatar by itself.
 - It has not been compiled against the local Overte checkout. Antigravity must apply it and perform the first host build because the actual Overte build tree is local.
