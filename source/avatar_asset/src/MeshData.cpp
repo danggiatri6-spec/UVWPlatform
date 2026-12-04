@@ -16,7 +16,7 @@ bool BoundingBox::isValid() const noexcept {
 
 VertexAttributeLayout MeshData::computeAttributeLayout() const noexcept {
     VertexAttributeLayout layout;
-    layout.layoutVersion = 1;
+    layout.layoutVersion = 2;
     if (!positions.empty()) {
         layout.attributes.push_back(VertexAttributeDesc{
             VertexAttributeSemantic::Position, "", VertexAttributeFormat::Float32x3, 3, 0, 12});

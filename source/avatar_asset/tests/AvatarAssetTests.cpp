@@ -131,6 +131,7 @@ TEST_CASE("3. Different meshes use different VertexAttributeLayout", "[asset][la
     MeshData usuvHead = makeTriangleMesh("USUVHead", 0);
     usuvHead.tangents = {{1, 0, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 1}};
     usuvHead.texCoords1 = {{0.1f, 0.2f}, {0.3f, 0.4f}, {0.5f, 0.6f}};
+    usuvHead.texCoords2 = {{0.2f, 0.3f}, {0.4f, 0.5f}, {0.6f, 0.7f}};
     usuvHead.vertexColors = {{1, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}};
 
     MeshData simpleCol = makeTriangleMesh("SimpleProxy", 0);
@@ -139,8 +140,11 @@ TEST_CASE("3. Different meshes use different VertexAttributeLayout", "[asset][la
 
     const auto headLayout = usuvHead.computeAttributeLayout();
     const auto proxyLayout = simpleCol.computeAttributeLayout();
-    REQUIRE(headLayout.layoutVersion == 1);
-    REQUIRE(headLayout.attributes.size() == 6);
+    REQUIRE(headLayout.layoutVersion == 2);
+    REQUIRE(headLayout.attributes.size() == 7);
+    REQUIRE(std::any_of(headLayout.attributes.begin(), headLayout.attributes.end(), [](const auto& attr) {
+        return attr.semantic == VertexAttributeSemantic::TexCoord2;
+    }));
     REQUIRE(proxyLayout.attributes.size() == 1); // Position only
 
     asset.meshes.push_back(usuvHead);

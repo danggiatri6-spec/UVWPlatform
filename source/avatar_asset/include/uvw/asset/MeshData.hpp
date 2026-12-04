@@ -29,9 +29,9 @@ enum class VertexAttributeSemantic : std::uint8_t {
     Tangent,
     TexCoord0,
     TexCoord1,
-    TexCoord2,
     Color0,
     Custom,
+    TexCoord2,
 };
 
 enum class VertexAttributeFormat : std::uint8_t {
