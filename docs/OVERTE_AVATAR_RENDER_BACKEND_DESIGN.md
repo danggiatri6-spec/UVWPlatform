@@ -224,5 +224,5 @@ built.instance->removeFromScene(&error);
 
 ### 10.2 下一步
 1. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、Baker joint mismatch 拒绝、不同 Skeleton 拒绝、scale 改动拒绝。
-2. 将每帧更新接入 Avatar Runtime / Performance Scheduler，并增加 dirty-joint 检测，避免每帧重复写入未变化关节。
+2. 将每帧更新接入 Avatar Runtime / Performance Scheduler；dirty-joint 检测已在桥接中实现，后续补性能测量与阈值调优。
 3. 完成后再进入 Morph GPU buffers 与贴图上传。
