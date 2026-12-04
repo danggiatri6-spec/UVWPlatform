@@ -356,7 +356,11 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
       ],
       "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
       "textures": [{"source": 0}, {"source": 1}],
-      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}}],
+      "materials": [
+        {"name": "BodyMat", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}},
+        {"name": "HeadMat"},
+        {"name": "MPFB_Female_Base.female_casualsuit01"}
+      ],
       "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
@@ -439,6 +443,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->resources[1].mediaType == "image/png");
     REQUIRE(res.asset->resources[1].byteLength == sizeof(pngBytes));
     REQUIRE(res.asset->resources[1].embeddedData.size() == sizeof(pngBytes));
+    REQUIRE(res.asset->materials[0].semanticRole == MaterialSemanticRole::BodySkin);
+    REQUIRE(res.asset->materials[1].semanticRole == MaterialSemanticRole::HeadSkin);
+    REQUIRE(res.asset->materials[2].semanticRole == MaterialSemanticRole::Clothing);
     REQUIRE(res.asset->materials[0].baseColorTexture.resourceId == res.asset->resources[1].resourceId);
     REQUIRE(res.asset->materials[0].baseColorTexture.texCoordSet == 2);
     REQUIRE(res.asset->materials[0].normalTexture.resourceId == res.asset->resources[0].resourceId);

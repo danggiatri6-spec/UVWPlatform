@@ -332,6 +332,27 @@ std::string toLowerAscii(std::string_view s) {
     return out;
 }
 
+uvw::asset::MaterialSemanticRole classifyMaterialRole(std::string_view rawName) {
+    const std::string name = toLowerAscii(rawName);
+    const auto contains = [&](std::string_view token) { return name.find(token) != std::string::npos; };
+
+    // MPFB2's exported HeadMat / BodyMat names are intentionally recognized explicitly.
+    if (contains("headmat") || contains("headskin")) return uvw::asset::MaterialSemanticRole::HeadSkin;
+    if (contains("bodymat") || contains("bodyskin")) return uvw::asset::MaterialSemanticRole::BodySkin;
+    if (contains("eyelash")) return uvw::asset::MaterialSemanticRole::Eyelashes;
+    if (contains("eyebrow")) return uvw::asset::MaterialSemanticRole::Eyebrows;
+    if (contains("teeth")) return uvw::asset::MaterialSemanticRole::Teeth;
+    if (contains("tongue")) return uvw::asset::MaterialSemanticRole::Tongue;
+    if (contains("hair")) return uvw::asset::MaterialSemanticRole::Hair;
+    if (contains("eye")) return uvw::asset::MaterialSemanticRole::Eyes;
+    if (contains("clothing") || contains("cloth") || contains("garment") ||
+        contains("suit") || contains("shirt") || contains("trouser")) {
+        return uvw::asset::MaterialSemanticRole::Clothing;
+    }
+    return uvw::asset::MaterialSemanticRole::Generic;
+}
+
+
 uvw::avatar::BoneID matchCanonicalBoneByName(std::string_view rawName) noexcept {
     const std::string lower = toLowerAscii(rawName);
     for (const auto& b : uvw::avatar::CanonicalBoneRegistry::allBones()) {
@@ -546,6 +567,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         for (const auto& m : std::get<JsonArray>(mats->data)) {
             uvw::asset::MaterialData mat;
             mat.name = m.get("name") ? m.get("name")->asString("GlbMaterial") : "GlbMaterial";
+            mat.semanticRole = classifyMaterialRole(mat.name);
             if (const auto* pbr = m.get("pbrMetallicRoughness")) {
                 if (const auto* bcf = pbr->get("baseColorFactor"); bcf && bcf->isArray()) {
                     const auto& arr = std::get<JsonArray>(bcf->data);
