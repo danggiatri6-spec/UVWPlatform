@@ -136,14 +136,15 @@
 处理顺序：
 
 1. 检查 Mesh 顶点、索引、子网格范围、材质索引及可选顶点属性；拒绝非有限数值、越界索引和非三角形索引范围。
-2. 创建 Overte HFMModel，并按 OBJ 静态模型的已核验模式创建 `UVW_StaticRoot` 合成根骨骼及每 Mesh 一个 identity cluster；静态路径明确设置 `hasSkeletonJoints = false`，不伪装为已蒙皮模型。
-3. 按 UVW SubmeshRange 建立 HFM parts。为使每个 part 的 triangleIndices 指向其自身的 HFM 顶点流，按三角形展开共享索引顶点。
+2. 无 deformSkeleton 时按 OBJ 静态模型模式创建 `UVW_StaticRoot` 与 identity cluster，并设置 `hasSkeletonJoints = false`；有 deformSkeleton 时映射真实 HFMJoint 层级、BindPose 矩阵及 `jointIndices`，设置 `hasSkeletonJoints = true`。
+3. 按 UVW SubmeshRange 建立 HFM parts。为使每个 part 的 triangleIndices 指向其自身的 HFM 顶点流，按三角形展开共享索引顶点；重复顶点会同步复制对应 skin influences。
 4. 将线性 baseColor / emissive 转换为 sRGB，并将 metallic、roughness、opacity、alpha mode/cutoff、double-sided 映射到 HFMMaterial / graphics::Material。
+5. 有 deformSkeleton 时按每 Mesh 实际使用的 joint 集合建立 cluster 列表与 joint-to-cluster remap；将 CSR 变长 LBS influences 压缩为 Overte 要求的每顶点 4 组 uint16 cluster index/weight。超过 4 组时保留最大 4 个并重新归一化。
 5. 运行 Overte `baker::Baker`，输出已处理 HFMModel、MaterialMapping；同时检查 Baker 是否为每个 Mesh 生成 graphics::Mesh。
 
 ### 8.2 明确限制（不伪装为完整 Avatar）
 
-- 当前输出是静态 bind-pose 几何。真实 deformSkeleton 与 SkinningData 尚未映射；顶点使用合成 root cluster。
+- 新 Model 初始仍以 bind pose 显示；真实 deformSkeleton 与 SkinningData 已映射到 HFM joints / per-mesh clusters / 四权重顶点数据，但尚未接入运行时 pose 更新。
 - MorphTargets、纹理资源上传、服装/Appearance、HiddenFaceGroup 与运行时姿态更新尚未接入。
 - 材质当前只映射标量 PBR 因子；纹理引用会产生 warning，不会被假装成已加载纹理。
 - 上述延后数据仍保留在输入 AvatarAsset 中，转换器不修改原资产。
@@ -203,4 +204,4 @@ built.instance->removeFromScene(&error);
 - 第二个 host overlay 的 CMake 目标现在编译两个适配器源文件，并显式链接 `model-baker`、`model-networking`、`render-utils`。
 - 所有代码仍未在本地 Overte 构建环境编译；没有真实 Scene 截图或运行日志。
 
-下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove），随后实现真实 deformSkeleton 与 per-mesh cluster LBS。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
+下一项工作是补齐宿主自动化测试（多 Mesh / Submesh / 多材质 / 非法输入 / Baker 失败 / Scene add-remove / LBS cluster remap），并接入运行时 pose 更新。随后实现 Morph GPU buffers 与贴图上传。等这些内容形成可一次验收的闭环后，再进行集中本地验证。
