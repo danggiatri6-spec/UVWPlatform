@@ -25,6 +25,9 @@ bool AnimationGraphPlayer::setGraph(
     _clips = std::move(clips);
     _duration = duration;
     _currentTime = 0.0f;
+    _rootMotionElapsed = 0.0;
+    _pendingRootMotionTranslation = glm::vec3(0.0f);
+    _hasPendingRootMotion = false;
     _looping = looping;
     _playing = false;
     _configured = true;
@@ -34,6 +37,9 @@ bool AnimationGraphPlayer::setGraph(
 void AnimationGraphPlayer::stop() noexcept {
     _playing = false;
     _currentTime = 0.0f;
+    _rootMotionElapsed = 0.0;
+    _pendingRootMotionTranslation = glm::vec3(0.0f);
+    _hasPendingRootMotion = false;
 }
 
 float AnimationGraphPlayer::normalizeTime(float timeSeconds) const noexcept {
@@ -51,6 +57,9 @@ float AnimationGraphPlayer::normalizeTime(float timeSeconds) const noexcept {
 void AnimationGraphPlayer::setTime(float timeSeconds) noexcept {
     if (std::isfinite(timeSeconds)) {
         _currentTime = normalizeTime(timeSeconds);
+        _rootMotionElapsed = _looping ? static_cast<double>(timeSeconds) : static_cast<double>(_currentTime);
+        _pendingRootMotionTranslation = glm::vec3(0.0f);
+        _hasPendingRootMotion = false;
     }
 }
 
@@ -66,17 +75,42 @@ bool AnimationGraphPlayer::update(float deltaSeconds, AvatarInstance& target) {
     }
 
     if (_playing) {
-        const float nextTime = _currentTime + deltaSeconds * _playbackSpeed;
-        if (!_looping && _duration > 0.0f &&
-            ((_playbackSpeed >= 0.0f && nextTime >= _duration) ||
-             (_playbackSpeed < 0.0f && nextTime <= 0.0f))) {
-            _currentTime = std::clamp(nextTime, 0.0f, _duration);
-            _playing = false;
+        const double previousElapsed = _rootMotionElapsed;
+        const double nextElapsed = previousElapsed +
+            static_cast<double>(deltaSeconds) * static_cast<double>(_playbackSpeed);
+        if (!_looping && _duration > 0.0f) {
+            _rootMotionElapsed = std::clamp(nextElapsed, 0.0, static_cast<double>(_duration));
+            if ((_playbackSpeed >= 0.0f && nextElapsed >= _duration) ||
+                (_playbackSpeed < 0.0f && nextElapsed <= 0.0)) {
+                _playing = false;
+            }
         } else {
-            _currentTime = normalizeTime(nextTime);
+            _rootMotionElapsed = nextElapsed;
+        }
+        _currentTime = normalizeTime(static_cast<float>(_rootMotionElapsed));
+
+        glm::vec3 before(0.0f), after(0.0f);
+        if (!evaluateAnimationGraphRootMotion(
+                _graph, _clips, static_cast<float>(previousElapsed), _looping, before) ||
+            !evaluateAnimationGraphRootMotion(
+                _graph, _clips, static_cast<float>(_rootMotionElapsed), _looping, after)) {
+            return false;
+        }
+        const glm::vec3 delta = after - before;
+        if (glm::dot(delta, delta) > 1.0e-12f) {
+            _pendingRootMotionTranslation += delta;
+            _hasPendingRootMotion = true;
         }
     }
     return evaluateCurrentPose(target);
+}
+
+bool AnimationGraphPlayer::consumeRootMotionDelta(glm::vec3& outTranslation) noexcept {
+    if (!_hasPendingRootMotion) return false;
+    outTranslation = _pendingRootMotionTranslation;
+    _pendingRootMotionTranslation = glm::vec3(0.0f);
+    _hasPendingRootMotion = false;
+    return true;
 }
 
 bool AnimationGraphPlayer::evaluateCurrentPose(AvatarInstance& target) const {
