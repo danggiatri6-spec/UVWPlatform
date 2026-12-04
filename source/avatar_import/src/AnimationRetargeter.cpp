@@ -65,8 +65,6 @@ SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& source
         joint.restLocal.rotation = source.restLocalRotation;
         joint.hasExplicitRestRotation = source.hasExplicitRestRotation;
         joint.sourceToCanonicalRotation = source.sourceToCanonicalRotation;
-        joint.isDeforming = source.canonicalBoneId != uvw::avatar::kInvalidBoneID;
-        joint.isHelper = !joint.isDeforming;
         joint.restModel = joint.parentIndex < 0
             ? joint.restLocal
             : uvw::avatar::Transform::compose(
