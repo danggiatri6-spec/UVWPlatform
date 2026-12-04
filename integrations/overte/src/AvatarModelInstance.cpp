@@ -2,10 +2,8 @@
 
 #include <QThread>
 
-#include <glm/gtx/quaternion.hpp>
-
-#include <algorithm>
-#include <cmath>
+#include <atomic>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -14,34 +12,84 @@
 namespace uvw::overte {
 namespace {
 
+std::atomic<std::uint64_t> gNextModelInstanceId{1};
+
 void setError(std::string* errorOut, const char* message) {
     if (errorOut) {
         *errorOut = message;
     }
 }
 
-bool finite(const glm::vec3& value) {
-    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-}
+class OverteModelJointSink final : public IOverteJointStateSink {
+public:
+    explicit OverteModelJointSink(const ModelPointer& model)
+        : _model(model) {
+    }
 
-bool finite(const glm::quat& value) {
-    return std::isfinite(value.x) && std::isfinite(value.y) &&
-           std::isfinite(value.z) && std::isfinite(value.w);
-}
+    [[nodiscard]] bool isLoaded() const noexcept override {
+        return _model && _model->isLoaded();
+    }
+
+    [[nodiscard]] bool isRenderable() const noexcept override {
+        return _model && _model->isRenderable();
+    }
+
+    [[nodiscard]] bool isOwningThread() const noexcept override {
+        return _model && QThread::currentThread() == _model->thread();
+    }
+
+    [[nodiscard]] std::size_t modelJointCount() const noexcept override {
+        return isLoaded()
+            ? static_cast<std::size_t>(_model->getHFMModel().joints.size())
+            : 0;
+    }
+
+    void setJointState(
+        int index,
+        bool valid,
+        const glm::quat& rotation,
+        const glm::vec3& translation,
+        float priority) override {
+        if (_model) {
+            _model->setJointState(index, valid, rotation, translation, priority);
+        }
+    }
+
+    void clearJointState(int index) override {
+        if (_model) {
+            _model->clearJointState(index);
+        }
+    }
+
+private:
+    const ModelPointer& _model;
+};
 
 } // namespace
 
 AvatarModelInstance::AvatarModelInstance(
     ModelPointer model,
-    std::vector<glm::vec3> jointBindScales)
-    : _model(std::move(model)),
-      _jointBindScales(std::move(jointBindScales)) {
+    OverteSkeletonMapping mapping)
+    : _model(std::move(model)) {
+    std::string initError;
+    if (mapping.isValid()) {
+        const auto id = gNextModelInstanceId.fetch_add(1, std::memory_order_relaxed);
+        (void)_bridge.initialize(std::move(mapping), id, &initError);
+    }
+}
+
+AvatarModelInstance::~AvatarModelInstance() {
+    _bridge.markDestroyed();
 }
 
 bool AvatarModelInstance::addToScene(
     const render::ScenePointer& scene,
     std::string* errorOut) {
 
+    if (_bridge.isDestroyed()) {
+        setError(errorOut, "AvatarModelInstance has been destroyed.");
+        return false;
+    }
     if (!_model) {
         setError(errorOut, "AvatarModelInstance has no Model.");
         return false;
@@ -99,74 +147,74 @@ bool AvatarModelInstance::removeFromScene(std::string* errorOut) {
     return true;
 }
 
+bool AvatarModelInstance::destroy(std::string* errorOut) {
+    if (_scene) {
+        if (!removeFromScene(errorOut)) {
+            return false;
+        }
+    }
+    _bridge.markDestroyed();
+    _model.reset();
+    return true;
+}
+
 bool AvatarModelInstance::applyPose(
     const uvw::runtime::avatar::RuntimePoseState& pose,
     float priority,
     std::string* errorOut) {
 
-    if (!_model || !_model->isLoaded() || !_model->isRenderable()) {
-        setError(errorOut, "Avatar Model is not loaded and renderable.");
-        return false;
-    }
-    if (QThread::currentThread() != _model->thread()) {
-        setError(errorOut, "Model::setJointState must run on the Model owning thread.");
-        return false;
-    }
-    if (!pose.isInitialized()) {
-        setError(errorOut, "RuntimePoseState is not initialized.");
-        return false;
-    }
-    if (!std::isfinite(priority)) {
-        setError(errorOut, "Pose priority must be finite.");
-        return false;
-    }
+    OverteModelJointSink sink(_model);
+    return _bridge.applyPose(pose, sink, priority, errorOut);
+}
 
-    const std::size_t modelJointCount = static_cast<std::size_t>(_model->getHFMModel().joints.size());
-    if (_jointBindScales.empty() ||
-        pose.jointCount() != _jointBindScales.size() ||
-        modelJointCount != _jointBindScales.size()) {
-        setError(errorOut, "RuntimePoseState joint count does not match the installed HFM skeleton.");
-        return false;
-    }
+bool AvatarModelInstance::resetToBindPose(
+    float priority,
+    std::string* errorOut) {
 
-    struct JointUpdate {
-        glm::quat rotation;
-        glm::vec3 translation;
-    };
-    std::vector<JointUpdate> updates;
-    updates.reserve(pose.jointCount());
+    OverteModelJointSink sink(_model);
+    return _bridge.resetToBindPose(sink, priority, errorOut);
+}
 
-    constexpr float kScaleTolerance = 1.0e-4f;
-    for (std::size_t i = 0; i < pose.jointCount(); ++i) {
-        const auto& transform = pose.poseBuffer().localTransform(static_cast<uvw::avatar::JointIndex>(i));
-        if (!finite(transform.translation) || !finite(transform.rotation) || !finite(transform.scale)) {
-            setError(errorOut, "RuntimePoseState contains a non-finite local transform.");
-            return false;
-        }
-        const float rotationLength = glm::length(transform.rotation);
-        if (!std::isfinite(rotationLength) || rotationLength < 1.0e-6f) {
-            setError(errorOut, "RuntimePoseState contains a zero-length joint rotation.");
-            return false;
-        }
-        if (glm::length(transform.scale - _jointBindScales[i]) > kScaleTolerance) {
-            setError(errorOut, "Runtime joint scale changes are not supported by Overte Model::setJointState.");
-            return false;
-        }
-        updates.push_back({
-            glm::normalize(transform.rotation),
-            transform.translation
-        });
-    }
+bool AvatarModelInstance::stepGraphAnimation(
+    uvw::runtime::avatar::AnimationGraphPlayer& player,
+    float deltaSeconds,
+    uvw::runtime::avatar::AvatarInstance& avatar,
+    float priority,
+    std::string* errorOut) {
 
-    for (std::size_t i = 0; i < updates.size(); ++i) {
-        _model->setJointState(
-            static_cast<int>(i),
-            true,
-            updates[i].rotation,
-            updates[i].translation,
-            priority);
-    }
-    return true;
+    OverteModelJointSink sink(_model);
+    return _bridge.stepGraphAnimation(player, deltaSeconds, avatar, sink, priority, errorOut);
+}
+
+bool AvatarModelInstance::stopGraphAnimation(
+    uvw::runtime::avatar::AnimationGraphPlayer& player,
+    uvw::runtime::avatar::AvatarInstance& avatar,
+    float priority,
+    std::string* errorOut) {
+
+    OverteModelJointSink sink(_model);
+    return _bridge.stopGraphAnimation(player, avatar, sink, priority, errorOut);
+}
+
+bool AvatarModelInstance::stepClipAnimation(
+    uvw::runtime::avatar::AnimationPlayer& player,
+    float deltaSeconds,
+    uvw::runtime::avatar::AvatarInstance& avatar,
+    float priority,
+    std::string* errorOut) {
+
+    OverteModelJointSink sink(_model);
+    return _bridge.stepClipAnimation(player, deltaSeconds, avatar, sink, priority, errorOut);
+}
+
+bool AvatarModelInstance::stopClipAnimation(
+    uvw::runtime::avatar::AnimationPlayer& player,
+    uvw::runtime::avatar::AvatarInstance& avatar,
+    float priority,
+    std::string* errorOut) {
+
+    OverteModelJointSink sink(_model);
+    return _bridge.stopClipAnimation(player, avatar, sink, priority, errorOut);
 }
 
 AvatarModelInstanceResult createAvatarModelInstance(
@@ -206,16 +254,42 @@ AvatarModelInstanceResult createAvatarModelInstance(
         return result;
     }
 
-    std::vector<glm::vec3> jointBindScales;
+    OverteSkeletonMapping mapping;
     if (!asset.deformSkeleton.isEmpty()) {
-        jointBindScales.reserve(asset.deformSkeleton.jointCount());
-        for (const auto& joint : asset.deformSkeleton.joints()) {
-            jointBindScales.push_back(joint.localBindTransform.scale);
+        const auto& hfmJoints = model->getHFMModel().joints;
+        std::vector<OverteJointDescriptor> targetJoints;
+        targetJoints.reserve(static_cast<std::size_t>(hfmJoints.size()));
+        for (const auto& hfmJoint : hfmJoints) {
+            targetJoints.push_back(OverteJointDescriptor{
+                hfmJoint.name.toStdString(),
+                hfmJoint.parentIndex
+            });
         }
+
+        std::string mapError;
+        OverteMappingOptions options;
+        options.allowMissingTargetJoints = false;
+        options.requireMatchingParentTopology = true;
+        if (!buildOverteSkeletonMapping(
+                asset.deformSkeleton,
+                &asset.bindPose,
+                &asset.canonicalRig,
+                targetJoints,
+                options,
+                mapping,
+                &mapError)) {
+            result.error = std::move(mapError);
+            return result;
+        }
+        result.warnings.insert(
+            result.warnings.end(),
+            mapping.warnings.begin(),
+            mapping.warnings.end());
     }
+
     result.instance = std::make_shared<AvatarModelInstance>(
         std::move(model),
-        std::move(jointBindScales));
+        std::move(mapping));
     return result;
 }
 

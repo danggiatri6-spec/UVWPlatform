@@ -26,7 +26,8 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +
 +    add_library(uvw_overte_avatar_adapter STATIC
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarAssetToHFM.cpp"
-+        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarModelInstance.cpp")
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/AvatarModelInstance.cpp"
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePoseBridge.cpp")
 +    add_library(uvw::overte_avatar_adapter ALIAS uvw_overte_avatar_adapter)
 +    target_compile_features(uvw_overte_avatar_adapter PUBLIC cxx_std_20)
 +    set_target_properties(uvw_overte_avatar_adapter PROPERTIES
