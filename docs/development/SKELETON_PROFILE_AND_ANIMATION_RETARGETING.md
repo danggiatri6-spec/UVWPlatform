@@ -19,10 +19,12 @@ Profiles may be partial. This is intentional: source BVH rigs commonly omit fing
 toes, or other optional joints. Target avatar completeness remains the responsibility
 of AvatarAsset validation and the target rig validator.
 
-The current builder consumes `SkeletonDefinition` plus `CanonicalRigBinding`.
-A BVH adapter must construct this pair from `BvhAnimationImportResult::sourceSkeleton`
-using the preserved parent indices, offsets, and canonical IDs. BVH unit conversion
-must be applied before profile construction.
+The runtime builder consumes `SkeletonDefinition` plus `CanonicalRigBinding`,
+or validated per-bone profile data. The importer-side BVH adapter now converts its
+preserved parent indices, offsets, canonical IDs, and source-axis correction into
+the runtime profile. BVH unit conversion is applied by the importer before profile
+construction. The importer compatibility API delegates its actual retarget operation
+to the shared Avatar Runtime implementation.
 
 ## Retargeting rules
 
@@ -31,7 +33,9 @@ For each mapped track:
 1. Rotation: extract source-local delta
    `delta = inverse(sourceRestLocal.rotation) * sourceAnimated.rotation`, then apply
    it to the target rest orientation:
-   `targetAnimated.rotation = targetRestLocal.rotation * delta`.
+   `targetAnimated.rotation = targetRestLocal.rotation * delta`. If an importer
+   supplies a source-to-canonical axis correction, it is conjugated around the
+   delta before application.
 2. Translation: preserve the animated displacement from source rest and apply it to
    target rest. Non-root translation deltas are multiplied by the ratio of target to
    source canonical segment lengths, clamped by options. Root translation is unchanged
@@ -46,8 +50,8 @@ AnimationGraph/AnimationGraphPlayer path.
 
 ## Current limitations (must not be mistaken for completed retargeting)
 
-- The profile builder requires a caller to construct a source `SkeletonDefinition`
-  from importer metadata. The BVH-to-profile convenience adapter is not yet present.
+- The BVH adapter is implemented, but equivalent profile adapters for GLB source
+  skeleton metadata and other formats remain to be added.
 - Segment length is a single scalar distance; it does not yet model anatomical axis
   remapping, non-uniform limb scaling, twist-bone distribution, IK end-effector
   correction, or contact/foot locking.
