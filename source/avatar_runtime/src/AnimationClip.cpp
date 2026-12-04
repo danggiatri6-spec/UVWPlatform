@@ -122,6 +122,8 @@ bool validateAnimationClip(const AnimationClip& clip) {
         return false;
     }
 
+    if (!validVec3Keys(clip.rootMotionTranslations, clip.durationSeconds)) return false;
+
     std::unordered_set<uvw::avatar::BoneID> seenBones;
     for (const BoneTrack& track : clip.tracks) {
         if (track.targetBoneId == uvw::avatar::kInvalidBoneID ||
@@ -133,6 +135,24 @@ bool validateAnimationClip(const AnimationClip& clip) {
         }
     }
     return true;
+}
+
+glm::vec3 AnimationClip::sampleRootMotionTranslation(
+    const AnimationClip& clip, float timeSeconds, bool looping) noexcept {
+    if (clip.rootMotionTranslations.empty() || !std::isfinite(timeSeconds)) return glm::vec3(0.0f);
+    if (!looping || clip.durationSeconds <= 0.0f) {
+        const float t = normalizeSampleTime(timeSeconds, clip.durationSeconds, false);
+        return sampleVec3Track(clip.rootMotionTranslations, t, glm::vec3(0.0f));
+    }
+    const double duration = static_cast<double>(clip.durationSeconds);
+    const double cycles = std::floor(static_cast<double>(timeSeconds) / duration);
+    const double wrapped = static_cast<double>(timeSeconds) - cycles * duration;
+    const glm::vec3 start = sampleVec3Track(clip.rootMotionTranslations, 0.0f, glm::vec3(0.0f));
+    const glm::vec3 cycleEnd = sampleVec3Track(
+        clip.rootMotionTranslations, clip.durationSeconds, start);
+    const glm::vec3 sample = sampleVec3Track(
+        clip.rootMotionTranslations, static_cast<float>(wrapped), start);
+    return start + static_cast<float>(cycles) * (cycleEnd - start) + (sample - start);
 }
 
 float AnimationClip::wrapTime(float timeSeconds, bool looping) const noexcept {

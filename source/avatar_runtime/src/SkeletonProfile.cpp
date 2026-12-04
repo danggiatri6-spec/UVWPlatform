@@ -15,7 +15,11 @@ bool validOptions(const AnimationRetargetOptions& options) noexcept {
         std::isfinite(options.minSegmentScale) &&
         std::isfinite(options.maxSegmentScale) &&
         options.minSegmentScale > 0.0f &&
-        options.maxSegmentScale >= options.minSegmentScale;
+        options.maxSegmentScale >= options.minSegmentScale &&
+        (options.translationReference == TranslationReferenceMode::RestPose ||
+         options.translationReference == TranslationReferenceMode::FirstKey ||
+         options.translationReference == TranslationReferenceMode::RootMotionOnly ||
+         options.translationReference == TranslationReferenceMode::Disabled);
 }
 
 glm::vec3 safeScaleRatio(const glm::vec3& value, const glm::vec3& rest) noexcept {
@@ -217,15 +221,23 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                 const glm::quat sourceDelta = glm::normalize(sourceRestInverse * glm::normalize(key.value));
                 const glm::quat canonicalDelta = glm::normalize(
                     axisCorrection * sourceDelta * inverseCorrection);
-                targetTrack.rotations.push_back({
-                    key.time, glm::normalize(targetRest * canonicalDelta)
-                });
+                glm::quat targetRotation = glm::normalize(targetRest * canonicalDelta);
+                // q and -q encode the same orientation. Keep adjacent keys in one
+                // hemisphere so interpolation follows the shortest continuous arc.
+                if (!targetTrack.rotations.empty() &&
+                    glm::dot(targetTrack.rotations.back().value, targetRotation) < 0.0f) {
+                    targetRotation = -targetRotation;
+                }
+                targetTrack.rotations.push_back({key.time, targetRotation});
             }
         }
 
-        if (options.retargetTranslations && !sourceTrack.translations.empty()) {
+        const bool isRoot = sourceTrack.targetBoneId == options.rootBoneId;
+        const bool modeAllowsTrack =
+            options.translationReference != TranslationReferenceMode::Disabled &&
+            (options.translationReference != TranslationReferenceMode::RootMotionOnly || isRoot);
+        if (options.retargetTranslations && modeAllowsTrack && !sourceTrack.translations.empty()) {
             float ratio = 1.0f;
-            const bool isRoot = sourceTrack.targetBoneId == options.rootBoneId;
             if (isRoot) {
                 ratio = options.scaleRootTranslation ? options.rootTranslationScale : 1.0f;
             } else if (sourceBone->segmentLengthMeters > 1.0e-6f) {
@@ -233,10 +245,12 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                 ratio = std::clamp(ratio, options.minSegmentScale, options.maxSegmentScale);
             }
             targetTrack.translations.reserve(sourceTrack.translations.size());
-            const glm::vec3 sourceReference =
-                options.translationReference == TranslationReferenceMode::FirstKey
-                    ? sourceTrack.translations.front().value
-                    : sourceBone->restLocal.translation;
+            const bool useFirstKey =
+                options.translationReference == TranslationReferenceMode::FirstKey ||
+                options.translationReference == TranslationReferenceMode::RootMotionOnly;
+            const glm::vec3 sourceReference = useFirstKey
+                ? sourceTrack.translations.front().value
+                : sourceBone->restLocal.translation;
             for (const auto& key : sourceTrack.translations) {
                 const glm::vec3 delta = key.value - sourceReference;
                 targetTrack.translations.push_back({

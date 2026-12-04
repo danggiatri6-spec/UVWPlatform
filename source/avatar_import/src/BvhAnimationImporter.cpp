@@ -15,7 +15,7 @@
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <uvw/avatar/CanonicalBoneRegistry.hpp>
+#include "uvw/import/CanonicalBoneMapper.hpp"
 
 namespace uvw::import {
 namespace {
@@ -173,43 +173,6 @@ bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t dep
     return true;
 }
 
-std::string normalizeBoneName(std::string_view raw) {
-    const auto separator = raw.find_last_of(":|/");
-    if (separator != std::string_view::npos) raw.remove_prefix(separator + 1);
-    std::string result;
-    result.reserve(raw.size());
-    for (unsigned char c : raw) {
-        if (std::isalnum(c)) result.push_back(static_cast<char>(std::tolower(c)));
-    }
-    return result;
-}
-
-uvw::avatar::BoneID mapBone(std::string_view name) {
-    const std::string key = normalizeBoneName(name);
-    for (const auto& bone : uvw::avatar::CanonicalBoneRegistry::allBones()) {
-        if (normalizeBoneName(bone.name) == key) return bone.id;
-    }
-
-    // Common BVH/Mixamo naming variants. These are import aliases only;
-    // they do not alter UVW's canonical registry or runtime bone identities.
-    static const std::unordered_map<std::string, uvw::avatar::BoneID> aliases{
-        {"pelvis", uvw::avatar::CanonicalBones::Hips},
-        {"hip", uvw::avatar::CanonicalBones::Hips},
-        {"leftarm", uvw::avatar::CanonicalBones::LeftUpperArm},
-        {"leftforearm", uvw::avatar::CanonicalBones::LeftLowerArm},
-        {"leftupleg", uvw::avatar::CanonicalBones::LeftUpperLeg},
-        {"leftleg", uvw::avatar::CanonicalBones::LeftLowerLeg},
-        {"rightarm", uvw::avatar::CanonicalBones::RightUpperArm},
-        {"rightforearm", uvw::avatar::CanonicalBones::RightLowerArm},
-        {"rightupleg", uvw::avatar::CanonicalBones::RightUpperLeg},
-        {"rightleg", uvw::avatar::CanonicalBones::RightLowerLeg},
-        {"chest", uvw::avatar::CanonicalBones::Chest},
-        {"upperchest", uvw::avatar::CanonicalBones::UpperChest}
-    };
-    const auto it = aliases.find(key);
-    return it == aliases.end() ? uvw::avatar::kInvalidBoneID : it->second;
-}
-
 glm::quat axisRotation(ChannelKind kind, float degrees) {
     const float radians = glm::radians(degrees);
     switch (kind) {
@@ -225,6 +188,27 @@ glm::quat axisRotation(ChannelKind kind, float degrees) {
 BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::string_view bvhText, const BvhImportOptions& options) const {
     BvhAnimationImportResult out;
+    const auto validQuaternionMap = [](const auto& values) {
+        for (const auto& [name, q] : values) {
+            const float lengthSquared = glm::dot(q, q);
+            if (CanonicalBoneMapper::normalize(name).empty() ||
+                !std::isfinite(q.w) || !std::isfinite(q.x) ||
+                !std::isfinite(q.y) || !std::isfinite(q.z) ||
+                !std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) return false;
+        }
+        return true;
+    };
+    if (!validQuaternionMap(options.sourceToCanonicalAxisCorrections)) {
+        addDiagnostic(out, DiagnosticSeverity::Error, "BVH-AXIS-CORRECTION",
+                      "Per-joint axis corrections must use non-empty names and finite non-zero quaternions.");
+        return out;
+    }
+    if (!validQuaternionMap(options.restLocalRotations)) {
+        addDiagnostic(out, DiagnosticSeverity::Error, "BVH-REST-ROTATION",
+                      "Calibrated rest rotations must use non-empty names and finite non-zero quaternions.");
+        return out;
+    }
+
     if (bvhText.empty() || bvhText.size() > 256u * 1024u * 1024u || !std::isfinite(options.translationScaleToMeters) ||
         options.translationScaleToMeters <= 0.0f) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-INPUT",
@@ -276,7 +260,18 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         sourceJoint.name = node.name;
         sourceJoint.parentIndex = node.parentIndex;
         sourceJoint.offsetMeters = node.offset * options.translationScaleToMeters;
-        sourceJoint.canonicalBoneId = mapBone(node.name);
+        sourceJoint.canonicalBoneId = CanonicalBoneMapper::map(node.name, options.boneMapping).boneId;
+        const std::string normalizedName = CanonicalBoneMapper::normalize(node.name);
+        if (const auto correction = options.sourceToCanonicalAxisCorrections.find(normalizedName);
+            correction != options.sourceToCanonicalAxisCorrections.end()) {
+            sourceJoint.sourceToCanonicalRotation = glm::normalize(correction->second);
+            sourceJoint.hasExplicitAxisCorrection = true;
+        }
+        if (const auto rest = options.restLocalRotations.find(normalizedName);
+            rest != options.restLocalRotations.end()) {
+            sourceJoint.restLocalRotation = glm::normalize(rest->second);
+            sourceJoint.hasExplicitRestRotation = true;
+        }
         sourceJoint.channels = node.channelNames;
         out.sourceSkeleton.push_back(std::move(sourceJoint));
     }
@@ -286,7 +281,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::vector<uvw::runtime::avatar::BoneTrack> tracks;
     std::unordered_map<uvw::avatar::BoneID, std::string> mappedNames;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-        const auto bone = mapBone(nodes[i].name);
+        const auto bone = CanonicalBoneMapper::map(nodes[i].name, options.boneMapping).boneId;
         if (bone == uvw::avatar::kInvalidBoneID) {
             if (nodes[i].hasRotation || nodes[i].hasPosition) {
                 addDiagnostic(out, DiagnosticSeverity::Warning, "BVH-UNMAPPED-BONE",
@@ -307,6 +302,14 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         uvw::runtime::avatar::BoneTrack track;
         track.targetBoneId = bone;
         tracks.push_back(std::move(track));
+    }
+
+    std::vector<glm::quat> nodeRestRotations(nodes.size(), glm::quat(1, 0, 0, 0));
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (const auto rest = options.restLocalRotations.find(CanonicalBoneMapper::normalize(nodes[i].name));
+            rest != options.restLocalRotations.end()) {
+            nodeRestRotations[i] = glm::normalize(rest->second);
+        }
     }
 
     for (std::size_t frame = 0; frame < frameCount; ++frame) {
@@ -342,7 +345,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
             if (trackIt == trackByBone.end()) continue;
             auto& track = tracks[trackIt->second];
             if (hasPosition) track.translations.push_back({time, translation});
-            if (hasRotation) track.rotations.push_back({time, glm::normalize(rotation)});
+            if (hasRotation) track.rotations.push_back({time, glm::normalize(nodeRestRotations[nodeIndex] * rotation)});
         }
     }
 

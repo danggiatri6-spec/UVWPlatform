@@ -1,3 +1,4 @@
+#define GLM_ENABLE_EXPERIMENTAL
 #include "uvw/import/GlbImporter.hpp"
 
 #include <algorithm>
@@ -6,14 +7,19 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
 #include "uvw/import/AvatarAssetBuilder.hpp"
+#include "uvw/import/CanonicalBoneMapper.hpp"
+#include <glm/gtx/matrix_decompose.hpp>
 #include "GlbAnimationDecoder.hpp"
 
 namespace uvw::import {
@@ -224,38 +230,54 @@ std::optional<AccessorSlice> resolveAccessor(
     if (accessorIdx < 0 || static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
 
     const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
+    if (acc.get("sparse")) return std::nullopt;
     const auto viewIdx = acc.get("bufferView") ? acc.get("bufferView")->asInt(-1) : -1;
     if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
 
     const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
-    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
-    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
-    const std::size_t totalOffset = bvOffset + accOffset;
-    if (totalOffset >= bin.size()) return std::nullopt;
+    if (bv.get("buffer") && bv.get("buffer")->asInt(0) != 0) return std::nullopt;
+    const auto viewOffsetRaw = bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0;
+    const auto viewLengthRaw = bv.get("byteLength") ? bv.get("byteLength")->asInt(-1) : -1;
+    const auto accessorOffsetRaw = acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0;
+    const auto countRaw = acc.get("count") ? acc.get("count")->asInt(0) : 0;
+    const auto strideRaw = bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0;
+    if (viewOffsetRaw < 0 || viewLengthRaw < 0 || accessorOffsetRaw < 0 ||
+        countRaw <= 0 || strideRaw < 0) return std::nullopt;
 
     AccessorSlice slice;
-    slice.ptr = bin.data() + totalOffset;
-    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
+    slice.count = static_cast<std::size_t>(countRaw);
     slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
     slice.type = acc.get("type") ? acc.get("type")->asString() : "";
 
-    std::size_t compBytes = 4;
-    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
-    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
-    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
-    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
+    std::size_t componentBytes = 0;
+    if (slice.componentType == 5121) componentBytes = 1;
+    else if (slice.componentType == 5123) componentBytes = 2;
+    else if (slice.componentType == 5125 || slice.componentType == 5126) componentBytes = 4;
+    else return std::nullopt;
 
-    std::size_t numComps = 1;
-    if (slice.type == "VEC2") numComps = 2;
-    else if (slice.type == "VEC3") numComps = 3;
-    else if (slice.type == "VEC4") numComps = 4;
+    std::size_t componentCount = 1;
+    if (slice.type == "VEC2") componentCount = 2;
+    else if (slice.type == "VEC3") componentCount = 3;
+    else if (slice.type == "VEC4") componentCount = 4;
+    else if (slice.type == "MAT4") componentCount = 16;
+    else if (slice.type != "SCALAR") return std::nullopt;
+    const std::size_t elementSize = componentBytes * componentCount;
 
-    const std::size_t elemSize = compBytes * numComps;
-    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
-    slice.stride = (bvStride > 0) ? bvStride : elemSize;
-    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+    const std::size_t viewOffset = static_cast<std::size_t>(viewOffsetRaw);
+    const std::size_t viewLength = static_cast<std::size_t>(viewLengthRaw);
+    const std::size_t accessorOffset = static_cast<std::size_t>(accessorOffsetRaw);
+    if (viewOffset > bin.size() || viewLength > bin.size() - viewOffset ||
+        accessorOffset > viewLength) return std::nullopt;
+
+    slice.stride = strideRaw == 0 ? elementSize : static_cast<std::size_t>(strideRaw);
+    if (slice.stride < elementSize || slice.stride % componentBytes != 0 ||
+        accessorOffset % componentBytes != 0) return std::nullopt;
+    if (slice.count - 1 > (std::numeric_limits<std::size_t>::max() - elementSize) / slice.stride)
         return std::nullopt;
-    }
+    const std::size_t required = (slice.count - 1) * slice.stride + elementSize;
+    if (required > viewLength - accessorOffset) return std::nullopt;
+
+    slice.ptr = bin.data() + viewOffset + accessorOffset;
     return slice;
 }
 
@@ -365,70 +387,263 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
     // Skeleton (from skins[0] if present)
     std::unordered_map<std::int64_t, uvw::avatar::JointIndex> nodeToJoint;
     std::vector<std::int64_t> skinJointNodes;
+    const JsonNode* firstSkin = nullptr;
     if (const auto* skins = root.get("skins"); skins && skins->isArray() && !std::get<JsonArray>(skins->data).empty()) {
-        const auto& skin0 = std::get<JsonArray>(skins->data)[0];
-        if (const auto* jointsNode = skin0.get("joints"); jointsNode && jointsNode->isArray()) {
-            for (const auto& jn : std::get<JsonArray>(jointsNode->data)) {
-                skinJointNodes.push_back(jn.asInt(-1));
-            }
+        firstSkin = &std::get<JsonArray>(skins->data)[0];
+        if (const auto* jointsNode = firstSkin->get("joints"); jointsNode && jointsNode->isArray()) {
+            for (const auto& jn : std::get<JsonArray>(jointsNode->data)) skinJointNodes.push_back(jn.asInt(-1));
         }
     }
 
+    std::optional<SourceSkeletonProfile> sourceSkeleton;
+    std::vector<ImportDiagnostic> sourceProfileDiagnostics;
     if (!skinJointNodes.empty()) {
         if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
             const auto& nodeArr = std::get<JsonArray>(nodes->data);
             std::unordered_map<std::int64_t, std::int64_t> parentNodeMap;
+            bool hierarchyValid = true;
             for (std::size_t ni = 0; ni < nodeArr.size(); ++ni) {
-                if (const auto* ch = nodeArr[ni].get("children"); ch && ch->isArray()) {
-                    for (const auto& c : std::get<JsonArray>(ch->data)) {
-                        parentNodeMap[c.asInt(-1)] = static_cast<std::int64_t>(ni);
+                if (const auto* children = nodeArr[ni].get("children"); children && children->isArray()) {
+                    for (const auto& child : std::get<JsonArray>(children->data)) {
+                        const auto childIndex = child.asInt(-1);
+                        if (childIndex < 0 || static_cast<std::size_t>(childIndex) >= nodeArr.size() ||
+                            !parentNodeMap.emplace(childIndex, static_cast<std::int64_t>(ni)).second) {
+                            hierarchyValid = false;
+                        }
                     }
                 }
             }
-            // Add joints in topological order (parents before children)
-            std::vector<std::int64_t> remaining = skinJointNodes;
-            while (!remaining.empty()) {
-                bool progressed = false;
-                std::vector<std::int64_t> nextRemaining;
-                for (const auto nodeIdx : remaining) {
-                    if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodeArr.size()) continue;
-                    const auto pIt = parentNodeMap.find(nodeIdx);
-                    const bool parentIsSkinJoint = (pIt != parentNodeMap.end()) &&
-                        (std::find(skinJointNodes.begin(), skinJointNodes.end(), pIt->second) != skinJointNodes.end());
-                    uvw::avatar::JointIndex parentJoint = uvw::avatar::kInvalidJointIndex;
-                    if (parentIsSkinJoint) {
-                        auto jIt = nodeToJoint.find(pIt->second);
-                        if (jIt == nodeToJoint.end()) {
-                            nextRemaining.push_back(nodeIdx);
-                            continue;
+
+            std::unordered_set<std::int64_t> skinJointSet;
+            std::unordered_set<std::int64_t> requiredNodes;
+            for (const auto nodeIndex : skinJointNodes) {
+                if (nodeIndex < 0 || static_cast<std::size_t>(nodeIndex) >= nodeArr.size() ||
+                    !skinJointSet.insert(nodeIndex).second) {
+                    hierarchyValid = false;
+                    continue;
+                }
+                std::int64_t cursor = nodeIndex;
+                std::unordered_set<std::int64_t> chain;
+                while (true) {
+                    if (!chain.insert(cursor).second) { hierarchyValid = false; break; }
+                    requiredNodes.insert(cursor);
+                    const auto parent = parentNodeMap.find(cursor);
+                    if (parent == parentNodeMap.end()) break;
+                    cursor = parent->second;
+                }
+            }
+
+            if (!hierarchyValid) {
+                sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-HIERARCHY",
+                    "The first skin contains invalid, multiply-parented, duplicate, or cyclic node hierarchy references; source skeleton profile was omitted."});
+            } else {
+                // Build a parent-before-child list containing every skin joint and every intermediary ancestor.
+                std::vector<std::int64_t> orderedNodes;
+                std::unordered_set<std::int64_t> visited;
+                std::function<void(std::int64_t)> visit = [&](std::int64_t nodeIndex) {
+                    if (visited.contains(nodeIndex)) return;
+                    const auto parent = parentNodeMap.find(nodeIndex);
+                    if (parent != parentNodeMap.end() && requiredNodes.contains(parent->second)) visit(parent->second);
+                    if (visited.insert(nodeIndex).second) orderedNodes.push_back(nodeIndex);
+                };
+                for (const auto nodeIndex : skinJointNodes) visit(nodeIndex);
+
+                SourceSkeletonProfile profile;
+                profile.sourceFormat = SourceSkeletonFormat::Gltf;
+                profile.coordinateSystem = SourceCoordinateSystem::Gltf;
+                profile.translationUnitToMeters = 1.0f;
+                std::unordered_map<std::int64_t, std::int32_t> nodeToProfileIndex;
+                profile.joints.reserve(orderedNodes.size());
+
+                for (const auto nodeIndex : orderedNodes) {
+                    const auto& node = nodeArr[static_cast<std::size_t>(nodeIndex)];
+                    uvw::avatar::Transform local;
+                    bool transformValid = true;
+                    if (const auto* matrixNode = node.get("matrix"); matrixNode && matrixNode->isArray()) {
+                        const auto& values = std::get<JsonArray>(matrixNode->data);
+                        if (values.size() != 16) {
+                            transformValid = false;
+                        } else {
+                            glm::mat4 matrix(1.0f);
+                            for (std::size_t k = 0; k < 16; ++k) {
+                                const float value = static_cast<float>(values[k].asNumber(
+                                    std::numeric_limits<double>::quiet_NaN()));
+                                if (!std::isfinite(value)) transformValid = false;
+                                matrix[static_cast<int>(k / 4)][static_cast<int>(k % 4)] = value;
+                            }
+                            glm::vec3 skew;
+                            glm::vec4 perspective;
+                            if (transformValid && !glm::decompose(
+                                    matrix, local.scale, local.rotation, local.translation, skew, perspective)) {
+                                transformValid = false;
+                            }
+                            const float rotationLength = glm::dot(local.rotation, local.rotation);
+                            if (!std::isfinite(rotationLength) || rotationLength <= 1.0e-12f) transformValid = false;
+                            else local.rotation = glm::normalize(local.rotation);
+                            if (glm::length(skew) > 1.0e-4f ||
+                                glm::length(glm::vec3(perspective)) > 1.0e-4f ||
+                                std::abs(perspective.w - 1.0f) > 1.0e-4f) transformValid = false;
                         }
-                        parentJoint = jIt->second;
+                    } else {
+                        if (const auto* translation = node.get("translation"); translation && translation->isArray()) {
+                            const auto& values = std::get<JsonArray>(translation->data);
+                            if (values.size() != 3) transformValid = false;
+                            else local.translation = {static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())};
+                        }
+                        if (const auto* rotation = node.get("rotation"); rotation && rotation->isArray()) {
+                            const auto& values = std::get<JsonArray>(rotation->data);
+                            if (values.size() != 4) transformValid = false;
+                            else {
+                                const glm::quat q(static_cast<float>(values[3].asNumber()),
+                                    static_cast<float>(values[0].asNumber()), static_cast<float>(values[1].asNumber()),
+                                    static_cast<float>(values[2].asNumber()));
+                                if (!std::isfinite(glm::dot(q, q)) || glm::dot(q, q) <= 1.0e-12f) transformValid = false;
+                                else local.rotation = glm::normalize(q);
+                            }
+                        }
+                        if (const auto* scale = node.get("scale"); scale && scale->isArray()) {
+                            const auto& values = std::get<JsonArray>(scale->data);
+                            if (values.size() != 3) transformValid = false;
+                            else local.scale = {static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())};
+                        }
+                    }
+                    if (!transformValid || !local.isFinite() || !local.hasValidScale() || !local.isValidRotation()) {
+                        hierarchyValid = false;
+                        break;
                     }
 
-                    const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
-                    uvw::avatar::Transform tx;
-                    if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
-                        const auto& a = std::get<JsonArray>(tr->data);
-                        if (a.size() >= 3) tx.translation = {static_cast<float>(a[0].asNumber()), static_cast<float>(a[1].asNumber()), static_cast<float>(a[2].asNumber())};
+                    SkeletonProfileJoint joint;
+                    joint.sourceIndex = static_cast<std::int32_t>(nodeIndex);
+                    joint.name = node.get("name")
+                        ? node.get("name")->asString("Node_" + std::to_string(nodeIndex))
+                        : "Node_" + std::to_string(nodeIndex);
+                    const auto parent = parentNodeMap.find(nodeIndex);
+                    if (parent != parentNodeMap.end() && nodeToProfileIndex.contains(parent->second)) {
+                        joint.parentIndex = nodeToProfileIndex.at(parent->second);
                     }
-                    if (const auto* rt = nObj.get("rotation"); rt && rt->isArray()) {
-                        const auto& a = std::get<JsonArray>(rt->data);
-                        if (a.size() >= 4) tx.rotation = glm::normalize(glm::quat(static_cast<float>(a[3].asNumber(1.0)), static_cast<float>(a[0].asNumber()), static_cast<float>(a[1].asNumber()), static_cast<float>(a[2].asNumber())));
+                    joint.restLocal = local;
+                    joint.restModel = joint.parentIndex < 0
+                        ? local
+                        : uvw::avatar::Transform::compose(profile.joints[static_cast<std::size_t>(joint.parentIndex)].restModel, local);
+                    joint.hasRestModel = true;
+                    joint.canonicalBoneId = CanonicalBoneMapper::map(joint.name).boneId;
+                    joint.hasDeformationRole = true;
+                    joint.isDeforming = skinJointSet.contains(nodeIndex);
+                    joint.isHelper = !joint.isDeforming;
+                    std::int32_t ancestor = joint.parentIndex;
+                    while (ancestor >= 0 &&
+                           profile.joints[static_cast<std::size_t>(ancestor)].canonicalBoneId == uvw::avatar::kInvalidBoneID) {
+                        ancestor = profile.joints[static_cast<std::size_t>(ancestor)].parentIndex;
                     }
-                    if (const auto* sc = nObj.get("scale"); sc && sc->isArray()) {
-                        const auto& a = std::get<JsonArray>(sc->data);
-                        if (a.size() >= 3) tx.scale = {static_cast<float>(a[0].asNumber(1.0)), static_cast<float>(a[1].asNumber(1.0)), static_cast<float>(a[2].asNumber(1.0))};
-                    }
-                    const std::string jName = nObj.get("name") ? nObj.get("name")->asString("Joint_" + std::to_string(nodeIdx)) : ("Joint_" + std::to_string(nodeIdx));
-                    const uvw::avatar::JointIndex jIdx = builder.addJoint(jName, parentJoint, tx);
-                    nodeToJoint[nodeIdx] = jIdx;
-                    if (const auto bid = matchCanonicalBoneByName(jName); bid != uvw::avatar::kInvalidBoneID) {
-                        builder.bindCanonicalBone(bid, jIdx);
-                    }
-                    progressed = true;
+                    joint.segmentLengthMeters = ancestor < 0 ? 0.0f :
+                        glm::length(joint.restModel.translation -
+                            profile.joints[static_cast<std::size_t>(ancestor)].restModel.translation);
+                    nodeToProfileIndex.emplace(nodeIndex, static_cast<std::int32_t>(profile.joints.size()));
+                    profile.joints.push_back(std::move(joint));
                 }
-                if (!progressed) break;
-                remaining = std::move(nextRemaining);
+
+                if (!hierarchyValid) {
+                    sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-TRANSFORM",
+                        "A source node has an invalid matrix/TRS transform; source skeleton profile was omitted."});
+                } else {
+                    // glTF inverseBindMatrices are FLOAT MAT4 values in column-major order, indexed by skin.joints.
+                    if (const auto* inverseNode = firstSkin ? firstSkin->get("inverseBindMatrices") : nullptr) {
+                        const auto accessorIndex = inverseNode->asInt(-1);
+                        const auto slice = resolveAccessor(root, binChunk, accessorIndex);
+                        bool inverseValid = slice && slice->componentType == 5126 &&
+                            slice->type == "MAT4" && slice->count == skinJointNodes.size() &&
+                            slice->stride >= sizeof(float) * 16;
+                        if (inverseValid) {
+                            for (std::size_t i = 0; i < skinJointNodes.size(); ++i) {
+                                const auto profileIndex = nodeToProfileIndex.find(skinJointNodes[i]);
+                                if (profileIndex == nodeToProfileIndex.end()) { inverseValid = false; break; }
+                                glm::mat4 inverseBind(1.0f);
+                                const auto* bytes = slice->ptr + i * slice->stride;
+                                for (int column = 0; column < 4; ++column)
+                                    for (int row = 0; row < 4; ++row)
+                                        inverseBind[column][row] = readFloat(bytes + (column * 4 + row) * sizeof(float));
+                                auto& joint = profile.joints[static_cast<std::size_t>(profileIndex->second)];
+                                joint.inverseBindMatrix = inverseBind;
+                                joint.hasInverseBindMatrix = true;
+                            }
+                        }
+                        if (!inverseValid) {
+                            sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-INVERSE-BIND",
+                                "The skin inverseBindMatrices accessor is not a valid FLOAT MAT4 array matching skin.joints; matrices were omitted."});
+                        }
+                    }
+                    if (profile.validate()) sourceSkeleton = std::move(profile);
+                    else sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-PROFILE",
+                        "The parsed GLB source skeleton profile failed validation and was omitted."});
+                }
+            }
+
+            if (sourceSkeleton.has_value()) {
+                // Keep helper nodes in the actual AvatarAsset hierarchy too. Skin JOINTS
+                // still index skinJointNodes; nodeToJoint maps those nodes to their
+                // corresponding asset joints regardless of helper nodes between them.
+                std::vector<uvw::avatar::JointIndex> profileToAssetJoint;
+                profileToAssetJoint.reserve(sourceSkeleton->joints.size());
+                for (const auto& sourceJoint : sourceSkeleton->joints) {
+                    const auto parentJoint = sourceJoint.parentIndex < 0
+                        ? uvw::avatar::kInvalidJointIndex
+                        : profileToAssetJoint[static_cast<std::size_t>(sourceJoint.parentIndex)];
+                    const auto assetJoint = builder.addJoint(
+                        sourceJoint.name, parentJoint, sourceJoint.restLocal);
+                    profileToAssetJoint.push_back(assetJoint);
+                    nodeToJoint[sourceJoint.sourceIndex] = assetJoint;
+                    if (sourceJoint.canonicalBoneId != uvw::avatar::kInvalidBoneID) {
+                        builder.bindCanonicalBone(sourceJoint.canonicalBoneId, assetJoint);
+                    }
+                }
+            } else {
+                // Fallback for malformed source hierarchies: retain the legacy skin-joint import.
+                std::vector<std::int64_t> remaining = skinJointNodes;
+                while (!remaining.empty()) {
+                    bool progressed = false;
+                    std::vector<std::int64_t> nextRemaining;
+                    for (const auto nodeIdx : remaining) {
+                        if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodeArr.size()) continue;
+                        const auto pIt = parentNodeMap.find(nodeIdx);
+                        const bool parentIsSkinJoint = pIt != parentNodeMap.end() && skinJointSet.contains(pIt->second);
+                        uvw::avatar::JointIndex parentJoint = uvw::avatar::kInvalidJointIndex;
+                        if (parentIsSkinJoint) {
+                            const auto jIt = nodeToJoint.find(pIt->second);
+                            if (jIt == nodeToJoint.end()) { nextRemaining.push_back(nodeIdx); continue; }
+                            parentJoint = jIt->second;
+                        }
+                        const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
+                        uvw::avatar::Transform tx;
+                        if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
+                            const auto& values = std::get<JsonArray>(tr->data);
+                            if (values.size() >= 3) tx.translation = {static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())};
+                        }
+                        if (const auto* rt = nObj.get("rotation"); rt && rt->isArray()) {
+                            const auto& values = std::get<JsonArray>(rt->data);
+                            if (values.size() >= 4) tx.rotation = glm::normalize(glm::quat(
+                                static_cast<float>(values[3].asNumber(1.0)), static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())));
+                        }
+                        if (const auto* sc = nObj.get("scale"); sc && sc->isArray()) {
+                            const auto& values = std::get<JsonArray>(sc->data);
+                            if (values.size() >= 3) tx.scale = {static_cast<float>(values[0].asNumber(1.0)),
+                                static_cast<float>(values[1].asNumber(1.0)), static_cast<float>(values[2].asNumber(1.0))};
+                        }
+                        const std::string jName = nObj.get("name")
+                            ? nObj.get("name")->asString("Joint_" + std::to_string(nodeIdx))
+                            : "Joint_" + std::to_string(nodeIdx);
+                        const auto jIdx = builder.addJoint(jName, parentJoint, tx);
+                        nodeToJoint[nodeIdx] = jIdx;
+                        if (const auto bid = matchCanonicalBoneByName(jName); bid != uvw::avatar::kInvalidBoneID)
+                            builder.bindCanonicalBone(bid, jIdx);
+                        progressed = true;
+                    }
+                    if (!progressed) break;
+                    remaining = std::move(nextRemaining);
+                }
             }
         }
     }
@@ -549,7 +764,11 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
     }
 
     ImportResult result = builder.build();
+    result.diagnostics.insert(result.diagnostics.end(),
+        std::make_move_iterator(sourceProfileDiagnostics.begin()),
+        std::make_move_iterator(sourceProfileDiagnostics.end()));
     if (result.success) {
+        result.sourceSkeleton = std::move(sourceSkeleton);
         auto animationResult = detail::decodeGlbAnimations(glbBytes);
         result.animations = std::move(animationResult.clips);
         result.diagnostics.insert(

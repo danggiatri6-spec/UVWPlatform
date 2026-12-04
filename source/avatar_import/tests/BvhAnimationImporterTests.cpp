@@ -3,8 +3,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <uvw/import/BvhAnimationImporter.hpp>
+#include <uvw/import/AnimationRetargeter.hpp>
+#include <uvw/import/CanonicalBoneMapper.hpp>
 #include <uvw/avatar/CanonicalBoneTable.generated.hpp>
 
 using namespace uvw::import;
@@ -127,4 +131,113 @@ Frame Time: 0.1
     REQUIRE(std::any_of(result.diagnostics.begin(), result.diagnostics.end(), [](const auto& d) {
         return d.code == "BVH-UNMAPPED-BONE";
     }));
+}
+
+TEST_CASE("Canonical mapper supports explicit CMU aliases and manual overrides", "[import][mapping]") {
+    CanonicalBoneMappingOptions options;
+    options.sourceRig = SourceRigProfile::CMU;
+    REQUIRE(CanonicalBoneMapper::map("mixamorig:Hips").boneId == CanonicalBones::Hips);
+    REQUIRE(CanonicalBoneMapper::map("LeftUpperArm").kind == BoneMappingKind::CanonicalExact);
+    REQUIRE(CanonicalBoneMapper::map("lHumerus", options).boneId == CanonicalBones::LeftUpperArm);
+    REQUIRE(CanonicalBoneMapper::map("unrecognized_left_arm", options).boneId == kInvalidBoneID);
+    options.sourceRig = SourceRigProfile::MPFB2;
+    REQUIRE(CanonicalBoneMapper::map("thumb.01.L", options).boneId == CanonicalBones::LeftThumbProximal);
+    REQUIRE(CanonicalBoneMapper::map("pinky.03.R", options).boneId == CanonicalBones::RightLittleDistal);
+    REQUIRE(CanonicalBoneMapper::map("ball.L", options).boneId == CanonicalBones::LeftToes);
+    options.sourceRig = SourceRigProfile::CMU;
+    options.manualOverrides.emplace("customleftarm", CanonicalBones::LeftUpperArm);
+    const auto mapped = CanonicalBoneMapper::map("custom-left-arm", options);
+    REQUIRE(mapped.kind == BoneMappingKind::ManualOverride);
+    REQUIRE(mapped.boneId == CanonicalBones::LeftUpperArm);
+}
+
+TEST_CASE("BVH importer uses the selected CMU mapping profile", "[import][bvh][mapping]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 3 Xposition Yposition Zposition
+ JOINT lHumerus {
+  OFFSET 25 0 0
+  CHANNELS 1 Zrotation
+ }
+}
+MOTION
+Frames: 2
+Frame Time: 0.1
+0 0 0 0
+10 0 0 30
+)";
+    BvhImportOptions options;
+    options.boneMapping.sourceRig = SourceRigProfile::CMU;
+    const auto result = BvhAnimationImporter{}.importFromText(bvh, options);
+    REQUIRE(result.success);
+    REQUIRE(result.animations.front().tracks.size() == 2);
+    REQUIRE(result.animations.front().tracks.back().targetBoneId == CanonicalBones::LeftUpperArm);
+}
+
+TEST_CASE("BVH importer preserves explicit per-joint axis calibration in source profile", "[import][bvh][retarget]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 3 Xposition Yposition Zposition
+ JOINT lHumerus {
+  OFFSET 25 0 0
+  CHANNELS 1 Zrotation
+ }
+}
+MOTION
+Frames: 1
+Frame Time: 0.1
+0 0 0 0
+)";
+    BvhImportOptions options;
+    options.boneMapping.sourceRig = SourceRigProfile::CMU;
+    const glm::quat correction = glm::angleAxis(glm::half_pi<float>(), glm::vec3{0, 0, 1});
+    options.sourceToCanonicalAxisCorrections.emplace("lhumerus", correction);
+    const auto result = BvhAnimationImporter{}.importFromText(bvh, options);
+    REQUIRE(result.success);
+    REQUIRE(result.sourceSkeleton.size() == 2);
+    REQUIRE(result.sourceSkeleton[1].canonicalBoneId == CanonicalBones::LeftUpperArm);
+    REQUIRE(result.sourceSkeleton[1].hasExplicitAxisCorrection);
+    REQUIRE(std::abs(glm::dot(result.sourceSkeleton[1].sourceToCanonicalRotation, correction)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
+    const auto profile = makeBvhSkeletonProfile(result.sourceSkeleton);
+    REQUIRE(profile.validate());
+    REQUIRE(profile.joints[1].hasExplicitAxisCorrection);
+    REQUIRE(std::abs(glm::dot(profile.joints[1].sourceToCanonicalRotation, correction)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
+}
+
+TEST_CASE("BVH importer composes animation deltas on calibrated source rest rotations", "[import][bvh][retarget]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 1 Zrotation
+}
+MOTION
+Frames: 2
+Frame Time: 0.1
+0
+30
+)";
+    BvhImportOptions options;
+    const glm::quat rest = glm::angleAxis(glm::radians(90.0f), glm::vec3{0, 0, 1});
+    options.restLocalRotations.emplace("hips", rest);
+    const auto imported = BvhAnimationImporter{}.importFromText(bvh, options);
+    REQUIRE(imported.success);
+    REQUIRE(imported.sourceSkeleton.front().hasExplicitRestRotation);
+    const auto profile = makeBvhSkeletonProfile(imported.sourceSkeleton);
+    REQUIRE(profile.validate());
+    REQUIRE(profile.sourceFormat == SourceSkeletonFormat::Bvh);
+    REQUIRE(profile.coordinateSystem == SourceCoordinateSystem::BvhUnspecified);
+    REQUIRE(profile.translationUnitToMeters == Catch::Approx(1.0f));
+    REQUIRE(profile.joints.front().sourceIndex == 0);
+    REQUIRE(profile.joints.front().hasRestModel);
+    REQUIRE(profile.joints.front().hasExplicitRestRotation);
+    const glm::quat expected = glm::angleAxis(glm::radians(120.0f), glm::vec3{0, 0, 1});
+    const glm::quat actual = imported.animations.front().tracks.front().rotations.back().value;
+    REQUIRE(std::abs(glm::dot(glm::normalize(actual), expected)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
+    REQUIRE(std::abs(glm::dot(profile.joints.front().restLocal.rotation, rest)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
 }

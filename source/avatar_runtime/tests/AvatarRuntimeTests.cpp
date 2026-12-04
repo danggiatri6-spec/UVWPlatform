@@ -1021,3 +1021,46 @@ TEST_CASE("25. Retargeted clip flows through AnimationGraphPlayer into AvatarIns
     REQUIRE(std::abs(glm::dot(actual, glm::normalize(motionDelta))) ==
         Catch::Approx(1.0f).margin(1.0e-5f));
 }
+
+TEST_CASE("26. AnimationGraphPlayer accumulates looping root motion and consumes it exactly once", "[runtime][animation_graph][root_motion]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "root-motion-cycle";
+    clip->durationSeconds = 1.0f;
+    clip->rootMotionTranslations = {
+        {0.0f, glm::vec3(0.0f)},
+        {1.0f, glm::vec3(1.0f, 0.0f, 0.0f)}
+    };
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {clip}, true));
+    player.play();
+    REQUIRE(player.update(0.25f, instance));
+
+    glm::vec3 delta(0.0f);
+    REQUIRE(player.consumeRootMotionDelta(delta));
+    REQUIRE_THAT(delta.x, WithinAbs(0.25f, 1.0e-5f));
+    REQUIRE_THAT(delta.y, WithinAbs(0.0f, 1.0e-5f));
+    REQUIRE_FALSE(player.consumeRootMotionDelta(delta));
+
+    REQUIRE(player.update(0.25f, instance));
+    REQUIRE(player.consumeRootMotionDelta(delta));
+    REQUIRE_THAT(delta.x, WithinAbs(0.25f, 1.0e-5f));
+
+    // Crossing the loop boundary contributes the remaining 0.5 + next-cycle 0.1.
+    REQUIRE(player.update(0.6f, instance));
+    REQUIRE_THAT(player.currentTime(), WithinAbs(0.1f, 1.0e-5f));
+    REQUIRE(player.consumeRootMotionDelta(delta));
+    REQUIRE_THAT(delta.x, WithinAbs(0.6f, 1.0e-5f));
+    REQUIRE_FALSE(player.consumeRootMotionDelta(delta));
+}

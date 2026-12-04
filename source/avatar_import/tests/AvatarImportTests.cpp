@@ -298,6 +298,12 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
     const float headScales[6] = {1.0f, 1.0f, 1.0f, 1.2f, 1.2f, 1.2f};
     const std::size_t scaleOffset = bin.size();
     appendBytes(headScales, sizeof(headScales));
+    float inverseBindMatrices[15 * 16]{};
+    for (int joint = 0; joint < 15; ++joint)
+        for (int axis = 0; axis < 4; ++axis)
+            inverseBindMatrices[joint * 16 + axis * 4 + axis] = 1.0f;
+    const std::size_t inverseBindOffset = bin.size();
+    appendBytes(inverseBindMatrices, sizeof(inverseBindMatrices));
 
     std::string json = R"({
       "asset": {"version": "2.0"},
@@ -310,7 +316,8 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
         {"buffer": 0, "byteOffset": )" + std::to_string(timeOffset) + R"(, "byteLength": 8},
         {"buffer": 0, "byteOffset": )" + std::to_string(translationOffset) + R"(, "byteLength": 24},
         {"buffer": 0, "byteOffset": )" + std::to_string(rotationOffset) + R"(, "byteLength": 32},
-        {"buffer": 0, "byteOffset": )" + std::to_string(scaleOffset) + R"(, "byteLength": 24}
+        {"buffer": 0, "byteOffset": )" + std::to_string(scaleOffset) + R"(, "byteLength": 24},
+        {"buffer": 0, "byteOffset": )" + std::to_string(inverseBindOffset) + R"(, "byteLength": 960}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
@@ -320,13 +327,14 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
         {"bufferView": 4, "componentType": 5126, "count": 2, "type": "SCALAR"},
         {"bufferView": 5, "componentType": 5126, "count": 2, "type": "VEC3"},
         {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC4"},
-        {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"}
+        {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"},
+        {"bufferView": 8, "componentType": 5126, "count": 15, "type": "MAT4"}
       ],
       "materials": [{"name": "GlbBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
-        {"name": "Spine", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
+        {"name": "Spine", "translation": [0, 0.2, 0], "children": [15, 3, 6]},
         {"name": "Head", "translation": [0, 0.4, 0]},
         {"name": "LeftUpperArm", "translation": [0.2, 0.3, 0], "children": [4]},
         {"name": "LeftLowerArm", "translation": [0.3, 0, 0], "children": [5]},
@@ -339,9 +347,10 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
         {"name": "LeftFoot", "translation": [0, -0.45, 0]},
         {"name": "RightUpperLeg", "translation": [-0.1, -0.05, 0], "children": [13]},
         {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
-        {"name": "RightFoot", "translation": [0, -0.45, 0]}
+        {"name": "RightFoot", "translation": [0, -0.45, 0]},
+        {"name": "HeadTwistHelper", "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0.2,0,1], "children": [2]}
       ],
-      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
+      "skins": [{"inverseBindMatrices": 8, "joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
       "animations": [
         {
           "name": "HeadLift",
@@ -394,7 +403,30 @@ TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones a
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "gltf");
-    REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
+    REQUIRE(res.asset->deformSkeleton.jointCount() == 16); // Skin joints plus intermediary helper
+    const JointIndex assetHelper = res.asset->deformSkeleton.findJoint("HeadTwistHelper");
+    const JointIndex assetHead = res.asset->canonicalRig.findJoint(CanonicalBones::Head);
+    REQUIRE(assetHelper != kInvalidJointIndex);
+    REQUIRE(assetHead != kInvalidJointIndex);
+    REQUIRE(res.asset->deformSkeleton.joint(assetHead).parentIndex == assetHelper);
+    REQUIRE(res.sourceSkeleton.has_value());
+    REQUIRE(res.sourceSkeleton->validate());
+    REQUIRE(res.sourceSkeleton->sourceFormat == SourceSkeletonFormat::Gltf);
+    REQUIRE(res.sourceSkeleton->coordinateSystem == SourceCoordinateSystem::Gltf);
+    REQUIRE(res.sourceSkeleton->joints.size() == 16); // 15 skin joints + intermediary helper
+    const auto helper = std::find_if(res.sourceSkeleton->joints.begin(), res.sourceSkeleton->joints.end(),
+        [](const SkeletonProfileJoint& joint) { return joint.name == "HeadTwistHelper"; });
+    REQUIRE(helper != res.sourceSkeleton->joints.end());
+    REQUIRE(helper->isHelper);
+    REQUIRE(helper->hasDeformationRole);
+    REQUIRE(helper->hasRestModel);
+    const auto headSource = std::find_if(res.sourceSkeleton->joints.begin(), res.sourceSkeleton->joints.end(),
+        [](const SkeletonProfileJoint& joint) { return joint.name == "Head"; });
+    REQUIRE(headSource != res.sourceSkeleton->joints.end());
+    REQUIRE(headSource->parentIndex == std::distance(res.sourceSkeleton->joints.begin(), helper));
+    REQUIRE_THAT(headSource->restModel.translation.y, WithinAbs(1.8f, 1e-5f));
+    REQUIRE(headSource->hasInverseBindMatrix);
+    REQUIRE_THAT(headSource->inverseBindMatrix[0][0], WithinAbs(1.0f, 1e-5f));
     REQUIRE(res.asset->skinning.size() == 1);
     REQUIRE(res.animations.size() == 2);
     REQUIRE(res.animations[0].displayName == "HeadLift");

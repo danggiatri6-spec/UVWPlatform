@@ -37,6 +37,12 @@ public:
     float durationSeconds = 0.0f;
 
     std::vector<BoneTrack> tracks;
+    // World/model-space displacement extracted from the root bone, consumed separately by the world controller.
+    std::vector<KeyframeVec3> rootMotionTranslations;
+
+    /// Samples cumulative root displacement. Looping clips accumulate cycle displacement for unwrapped time.
+    [[nodiscard]] static glm::vec3 sampleRootMotionTranslation(
+        const AnimationClip& clip, float timeSeconds, bool looping) noexcept;
 
     /// Sample a single track into `inOutTransform` (only channels with keyframes are overwritten).
     static void sampleTrack(
