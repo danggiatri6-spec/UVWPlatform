@@ -104,9 +104,10 @@ private:
     std::string_view text_; std::size_t pos_ = 0;
 };
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
+std::string lower(std::string_view value) {
+    std::string result(value);
+    for (char& c : result) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return result;
 }
 uvw::avatar::BoneID canonicalBone(std::string name) {
     const auto key = lower(std::move(name));
