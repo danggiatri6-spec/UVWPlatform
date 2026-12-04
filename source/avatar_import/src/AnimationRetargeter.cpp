@@ -124,11 +124,11 @@ AnimationRetargetResult AnimationRetargeter::retarget(
     }
 
     uvw::runtime::avatar::AnimationRetargetOptions runtimeOptions;
+    runtimeOptions.rootBoneId = options.rootBoneId;
     runtimeOptions.rootTranslationScale = options.translationScale;
     runtimeOptions.scaleRootTranslation = true;
     runtimeOptions.retargetTranslations = options.retargetTranslations;
-    runtimeOptions.translationReference =
-        uvw::runtime::avatar::TranslationReferenceMode::FirstKey;
+    runtimeOptions.translationReference = options.translationReference;
     runtimeOptions.retargetScales = options.retargetScales;
 
     const auto result = uvw::runtime::avatar::AnimationRetargeter::retarget(
