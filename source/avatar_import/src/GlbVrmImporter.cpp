@@ -285,7 +285,7 @@ std::optional<std::vector<std::uint8_t>> decodeBase64DataUri(
     }
 
     std::vector<std::uint8_t> bytes;
-    int accumulator = 0;
+    std::uint32_t accumulator = 0;
     int bits = -8;
     for (const unsigned char c : uri.substr(comma + 1)) {
         if (c == '=') break;
@@ -779,7 +779,8 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 // glTF morph targets are primitive-local and preserve the primitive's vertex order.
                 // Import POSITION/NORMAL/TANGENT deltas into UVW's mesh-bound MorphTargetData.
                 if (const auto* targets = prim.get("targets"); targets && targets->isArray()) {
-                    const JsonNode* effectiveWeights = m.get("weights");
+                    const JsonNode* meshWeights = m.get("weights");
+                    const JsonNode* nodeWeightsOverride = nullptr;
                     // A glTF node may override its referenced mesh's default morph weights.
                     // The current AvatarAsset mesh model stores one mesh per primitive rather
                     // than multiple node instances, so use the first node instance's override.
@@ -788,7 +789,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             const auto* nodeMesh = node.get("mesh");
                             if (nodeMesh && nodeMesh->asInt(-1) == static_cast<std::int64_t>(currentSourceMeshIndex)) {
                                 if (const auto* nodeWeights = node.get("weights"); nodeWeights && nodeWeights->isArray()) {
-                                    effectiveWeights = nodeWeights;
+                                    nodeWeightsOverride = nodeWeights;
                                 }
                                 break;
                             }
@@ -816,8 +817,13 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         morph.morphId = meshName + "::" + targetName + "::" + std::to_string(meshCounter);
                         morph.category = uvw::asset::MorphCategory::Custom;
                         morph.meshIndex = meshCounter;
-                        if (effectiveWeights && effectiveWeights->isArray()) {
-                            const auto& weights = std::get<JsonArray>(effectiveWeights->data);
+                        const JsonNode* selectedWeights = meshWeights;
+                        if (nodeWeightsOverride && nodeWeightsOverride->isArray() &&
+                            targetIdx < std::get<JsonArray>(nodeWeightsOverride->data).size()) {
+                            selectedWeights = nodeWeightsOverride;
+                        }
+                        if (selectedWeights && selectedWeights->isArray()) {
+                            const auto& weights = std::get<JsonArray>(selectedWeights->data);
                             if (targetIdx < weights.size()) {
                                 morph.defaultWeight = static_cast<float>(weights[targetIdx].asNumber(0.0));
                                 morph.minWeight = std::min(0.0f, morph.defaultWeight);

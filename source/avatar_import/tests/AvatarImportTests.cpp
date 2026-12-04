@@ -337,9 +337,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 7, "componentType": 5126, "count": 3, "type": "VEC3"}
       ],
-      "images": [{"bufferView": 8, "mimeType": "image/png"}],
-      "textures": [{"source": 0}],
-      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 0, "texCoord": 2}}, "normalTexture": {"index": 0}}],
+      "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
+      "textures": [{"source": 0}, {"source": 1}],
+      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}}],
       "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
@@ -408,11 +408,14 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_THAT(res.asset->morphTargets[0].tangentDeltas[2].x, WithinAbs(0.3f, 1e-6f));
     // Node weights override the mesh-level default for the node instance.
     REQUIRE_THAT(res.asset->morphTargets[0].defaultWeight, WithinAbs(0.75f, 1e-6f));
-    REQUIRE(res.asset->resources.size() == 1);
+    REQUIRE(res.asset->resources.size() == 2);
     REQUIRE(res.asset->resources[0].mediaType == "image/png");
     REQUIRE(res.asset->resources[0].byteLength == sizeof(pngBytes));
     REQUIRE(res.asset->resources[0].embeddedData.size() == sizeof(pngBytes));
-    REQUIRE(res.asset->materials[0].baseColorTexture.resourceId == res.asset->resources[0].resourceId);
+    REQUIRE(res.asset->resources[1].mediaType == "image/png");
+    REQUIRE(res.asset->resources[1].byteLength == sizeof(pngBytes));
+    REQUIRE(res.asset->resources[1].embeddedData.size() == sizeof(pngBytes));
+    REQUIRE(res.asset->materials[0].baseColorTexture.resourceId == res.asset->resources[1].resourceId);
     REQUIRE(res.asset->materials[0].baseColorTexture.texCoordSet == 2);
     REQUIRE(res.asset->materials[0].normalTexture.resourceId == res.asset->resources[0].resourceId);
     REQUIRE(AvatarAssetValidator::validate(*res.asset).valid);
