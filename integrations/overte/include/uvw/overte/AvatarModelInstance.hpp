@@ -12,6 +12,11 @@
 #include <uvw/avatar/SkeletonDefinition.hpp>
 #include <uvw/runtime/avatar/RuntimePoseState.hpp>
 
+namespace uvw::runtime::avatar {
+class AnimationPlayer;
+class AvatarInstance;
+}
+
 namespace uvw::overte {
 
 /// Owns one Overte Model and, while attached, the Scene that contains its render items.
@@ -33,7 +38,14 @@ public:
     /// Runtime joint scale changes are rejected because Model::setJointState accepts only rotation/translation.
     [[nodiscard]] bool applyPose(
         const uvw::runtime::avatar::RuntimePoseState& pose,
-        float priority = 1.0f,
+        std::string* errorOut = nullptr);
+
+    /// Advances an existing UVW AnimationPlayer, evaluates the AvatarInstance pose,
+    /// then forwards the sampled local transforms to Overte Rig.
+    [[nodiscard]] bool updateAnimation(
+        uvw::runtime::avatar::AnimationPlayer& player,
+        float deltaSeconds,
+        uvw::runtime::avatar::AvatarInstance& avatar,
         std::string* errorOut = nullptr);
 
 private:
