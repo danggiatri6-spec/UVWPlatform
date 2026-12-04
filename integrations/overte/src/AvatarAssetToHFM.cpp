@@ -109,6 +109,9 @@ bool appendMaterial(
         case uvw::asset::AlphaMode::Blend:
             material.alphaMode = graphics::MaterialKey::OPACITY_MAP_BLEND;
             break;
+        default:
+            material.alphaMode = graphics::MaterialKey::OPACITY_MAP_OPAQUE;
+            break;
     }
     material._material->setOpacityMapMode(material.alphaMode);
     if (source.doubleSided) {
