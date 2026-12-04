@@ -57,10 +57,10 @@ Retargeted rotation keys are hemisphere-corrected against the preceding output k
 
 ## Known limitations / next increment
 
-1. BVH now accepts explicit per-joint source-to-canonical axis correction quaternions and calibrated local rest rotations. BVH OFFSET alone cannot determine bone roll/twist, so automatic axis inference is deliberately not claimed.
-2. The current runtime profile is still keyed by Canonical BoneID and does not yet preserve the complete source joint hierarchy, source bind matrices, or inverse-bind matrices. A follow-up must add a format-independent source skeleton descriptor and distinguish Rest Pose from Skin Bind Pose.
-3. GLB alias mapping improves node-name recognition, but the GLB importer still does not return a complete source skeleton profile to callers. Imported clips still use canonical BoneID tracks.
-4. RootMotionOnly currently filters the animation clip to root translation keys; it does not create a separate extracted root-motion trajectory or apply it to world/entity movement. Runtime ownership and consume-once semantics remain to be designed.
+1. BVH accepts explicit per-joint source-to-canonical axis corrections and calibrated local rest rotations. BVH OFFSET alone cannot determine bone roll/twist, so automatic axis inference is deliberately not claimed.
+2. The import layer now preserves a format-independent source hierarchy and optional inverse-bind matrices. The runtime retarget profile remains Canonical-BoneID keyed; inverse-bind matrices are retained as metadata but are not yet used to solve bind-space retargeting.
+3. GLB import returns the first skin's source skeleton, including helper ancestors, and now retains those helpers in the AvatarAsset skeleton while preserving the original skin.joints index mapping. Animated non-canonical helper channels are not yet baked.
+4. RootMotionOnly extracts translation into a separate cumulative clip track, and AnimationGraphPlayer exposes consume-once displacement. The world/controller layer must apply it; root rotation/yaw extraction is not included.
 5. No local build/test was executed by this change authoring environment. GitHub Actions is the authoritative build/test validation for this branch.
 
 ## Validation
@@ -74,13 +74,13 @@ Pending GitHub Actions on this branch. Do not infer build or test success from s
 - The profile retains the complete ancestor chain for every skin joint, including intermediary non-skin helper nodes, in parent-before-child order.
 - Node rest transforms are decoded from glTF TRS or decomposed from column-major node matrices. The profile records local/model rest transforms, source node indices, canonical mapping, helper/deforming role, and segment lengths in meters.
 - FLOAT MAT4 `inverseBindMatrices` accessors are decoded in glTF skin-joint order and attached to the corresponding source joints. Invalid hierarchy, transforms, or inverse-bind accessors produce diagnostics rather than fabricated metadata.
-- The existing `AvatarAsset` skeleton layout is intentionally unchanged in this increment; the richer source profile preserves helper ancestry for retargeting without changing mesh skin-joint indices.
+- The `AvatarAsset` skeleton now also retains the complete ancestor chain, including intermediary helper nodes. Skin `JOINTS_0` indices continue to address the original `skin.joints` ordering through an explicit node-to-asset-joint map.
 - Import-side retargeting folds static non-canonical helper ancestors into canonical rest transforms and corresponding animation keys before passing the clip to the runtime retargeter. Animated helper-node channels are still not baked; the GLB decoder reports/omits non-canonical channels as before.
 - Tests now cover a helper between Spine and Head, accumulated model-space rest translation, and inverse-bind matrix preservation.
 
 ### Coordinate-frame boundary
 
-The source descriptor explicitly labels glTF as glTF coordinates and does not silently claim that glTF and UVW axes are identical. This increment preserves source-space values and hierarchy. A dedicated, mathematically tested source-to-UVW basis conversion and parent/child frame calibration remains required before claiming universal cross-format retargeting.
+The source descriptor explicitly labels glTF as glTF coordinates and does not silently claim that glTF and UVW axes are identical. This increment preserves source-space values and requires an explicit `sourceToTargetCoordinateRotation` when the source and target bases differ. Per-bone corrections are derived from full model-space rest orientations; automatic coordinate-system inference is not claimed.
 
 
 ### Parent/rest-frame axis conversion
