@@ -213,6 +213,7 @@ built.instance->removeFromScene(&error);
 - `RuntimePoseState::matchesSkeleton(const SkeletonDefinition&)`：比较 joint 数量、名称、父级索引，拒绝同数量但拓扑/顺序不同的 Pose。
 - `AvatarModelInstance` 保存创建时的 deformSkeleton 与 bind scale。
 - `AvatarModelInstance::applyPose(const RuntimePoseState&, ...)`：要求 Model 已加载且可渲染、调用发生在 Model owning thread、Pose 已初始化、Skeleton 名称/顺序/父级完全匹配；检查每个 local TRS 为有限值、rotation 非零，并拒绝相对 bind scale 的运行时 scale 改动；随后逐关节调用 Overte `Model::setJointState` 写入 local rotation / translation。
+- `AvatarModelInstance::updateAnimation(AnimationPlayer&, deltaSeconds, AvatarInstance&)`：推进现有 UVW AnimationPlayer，更新 AvatarInstance Pose，再将采样结果提交给 Overte Rig。调用方须在每帧、Model owning thread 显式调用；尚未接入统一 Performance Scheduler。
 - 增加 RuntimePoseState skeleton identity 单元测试，覆盖“joint 数量相同但名称不同”的拒绝情形。
 
 ### 10.1 重要技术边界
@@ -223,5 +224,5 @@ built.instance->removeFromScene(&error);
 
 ### 10.2 下一步
 1. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、Baker joint mismatch 拒绝、不同 Skeleton 拒绝、scale 改动拒绝。
-2. 将 RuntimePoseState 与现有 AnimationPlayer / AvatarInstance 更新循环接成可持续驱动路径，并避免每帧重复写入未变化关节。
+2. 将每帧更新接入 Avatar Runtime / Performance Scheduler，并增加 dirty-joint 检测，避免每帧重复写入未变化关节。
 3. 完成后再进入 Morph GPU buffers 与贴图上传。
