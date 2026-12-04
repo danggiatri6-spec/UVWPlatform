@@ -230,39 +230,54 @@ std::optional<AccessorSlice> resolveAccessor(
     if (accessorIdx < 0 || static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
 
     const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
+    if (acc.get("sparse")) return std::nullopt;
     const auto viewIdx = acc.get("bufferView") ? acc.get("bufferView")->asInt(-1) : -1;
     if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
 
     const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
-    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
-    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
-    const std::size_t totalOffset = bvOffset + accOffset;
-    if (totalOffset >= bin.size()) return std::nullopt;
+    if (bv.get("buffer") && bv.get("buffer")->asInt(0) != 0) return std::nullopt;
+    const auto viewOffsetRaw = bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0;
+    const auto viewLengthRaw = bv.get("byteLength") ? bv.get("byteLength")->asInt(-1) : -1;
+    const auto accessorOffsetRaw = acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0;
+    const auto countRaw = acc.get("count") ? acc.get("count")->asInt(0) : 0;
+    const auto strideRaw = bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0;
+    if (viewOffsetRaw < 0 || viewLengthRaw < 0 || accessorOffsetRaw < 0 ||
+        countRaw <= 0 || strideRaw < 0) return std::nullopt;
 
     AccessorSlice slice;
-    slice.ptr = bin.data() + totalOffset;
-    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
+    slice.count = static_cast<std::size_t>(countRaw);
     slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
     slice.type = acc.get("type") ? acc.get("type")->asString() : "";
 
-    std::size_t compBytes = 4;
-    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
-    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
-    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
-    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
+    std::size_t componentBytes = 0;
+    if (slice.componentType == 5121) componentBytes = 1;
+    else if (slice.componentType == 5123) componentBytes = 2;
+    else if (slice.componentType == 5125 || slice.componentType == 5126) componentBytes = 4;
+    else return std::nullopt;
 
-    std::size_t numComps = 1;
-    if (slice.type == "VEC2") numComps = 2;
-    else if (slice.type == "VEC3") numComps = 3;
-    else if (slice.type == "VEC4") numComps = 4;
-    else if (slice.type == "MAT4") numComps = 16;
+    std::size_t componentCount = 1;
+    if (slice.type == "VEC2") componentCount = 2;
+    else if (slice.type == "VEC3") componentCount = 3;
+    else if (slice.type == "VEC4") componentCount = 4;
+    else if (slice.type == "MAT4") componentCount = 16;
+    else if (slice.type != "SCALAR") return std::nullopt;
+    const std::size_t elementSize = componentBytes * componentCount;
 
-    const std::size_t elemSize = compBytes * numComps;
-    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
-    slice.stride = (bvStride > 0) ? bvStride : elemSize;
-    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+    const std::size_t viewOffset = static_cast<std::size_t>(viewOffsetRaw);
+    const std::size_t viewLength = static_cast<std::size_t>(viewLengthRaw);
+    const std::size_t accessorOffset = static_cast<std::size_t>(accessorOffsetRaw);
+    if (viewOffset > bin.size() || viewLength > bin.size() - viewOffset ||
+        accessorOffset > viewLength) return std::nullopt;
+
+    slice.stride = strideRaw == 0 ? elementSize : static_cast<std::size_t>(strideRaw);
+    if (slice.stride < elementSize || slice.stride % componentBytes != 0 ||
+        accessorOffset % componentBytes != 0) return std::nullopt;
+    if (slice.count - 1 > (std::numeric_limits<std::size_t>::max() - elementSize) / slice.stride)
         return std::nullopt;
-    }
+    const std::size_t required = (slice.count - 1) * slice.stride + elementSize;
+    if (required > viewLength - accessorOffset) return std::nullopt;
+
+    slice.ptr = bin.data() + viewOffset + accessorOffset;
     return slice;
 }
 
