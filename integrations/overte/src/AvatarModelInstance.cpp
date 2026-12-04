@@ -2,6 +2,8 @@
 
 #include <QThread>
 
+#include <utility>
+
 #include <uvw/overte/AvatarAssetToHFM.hpp>
 
 namespace uvw::overte {
