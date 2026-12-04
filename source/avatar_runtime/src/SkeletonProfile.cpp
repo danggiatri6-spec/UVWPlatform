@@ -8,13 +8,9 @@
 namespace uvw::runtime::avatar {
 namespace {
 
-bool finiteVec3(const glm::vec3& v) noexcept {
-    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-
 bool validOptions(const AnimationRetargetOptions& options) noexcept {
     return options.rootBoneId != uvw::avatar::kInvalidBoneID &&
-        std::isfinite(options.rootTranslationScale) &&
+        std::isfinite(options.rootTranslationScale) && options.rootTranslationScale >= 0.0f &&
         std::isfinite(options.minSegmentScale) &&
         std::isfinite(options.maxSegmentScale) &&
         options.minSegmentScale > 0.0f &&
@@ -61,6 +57,23 @@ bool SkeletonProfile::build(
         }
     }
 
+    std::vector<uvw::avatar::Transform> modelRest;
+    modelRest.reserve(skeleton.jointCount());
+    for (std::size_t i = 0; i < skeleton.jointCount(); ++i) {
+        const auto& joint = skeleton.joint(static_cast<uvw::avatar::JointIndex>(i));
+        if (joint.parentIndex == uvw::avatar::kInvalidJointIndex) {
+            modelRest.push_back(joint.localBindTransform);
+        } else if (joint.parentIndex >= 0 &&
+                   static_cast<std::size_t>(joint.parentIndex) < i) {
+            modelRest.push_back(uvw::avatar::Transform::compose(
+                modelRest[static_cast<std::size_t>(joint.parentIndex)],
+                joint.localBindTransform));
+        } else {
+            if (errorOut) *errorOut = "Skeleton hierarchy is not parent-before-child";
+            return false;
+        }
+    }
+
     candidate._bones.reserve(skeleton.jointCount());
     for (std::size_t i = 0; i < skeleton.jointCount(); ++i) {
         const auto jointIndex = static_cast<uvw::avatar::JointIndex>(i);
@@ -83,11 +96,18 @@ bool SkeletonProfile::build(
         SkeletonProfileBone entry;
         entry.boneId = boneId;
         entry.restLocal = joint.localBindTransform;
-        // The local offset is the segment from this joint's parent to this joint.
-        // A root has no parent segment and therefore uses a neutral length.
-        entry.segmentLengthMeters = joint.parentIndex < 0
-            ? 1.0f
-            : glm::length(joint.localBindTransform.translation);
+        // Measure between this joint and its nearest canonically mapped ancestor.
+        // This deliberately skips source-only helper joints so different helper
+        // hierarchies do not distort limb-length ratios.
+        uvw::avatar::JointIndex ancestor = joint.parentIndex;
+        while (ancestor >= 0 &&
+               binding.findBone(ancestor) == uvw::avatar::kInvalidBoneID) {
+            ancestor = skeleton.joint(ancestor).parentIndex;
+        }
+        entry.segmentLengthMeters = ancestor < 0
+            ? (joint.parentIndex < 0 ? 1.0f : glm::length(modelRest[i].translation))
+            : glm::length(modelRest[i].translation -
+                modelRest[static_cast<std::size_t>(ancestor)].translation);
         if (!std::isfinite(entry.segmentLengthMeters)) {
             if (errorOut) *errorOut = "Mapped joint has a non-finite segment length: " + joint.name;
             return false;
