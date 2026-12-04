@@ -1,0 +1,119 @@
+diff --git a/libraries/model-networking/src/model-networking/ModelCache.h b/libraries/model-networking/src/model-networking/ModelCache.h
+index 0000000..0000000 100644
+--- a/libraries/model-networking/src/model-networking/ModelCache.h
++++ b/libraries/model-networking/src/model-networking/ModelCache.h
+@@ -170,6 +170,13 @@ public:
+                                                            const GeometryMappingPair& mapping =
+                                                                  GeometryMappingPair(QUrl(), QVariantHash()),
+                                                            const QUrl& textureBaseUrl = QUrl());
++
++    // Creates an owned Geometry from an already-baked in-memory HFM model.
++    // The returned Geometry is independent of the temporary GeometryResource.
++    // Must be called on the ModelCache owning thread after renderer dependencies initialize.
++    Geometry::Pointer createGeometryFromProcessedHFMModel(
++        const HFMModel::Pointer& hfmModel,
++        const MaterialMapping& materialMapping,
++        const QUrl& textureBaseUrl = QUrl());
+ 
+ protected:
+     friend class GeometryResource;
+diff --git a/libraries/model-networking/src/model-networking/ModelCache.cpp b/libraries/model-networking/src/model-networking/ModelCache.cpp
+index 0000000..0000000 100644
+--- a/libraries/model-networking/src/model-networking/ModelCache.cpp
++++ b/libraries/model-networking/src/model-networking/ModelCache.cpp
+@@ -400,6 +400,25 @@ GeometryResource::Pointer ModelCache::getCollisionGeometryResource(const QUrl& u
+     return resource;
+ }
+ 
++Geometry::Pointer ModelCache::createGeometryFromProcessedHFMModel(
++    const HFMModel::Pointer& hfmModel,
++    const MaterialMapping& materialMapping,
++    const QUrl& textureBaseUrl) {
++    if (!hfmModel || hfmModel->meshes.empty() || hfmModel->joints.empty()) {
++        return {};
++    }
++
++    auto resource = QSharedPointer<GeometryResource>(
++        new GeometryResource(QUrl("uvw-memory://geometry"), _modelLoader),
++        &GeometryResource::deleter);
++    resource->_textureBaseURL = textureBaseUrl;
++    resource->setGeometryDefinition(hfmModel, materialMapping);
++
++    if (!resource->isHFMModelLoaded()) {
++        return {};
++    }
++
++    return std::make_shared<Geometry>(*resource);
++}
++
+ const QVariantMap Geometry::getTextures() const {
+     QVariantMap textures;
+     for (const auto& material : _materials) {
+diff --git a/libraries/render-utils/src/Model.h b/libraries/render-utils/src/Model.h
+index 0000000..0000000 100644
+--- a/libraries/render-utils/src/Model.h
++++ b/libraries/render-utils/src/Model.h
+@@ -101,6 +101,11 @@ public:
+     /// Sets the URL of the model to render.
+     // Should only be called from the model's rendering thread to avoid access violations of changed geometry.
+     Q_INVOKABLE virtual void setURL(const QUrl& url);
++
++    // Installs a prepared in-memory Geometry without starting a URL/resource request.
++    // Call on this Model's owning thread before adding the Model to a Scene.
++    // The Model takes its own Geometry/material copy; the caller may release its pointer.
++    bool setGeometryFromMemory(const Geometry::Pointer& geometry);
++
+     const QUrl& getURL() const { return _url; }
+ 
+     // new Scene/Engine rendering support
+diff --git a/libraries/render-utils/src/Model.cpp b/libraries/render-utils/src/Model.cpp
+index 0000000..0000000 100644
+--- a/libraries/render-utils/src/Model.cpp
++++ b/libraries/render-utils/src/Model.cpp
+@@ -1348,6 +1348,39 @@ void Model::setURL(const QUrl& url) {
+     onInvalidate();
+ }
+ 
++bool Model::setGeometryFromMemory(const Geometry::Pointer& geometry) {
++    if (QThread::currentThread() != thread() || _addedToScene ||
++        !_modelMeshRenderItems.empty() || !_modelMeshRenderItemsMap.empty()) {
++        return false;
++    }
++
++    if (!geometry || !geometry->isHFMModelLoaded()) {
++        return false;
++    }
++
++    const auto& hfmModel = geometry->getHFMModel();
++    if (hfmModel.meshes.empty() || hfmModel.joints.empty()) {
++        return false;
++    }
++
++    // Disconnect any pending URL-backed resource before replacing the geometry.
++    _renderWatcher.setResource({});
++    _needsReload = true;
++    _visualGeometryRequestFailed = false;
++    _needsFixupInScene = true;
++    invalidCalculatedMeshBoxes();
++    deleteGeometry();
++
++    // Geometry owns the processed HFM model, baked graphics meshes, mesh parts,
++    // and material instances. Copy it so the Model has an independent lifetime.
++    _renderGeometry = std::make_shared<Geometry>(*geometry);
++    _url = QUrl("uvw-memory://avatar");
++    _rig.initFlow(false);
++    onInvalidate();
++    updateGeometry();
++
++    return isLoaded() && _meshStates.size() == static_cast<size_t>(hfmModel.meshes.size());
++}
++
+ void Model::loadURLFinished(bool success) {
+     if (!success) {
+         _visualGeometryRequestFailed = true;
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..0000000 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,6 @@
