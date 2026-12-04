@@ -53,7 +53,7 @@ enum class TranslationReferenceMode : std::uint8_t {
     RestPose = 0,   ///< Keys contain absolute local translations (glTF-style).
     FirstKey = 1,   ///< Keys contain offsets from the first sample (common BVH-style).
     RootMotionOnly = 2, ///< Transfer translation on rootBoneId only.
-    Disabled = 3    ///< Do not transfer translation channels..
+    Disabled = 3    ///< Do not transfer translation channels.
 };
 
 struct AnimationRetargetOptions {
