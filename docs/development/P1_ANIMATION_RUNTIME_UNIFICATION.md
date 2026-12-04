@@ -89,6 +89,21 @@ Production animation types and runtime ownership are now:
 
 The former `modules/avatar-animation` code remains a standalone prototype/test slice only. It is not the production AvatarInstance animation API and must not become a second live pose owner. Follow-up work should either turn it into import/authoring tooling over the canonical runtime types or retire it after downstream consumers are migrated.
 
+## Overte pose bridge status
+
+The existing source tree already contains an unverified host-side bridge entry point:
+`uvw::overte::AvatarModelInstance::applyPose(const RuntimePoseState&)`. Its current implementation reads the canonical local transforms and forwards rotation/translation to Overte `Model::setJointState` on the Model owning thread. It rejects runtime scale changes because this Overte API path only accepts rotation and translation.
+
+The intended call sequence is therefore:
+
+```cpp
+if (animationPlayer.update(deltaSeconds, avatarInstance)) {
+    overteModelInstance.applyPose(avatarInstance.poseState(), 1.0f, &error);
+}
+```
+
+This is a source-level integration path only. The optional Overte adapter target and host patches have not yet been compiled against the pinned Overte checkout, and no live Scene motion has been demonstrated.
+
 ## Not yet claimed
 
 - No real MakeHuman/VRM animation asset has yet been played through this graph.
@@ -99,11 +114,11 @@ The former `modules/avatar-animation` code remains a standalone prototype/test s
 
 ## Validation results (2026-12-04)
 
-<https://github.com/danggiatri6-spec/uvw/actions/runs/47364857963>
+<https://github.com/danggiatri6-spec/uvw/actions/runs/47366357665>
 
 - Ubuntu: dependency install, full `source/` configure, build, and CTest — **passed**.
 - Windows Server 2025 / MSVC: vcpkg dependency install, full `source/` configure, build, and CTest — **passed**.
-- Both platforms ran the complete current Avatar workspace test suite (5 CTest targets).
+- Both platforms ran the complete current Avatar workspace test suite (5 CTest targets), including the new graph playback clock/speed test.
 - Added `source/vcpkg-configuration.json` with a pinned vcpkg registry baseline so Windows dependency installation is reproducible.
 - The first Windows test attempt exposed an old test fixture writing to the developer-specific `K:/UVW/temp` path. Replaced it with `std::filesystem::temp_directory_path()`; the subsequent Windows and Ubuntu runs both passed.
 
