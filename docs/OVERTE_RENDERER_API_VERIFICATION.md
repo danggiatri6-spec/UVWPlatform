@@ -96,3 +96,26 @@ Overte 的 `setBlendshapeBuffer` 接收 GPU Buffer 映射和每个 mesh 的顶�
 - 尚未验证骨骼动画和 GPU Morph。
 
 下一阶段只有在固定版本 Overte 源码可供编译和集成后，才进入真实后端实现。
+
+
+## 6. HFM / Geometry 初始化链的进一步核验
+
+继续检查了 Overte 的 `HFM.h`、`ModelCache.h` 和 `ModelCache.cpp`：
+
+- `HFMModel` 是 Overte 的中间模型结构，包含 `joints`、`meshes`、`materials`、`jointIndices` 等。
+- `HFMMesh` 包含顶点、法线、切线、颜色、UV、`clusterIndices`、`clusterWeights`、`clusters` 和 `blendshapes`。
+- `HFMCluster` 保存 `jointIndex`、`inverseBindMatrix` 和 `inverseBindTransform`。
+- `HFMBlendshape` 保存受影响顶点 `indices` 与顶点/法线/切线增量。
+- `ModelCache.cpp` 的现有加载链是：字节数据 → `ModelLoader::load` → serializer 生成 HFMModel → `baker::Baker::run()` → `GeometryResource::setGeometryDefinition()` → Geometry meshes / NetworkMaterials。
+- `GeometryResource::setGeometryDefinition` 在 `ModelCache.h` 中是 `protected`，并声明为 `Q_INVOKABLE`；`ModelCache` 是其 friend。它不是可供外部 Avatar Backend 随意调用的公开 API。
+- `Model` 的 `_renderWatcher` / `_renderGeometry` 属于其内部资源生命周期；Model 的正常路径通过 URL 与 GeometryResourceWatcher 装载资源。没有证据表明存在公开的“从内存 HFMModel 直接设置 Model Geometry”方法。
+
+### 6.1 对实现路线的修订
+
+这进一步说明，**“AvatarAsset → HFMModel → Model::addToScene”并非仅写一个转换函数就能完成**。还需要一个受支持的 Geometry 注入入口。候选方案按优先级：
+
+1. **在 Overte fork 中增加受控的 in-memory Geometry/Model 初始化 API**：尽量复用现有 Model、GeometryResource、Baker、NetworkMaterial 和 Render Item 管线；接口需由 Overte 宿主侧定义，避免绕过资源生命周期。
+2. **扩展 ModelLoader / Serializer 管线**：让 UVW AvatarAsset 通过正式 serializer/loader 路径进入 HFM/Baker/GeometryResource。需验证是否能不经临时文件/网络 URL 传递内存数据。
+3. **自定义 Render Payload**：仅当上述两条路线证明不可行时考虑；这将复制更多 Overte 内部工作，不作为首选。
+
+本次核验未改动 Overte 官方仓库，也未提交任何 Overte 源码补丁。
