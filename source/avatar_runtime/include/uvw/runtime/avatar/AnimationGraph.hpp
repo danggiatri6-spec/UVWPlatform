@@ -55,4 +55,12 @@ using AnimationLocalPose = std::vector<uvw::avatar::Transform>;
     const AnimationLocalPose& bindPose,
     AnimationLocalPose& output);
 
+/// Evaluates the graph's blended cumulative root displacement at unwrapped playback time.
+[[nodiscard]] bool evaluateAnimationGraphRootMotion(
+    const AnimationGraph& graph,
+    const std::vector<std::shared_ptr<const AnimationClip>>& clips,
+    float unwrappedTimeSeconds,
+    bool looping,
+    glm::vec3& output);
+
 } // namespace uvw::runtime::avatar
