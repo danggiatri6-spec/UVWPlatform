@@ -138,7 +138,7 @@ bool AvatarModelInstance::applyPose(
 
     constexpr float kScaleTolerance = 1.0e-4f;
     for (std::size_t i = 0; i < pose.jointCount(); ++i) {
-        const auto& transform = pose.poseBuffer().localTransform(static_cast<uvw::avatar::JointIndex>(i));
+        const auto& transform = pose.localTransform(static_cast<uvw::avatar::JointIndex>(i));
         if (!finite(transform.translation) || !finite(transform.rotation) || !finite(transform.scale)) {
             setError(errorOut, "RuntimePoseState contains a non-finite local transform.");
             return false;
