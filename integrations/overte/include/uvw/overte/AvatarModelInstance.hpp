@@ -65,7 +65,7 @@ struct AvatarModelInstanceResult {
     }
 };
 
-/// Builds and installs a static/bind-pose AvatarAsset into a fresh Overte Model.
+/// Builds and installs an AvatarAsset into a fresh Overte Model, initially in bind pose.
 /// The caller controls when the returned instance is added to a Scene.
 [[nodiscard]] AvatarModelInstanceResult createAvatarModelInstance(
     ModelCache& modelCache,
