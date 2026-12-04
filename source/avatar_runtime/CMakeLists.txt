@@ -20,6 +20,7 @@ add_library(uvw_avatar_runtime STATIC
     src/RuntimeMorphEvaluator.cpp
     src/RuntimeMorphState.cpp
     src/RuntimePoseState.cpp
+    src/SkeletonProfile.cpp
     src/SkinPackage.cpp
 )
 
