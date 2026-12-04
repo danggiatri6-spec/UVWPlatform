@@ -167,3 +167,37 @@ TEST_CASE("Retargeter folds static intermediary helper rest transforms into cano
     REQUIRE(std::abs(glm::dot(output.rotations.back().value, expected)) ==
         Catch::Approx(1.0f).margin(1.0e-4f));
 }
+
+TEST_CASE("RootMotionOnly extracts root translation into a separate target-model-space track", "[import][retarget][root_motion]") {
+    SkeletonProfile source;
+    SkeletonProfileJoint hips;
+    hips.name = "Hips";
+    hips.canonicalBoneId = CanonicalBones::Hips;
+    source.joints.push_back(hips);
+    REQUIRE(source.validate());
+
+    uvw::runtime::avatar::AnimationClip clip;
+    clip.clipId = "root-walk";
+    clip.displayName = "Root Walk";
+    clip.durationSeconds = 1.0f;
+    uvw::runtime::avatar::BoneTrack track;
+    track.targetBoneId = CanonicalBones::Hips;
+    track.translations = {
+        {0.0f, glm::vec3(0, 0, 0)},
+        {1.0f, glm::vec3(0, 0.5f, 0)}
+    };
+    clip.tracks.push_back(track);
+
+    AnimationRetargetOptions options;
+    options.translationReference = uvw::runtime::avatar::TranslationReferenceMode::RootMotionOnly;
+    const auto target = makeTargetAvatar();
+    const auto result = AnimationRetargeter{}.retarget(clip, source, target, options);
+    REQUIRE(result.success);
+    REQUIRE(result.animation.tracks.empty());
+    REQUIRE(result.animation.rootMotionTranslations.size() == 2);
+    REQUIRE(result.animation.rootMotionTranslations.front().value == glm::vec3(0.0f));
+    REQUIRE(result.animation.rootMotionTranslations.back().value.x == Catch::Approx(0.0f).margin(1e-5f));
+    REQUIRE(result.animation.rootMotionTranslations.back().value.y == Catch::Approx(0.5f).margin(1e-5f));
+    REQUIRE(result.animation.rootMotionTranslations.back().value.z == Catch::Approx(0.0f).margin(1e-5f));
+    REQUIRE(uvw::runtime::avatar::validateAnimationClip(result.animation));
+}
