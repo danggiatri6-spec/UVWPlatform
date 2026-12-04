@@ -244,7 +244,7 @@
 - **版本化 host overlay**：`integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch`；应用脚本：`integrations/overte/scripts/apply-inmemory-geometry-patch.ps1`。
 - **新增宿主接口**：`ModelCache::createGeometryFromProcessedHFMModel`（通过 `ModelCache` 的 friend 权限复用 `GeometryResource::setGeometryDefinition`，并返回独立 Geometry 所有权）与 `Model::setGeometryFromMemory`（在 Model 所属线程、Scene 注册前安装 Geometry，断开 URL watcher 并复制资源状态）。
 - **当前状态**：补丁已提交到 UVW GitHub；尚未在本地 Overte 工作树应用、编译或运行。它只解决 Geometry/Model 内存注入入口，不包含 UVW-to-HFM 转换器，不代表 Avatar 已显示。
-- **下一步**：Antigravity 在干净的固定版本 Overte 工作树应用补丁，编译 `model-networking` / `render-utils`（必要时完整宿主构建），并验证 Geometry 创建、Model 安装、Scene add/remove 与资源释放。通过后开发静态 Avatar 的 UVW-to-HFM 转换和真实场景显示。
+- **下一步**：本地宿主验证按用户决定暂缓；远程代码已继续完成 AvatarAsset-to-HFM、Model/Scene 生命周期与 skeleton/LBS cluster remap。后续集中验证时再应用补丁、编译 `uvw_overte_avatar_adapter` / `model-networking` / `render-utils`，并验证真实 Scene 显示与资源释放。
 
 ### Spike 1 验收状态
 - [ ] Overte 补丁可在指定 commit 上 `git apply --check` 并成功应用。
@@ -263,17 +263,17 @@
   - `integrations/overte/include/uvw/overte/AvatarAssetToHFM.hpp`
   - `integrations/overte/src/AvatarAssetToHFM.cpp`
   - `integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch`
-- **实现范围**：从 UVW AvatarAsset 检查顶点/索引/属性数据，建立 HFM Mesh parts、材质标量、合成静态 root joint 和 identity cluster；随后调用 Overte `baker::Baker`，输出处理后的 HFMModel 与 MaterialMapping。
-- **宿主接线**：Overte CMake 可选目标 `uvw::overte_avatar_adapter`；通过 `-DUVW_SOURCE_ROOT=<UVW仓库路径>` 启用。应用脚本现在会按顺序预检并应用 Geometry 注入补丁与静态适配器目标补丁。
-- **明确未完成**：真实 deformSkeleton/skin weights、Morph GPU buffers、纹理上传、服装/Appearance、Model/Scene 生命周期封装和真实场景显示。
-- **验证状态**：本轮只提交远程代码与文档；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
-- **下一步**：开发 Model/Scene 生命周期封装和静态适配器宿主测试；随后实现 per-mesh cluster remap 与 LBS 蒙皮。等闭环达到阶段验收条件后再集中本地验证。
+- **实现范围**：从 UVW AvatarAsset 检查顶点/索引/属性及 Submesh 完整覆盖，建立 HFM Mesh parts、PBR 标量材质；映射 deformSkeleton、BindPose、每 Mesh joint-to-cluster remap 与四权重 LBS，调用 Overte `baker::Baker` 输出已处理 HFMModel / MaterialMapping。
+- **宿主接线**：Overte CMake 可选目标 `uvw::overte_avatar_adapter`；通过 `-DUVW_SOURCE_ROOT=<UVW仓库路径>` 启用。该目标包含 AvatarAsset 转换器和 Model/Scene 生命周期封装，并链接 `model-baker`、`model-networking`、`render-utils`。应用脚本按顺序预检并应用两个 host patch。
+- **明确未完成**：运行时 Pose 更新、Morph GPU buffers、纹理上传、服装/Appearance 与真实场景显示。
+- **验证状态**：远程源码与文档已提交；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
+- **下一步**：补齐宿主自动化测试，接入运行时 Pose 更新，再实现 Morph / 贴图；等闭环达到阶段验收条件后再集中本地验证。
 
 
 ### Milestone 2A-4 增量记录（续）：静态 Avatar Model / Scene 生命周期封装
 
 - **新增**：`integrations/overte/include/uvw/overte/AvatarModelInstance.hpp` 与 `integrations/overte/src/AvatarModelInstance.cpp`。
-- **闭环代码路径**：`AvatarAsset` → 静态 HFM 转换 → Overte Baker → ModelCache 内存 Geometry 工厂 → 新 Model 内存安装 → Scene add/remove 与事务提交。
+- **闭环代码路径**：`AvatarAsset` → HFM joints / per-mesh LBS clusters / materials / Mesh parts → Overte Baker → ModelCache 内存 Geometry 工厂 → 新 Model 内存安装 → Scene add/remove 与事务提交。新 Model 当前以 bind pose 初始化。
 - **线程约束**：创建过程要求在 ModelCache 所属线程；Model 的 add/remove 要求在 Model 所属线程；跨线程调用明确失败，不隐式切换线程。
 - **资源约束**：实例析构不隐式修改 Scene；调用方必须先显式 removeFromScene，再释放实例。
 - **CMake**：`uvw::overte_avatar_adapter` 目标现在包含转换器与 Model/Scene 封装两个源文件，并显式链接 Overte `model-baker`、`model-networking`、`render-utils`。
@@ -285,6 +285,6 @@
 - **Skeleton 映射**：从 UVW `deformSkeleton` 生成 Overte HFMJoint 层级、local TRS、bind model matrices、jointIndices 与 bind extents；缺失/过期 BindPose 时，在不修改源 AvatarAsset 的前提下由 SkeletonDefinition 重建局部副本。
 - **Skinning 映射**：按 Mesh 收集实际使用的非 root joints，生成局部 cluster 列表；每顶点 CSR influences 聚合重复 JointIndex，排序并保留最强 4 个，归一化后量化为 Overte 的 4×uint16 cluster index/weight。
 - **Mesh 展开一致性**：按 SubmeshRange 展开共享顶点时同步复制对应 skinning 数据；无 SkinningData 的 Mesh 在有 skeleton 的模型中绑定到 root joint。
-- **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false)，匹配 Overte OBJ 静态路径。
+- **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
 - **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
 - **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
