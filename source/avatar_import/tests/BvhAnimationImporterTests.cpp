@@ -7,6 +7,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <uvw/import/BvhAnimationImporter.hpp>
+#include <uvw/import/AnimationRetargeter.hpp>
 #include <uvw/import/CanonicalBoneMapper.hpp>
 #include <uvw/avatar/CanonicalBoneTable.generated.hpp>
 
