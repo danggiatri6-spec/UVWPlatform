@@ -1,0 +1,38 @@
+name: Avatar Animation Runtime CI
+
+on:
+  push:
+    branches:
+      - feature/animation-runtime-core
+  pull_request:
+    branches:
+      - feature/avatar-render-bridge-core
+    paths:
+      - "modules/avatar-animation/**"
+      - "docs/development/animation-runtime.md"
+      - ".github/workflows/avatar-animation-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S modules/avatar-animation -B build/avatar-animation -DUVW_ANIMATION_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build/avatar-animation --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build/avatar-animation -C Release --output-on-failure
