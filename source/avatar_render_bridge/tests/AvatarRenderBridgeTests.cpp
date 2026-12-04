@@ -39,6 +39,10 @@ public:
     bool updateExpressionWeights(RenderAvatarHandle handle, std::span<const RenderExpressionWeight> weights, std::string&) override {
         lastHandle = handle;
         lastExpressionCount = weights.size();
+        if (!weights.empty()) {
+            lastExpressionId = weights.front().expressionId;
+            lastExpressionWeight = weights.front().weight;
+        }
         ++expressionCalls;
         return allowUpdate;
     }
@@ -51,6 +55,8 @@ public:
     RenderAvatarHandle nextHandle = 1;
     RenderAvatarHandle lastHandle = 0;
     RenderAvatarHandle lastDestroyedHandle = 0;
+    std::string lastExpressionId;
+    float lastExpressionWeight = 0.0f;
     std::size_t lastMeshCount = 0;
     std::size_t lastPoseMatrixCount = 0;
     std::size_t lastMorphCount = 0;
@@ -64,7 +70,7 @@ public:
     bool allowUpdate = true;
 };
 
-std::shared_ptr<const AvatarAsset> makeStaticAvatar() {
+std::shared_ptr<AvatarAsset> makeStaticAvatar() {
     auto asset = std::make_shared<AvatarAsset>();
     asset->identity.avatarUuid = "uvw-render-bridge-static-test";
     asset->metadata.displayName = "Static External Avatar";
@@ -81,6 +87,20 @@ std::shared_ptr<const AvatarAsset> makeStaticAvatar() {
     mesh.recomputeBoundingBox();
     asset->meshes.push_back(mesh);
 
+    MorphTargetData smile;
+    smile.morphId = "face.smile";
+    smile.name = "Face Smile";
+    smile.category = MorphCategory::Expression;
+    smile.meshIndex = 0;
+    smile.positionDeltas = {{0.0f, 0.01f, 0.0f}, {0.0f, 0.01f, 0.0f}, {0.0f, 0.01f, 0.0f}};
+    asset->morphTargets.push_back(smile);
+
+    LogicalExpression expression;
+    expression.expressionId = "smile";
+    expression.displayName = "Smile";
+    expression.bindings = {{"face.smile", 1.0f}};
+    asset->expressions.push_back(expression);
+
     return asset;
 }
 
@@ -89,9 +109,13 @@ std::shared_ptr<const AvatarAsset> makeStaticAvatar() {
 TEST_CASE("Bridge attaches, synchronizes, and detaches a static external Avatar") {
     RecordingBackend backend;
     AvatarRenderBridge bridge(backend);
-    auto instance = AvatarInstance::create(makeStaticAvatar());
+    auto asset = makeStaticAvatar();
+    auto instance = AvatarInstance::create(asset);
 
     REQUIRE(instance.isReady());
+    REQUIRE(instance.morphState().setMorphWeight("face.smile", 0.2f));
+    REQUIRE(instance.morphState().setExpressionWeight("smile", 0.65f));
+
     REQUIRE(bridge.attach(instance) == BridgeResult::Success);
     REQUIRE(bridge.isAttached(instance.id()));
     REQUIRE(bridge.attachedCount() == 1);
@@ -102,9 +126,11 @@ TEST_CASE("Bridge attaches, synchronizes, and detaches a static external Avatar"
     REQUIRE(backend.poseCalls == 1);
     REQUIRE(backend.lastPoseMatrixCount == 0); // Static external asset has no skeleton.
     REQUIRE(backend.morphCalls == 1);
-    REQUIRE(backend.lastMorphCount == 0);
+    REQUIRE(backend.lastMorphCount == 1);
     REQUIRE(backend.expressionCalls == 1);
-    REQUIRE(backend.lastExpressionCount == 0);
+    REQUIRE(backend.lastExpressionCount == 1);
+    REQUIRE(backend.lastExpressionId == "smile");
+    REQUIRE(backend.lastExpressionWeight == 0.65f);
 
     REQUIRE(bridge.detach(instance.id()) == BridgeResult::Success);
     REQUIRE_FALSE(bridge.isAttached(instance.id()));
