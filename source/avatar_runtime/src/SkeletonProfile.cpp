@@ -222,7 +222,7 @@ AnimationRetargetResult AnimationRetargeter::retarget(
             }
         }
 
-        if (options.retargetTranslations) {
+        if (options.retargetTranslations && !sourceTrack.translations.empty()) {
             float ratio = 1.0f;
             const bool isRoot = sourceTrack.targetBoneId == options.rootBoneId;
             if (isRoot) {
