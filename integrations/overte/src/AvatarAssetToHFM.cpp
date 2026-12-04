@@ -178,6 +178,36 @@ bool appendMesh(
             "Mesh '" + source.name + "' has no submesh ranges; one default material part was synthesized.");
     }
 
+    std::vector<std::uint8_t> coveredIndices(source.indices.size(), 0);
+    for (std::size_t rangeIndex = 0; rangeIndex < ranges.size(); ++rangeIndex) {
+        const auto& range = ranges[rangeIndex];
+        const std::size_t begin = range.indexOffset;
+        const std::size_t count = range.indexCount;
+        if (count == 0 || (count % 3) != 0 || begin + count > source.indices.size()) {
+            setError(result, "Mesh " + std::to_string(meshIndex) +
+                " has an invalid triangle submesh range at index " + std::to_string(rangeIndex) + ".");
+            return false;
+        }
+        if (range.materialIndex >= materialCount) {
+            setError(result, "Mesh " + std::to_string(meshIndex) +
+                " submesh references an out-of-range material.");
+            return false;
+        }
+        for (std::size_t index = begin; index < begin + count; ++index) {
+            if (coveredIndices[index] != 0) {
+                setError(result, "Mesh " + std::to_string(meshIndex) +
+                    " has overlapping submesh index ranges.");
+                return false;
+            }
+            coveredIndices[index] = 1;
+        }
+    }
+    if (std::any_of(coveredIndices.begin(), coveredIndices.end(), [](std::uint8_t covered) { return covered == 0; })) {
+        setError(result, "Mesh " + std::to_string(meshIndex) +
+            " has indices not assigned to any submesh.");
+        return false;
+    }
+
     HFMMesh mesh;
     mesh.meshIndex = static_cast<unsigned int>(meshIndex);
     mesh.modelTransform = glm::mat4(1.0f);
