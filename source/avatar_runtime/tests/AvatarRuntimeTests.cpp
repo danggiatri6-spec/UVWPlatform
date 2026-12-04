@@ -11,6 +11,7 @@
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
 #include "uvw/runtime/avatar/SkinPackage.hpp"
+#include "uvw/runtime/avatar/RuntimePoseState.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
 static_assert(!std::is_copy_assignable_v<uvw::runtime::avatar::AvatarInstance>);
@@ -179,6 +180,23 @@ TEST_CASE("1-6, 12. Two AvatarInstances share read-only AvatarAsset with full st
     REQUIRE(instB.isReady());
     REQUIRE(instB.hasValidAsset());
     REQUIRE(instB.poseState().evaluateModelPose());
+}
+
+TEST_CASE("RuntimePoseState rejects a different skeleton with the same joint count", "[runtime][pose][skeleton]") {
+    const auto asset = makeSharedTestAsset();
+    RuntimePoseState pose;
+    REQUIRE(pose.initialize(asset));
+    REQUIRE(pose.matchesSkeleton(asset->deformSkeleton));
+
+    SkeletonDefinition reorderedOrRenamed;
+    const auto& joints = asset->deformSkeleton.joints();
+    for (std::size_t i = 0; i < joints.size(); ++i) {
+        const std::string name = (i == 0) ? "NotHips" : joints[i].name;
+        reorderedOrRenamed.addJoint(name, joints[i].parentIndex, joints[i].localBindTransform);
+    }
+
+    REQUIRE(reorderedOrRenamed.jointCount() == pose.jointCount());
+    REQUIRE_FALSE(pose.matchesSkeleton(reorderedOrRenamed));
 }
 
 TEST_CASE("7. Invalid or null AvatarAsset properly reports error", "[runtime][lifecycle]") {
