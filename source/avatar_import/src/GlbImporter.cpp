@@ -580,51 +580,70 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                 }
             }
 
-            // Preserve the existing AvatarAsset skeleton layout; the richer source profile above retains intermediary nodes.
-            // Add Skin joints in parent-first order where a direct parent is itself a Skin joint.
-            std::vector<std::int64_t> remaining = skinJointNodes;
-            while (!remaining.empty()) {
-                bool progressed = false;
-                std::vector<std::int64_t> nextRemaining;
-                for (const auto nodeIdx : remaining) {
-                    if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodeArr.size()) continue;
-                    const auto pIt = parentNodeMap.find(nodeIdx);
-                    const bool parentIsSkinJoint = pIt != parentNodeMap.end() && skinJointSet.contains(pIt->second);
-                    uvw::avatar::JointIndex parentJoint = uvw::avatar::kInvalidJointIndex;
-                    if (parentIsSkinJoint) {
-                        const auto jIt = nodeToJoint.find(pIt->second);
-                        if (jIt == nodeToJoint.end()) { nextRemaining.push_back(nodeIdx); continue; }
-                        parentJoint = jIt->second;
+            if (sourceSkeleton.has_value()) {
+                // Keep helper nodes in the actual AvatarAsset hierarchy too. Skin JOINTS
+                // still index skinJointNodes; nodeToJoint maps those nodes to their
+                // corresponding asset joints regardless of helper nodes between them.
+                std::vector<uvw::avatar::JointIndex> profileToAssetJoint;
+                profileToAssetJoint.reserve(sourceSkeleton->joints.size());
+                for (const auto& sourceJoint : sourceSkeleton->joints) {
+                    const auto parentJoint = sourceJoint.parentIndex < 0
+                        ? uvw::avatar::kInvalidJointIndex
+                        : profileToAssetJoint[static_cast<std::size_t>(sourceJoint.parentIndex)];
+                    const auto assetJoint = builder.addJoint(
+                        sourceJoint.name, parentJoint, sourceJoint.restLocal);
+                    profileToAssetJoint.push_back(assetJoint);
+                    nodeToJoint[sourceJoint.sourceIndex] = assetJoint;
+                    if (sourceJoint.canonicalBoneId != uvw::avatar::kInvalidBoneID) {
+                        builder.bindCanonicalBone(sourceJoint.canonicalBoneId, assetJoint);
                     }
-                    const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
-                    uvw::avatar::Transform tx;
-                    if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
-                        const auto& values = std::get<JsonArray>(tr->data);
-                        if (values.size() >= 3) tx.translation = {static_cast<float>(values[0].asNumber()),
-                            static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())};
-                    }
-                    if (const auto* rt = nObj.get("rotation"); rt && rt->isArray()) {
-                        const auto& values = std::get<JsonArray>(rt->data);
-                        if (values.size() >= 4) tx.rotation = glm::normalize(glm::quat(
-                            static_cast<float>(values[3].asNumber(1.0)), static_cast<float>(values[0].asNumber()),
-                            static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())));
-                    }
-                    if (const auto* sc = nObj.get("scale"); sc && sc->isArray()) {
-                        const auto& values = std::get<JsonArray>(sc->data);
-                        if (values.size() >= 3) tx.scale = {static_cast<float>(values[0].asNumber(1.0)),
-                            static_cast<float>(values[1].asNumber(1.0)), static_cast<float>(values[2].asNumber(1.0))};
-                    }
-                    const std::string jName = nObj.get("name")
-                        ? nObj.get("name")->asString("Joint_" + std::to_string(nodeIdx))
-                        : "Joint_" + std::to_string(nodeIdx);
-                    const auto jIdx = builder.addJoint(jName, parentJoint, tx);
-                    nodeToJoint[nodeIdx] = jIdx;
-                    if (const auto bid = matchCanonicalBoneByName(jName); bid != uvw::avatar::kInvalidBoneID)
-                        builder.bindCanonicalBone(bid, jIdx);
-                    progressed = true;
                 }
-                if (!progressed) break;
-                remaining = std::move(nextRemaining);
+            } else {
+                // Fallback for malformed source hierarchies: retain the legacy skin-joint import.
+                std::vector<std::int64_t> remaining = skinJointNodes;
+                while (!remaining.empty()) {
+                    bool progressed = false;
+                    std::vector<std::int64_t> nextRemaining;
+                    for (const auto nodeIdx : remaining) {
+                        if (nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodeArr.size()) continue;
+                        const auto pIt = parentNodeMap.find(nodeIdx);
+                        const bool parentIsSkinJoint = pIt != parentNodeMap.end() && skinJointSet.contains(pIt->second);
+                        uvw::avatar::JointIndex parentJoint = uvw::avatar::kInvalidJointIndex;
+                        if (parentIsSkinJoint) {
+                            const auto jIt = nodeToJoint.find(pIt->second);
+                            if (jIt == nodeToJoint.end()) { nextRemaining.push_back(nodeIdx); continue; }
+                            parentJoint = jIt->second;
+                        }
+                        const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
+                        uvw::avatar::Transform tx;
+                        if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
+                            const auto& values = std::get<JsonArray>(tr->data);
+                            if (values.size() >= 3) tx.translation = {static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())};
+                        }
+                        if (const auto* rt = nObj.get("rotation"); rt && rt->isArray()) {
+                            const auto& values = std::get<JsonArray>(rt->data);
+                            if (values.size() >= 4) tx.rotation = glm::normalize(glm::quat(
+                                static_cast<float>(values[3].asNumber(1.0)), static_cast<float>(values[0].asNumber()),
+                                static_cast<float>(values[1].asNumber()), static_cast<float>(values[2].asNumber())));
+                        }
+                        if (const auto* sc = nObj.get("scale"); sc && sc->isArray()) {
+                            const auto& values = std::get<JsonArray>(sc->data);
+                            if (values.size() >= 3) tx.scale = {static_cast<float>(values[0].asNumber(1.0)),
+                                static_cast<float>(values[1].asNumber(1.0)), static_cast<float>(values[2].asNumber(1.0))};
+                        }
+                        const std::string jName = nObj.get("name")
+                            ? nObj.get("name")->asString("Joint_" + std::to_string(nodeIdx))
+                            : "Joint_" + std::to_string(nodeIdx);
+                        const auto jIdx = builder.addJoint(jName, parentJoint, tx);
+                        nodeToJoint[nodeIdx] = jIdx;
+                        if (const auto bid = matchCanonicalBoneByName(jName); bid != uvw::avatar::kInvalidBoneID)
+                            builder.bindCanonicalBone(bid, jIdx);
+                        progressed = true;
+                    }
+                    if (!progressed) break;
+                    remaining = std::move(nextRemaining);
+                }
             }
         }
     }
