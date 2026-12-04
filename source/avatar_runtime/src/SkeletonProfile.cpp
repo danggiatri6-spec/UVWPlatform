@@ -129,6 +129,37 @@ bool SkeletonProfile::build(
     return true;
 }
 
+bool SkeletonProfile::buildFromBones(
+    std::vector<SkeletonProfileBone> bones,
+    SkeletonProfile& outProfile,
+    std::string* errorOut) {
+    SkeletonProfile candidate;
+    candidate._bones.reserve(bones.size());
+    for (auto& bone : bones) {
+        const glm::quat& correction = bone.sourceToCanonicalRotation;
+        const float correctionLength = glm::dot(correction, correction);
+        if (bone.boneId == uvw::avatar::kInvalidBoneID ||
+            !bone.restLocal.isFinite() || !bone.restLocal.hasValidScale() ||
+            !bone.restLocal.isValidRotation() ||
+            !std::isfinite(bone.segmentLengthMeters) || bone.segmentLengthMeters < 0.0f ||
+            !std::isfinite(correctionLength) || correctionLength <= 1.0e-12f ||
+            candidate._indexByBone.contains(bone.boneId)) {
+            if (errorOut) *errorOut = "Profile bone data is invalid or contains duplicate BoneIDs";
+            return false;
+        }
+        bone.sourceToCanonicalRotation = glm::normalize(bone.sourceToCanonicalRotation);
+        candidate._indexByBone.emplace(bone.boneId, candidate._bones.size());
+        candidate._bones.push_back(std::move(bone));
+    }
+    if (candidate._bones.empty()) {
+        if (errorOut) *errorOut = "Skeleton profile contains no bones";
+        return false;
+    }
+    outProfile = std::move(candidate);
+    if (errorOut) errorOut->clear();
+    return true;
+}
+
 bool SkeletonProfile::buildFromAvatarAsset(
     const uvw::asset::AvatarAsset& asset,
     SkeletonProfile& outProfile,
@@ -178,11 +209,15 @@ AnimationRetargetResult AnimationRetargeter::retarget(
             targetTrack.rotations.reserve(sourceTrack.rotations.size());
             const glm::quat sourceRestInverse = glm::inverse(glm::normalize(sourceBone->restLocal.rotation));
             const glm::quat targetRest = glm::normalize(targetBone->restLocal.rotation);
+            const glm::quat axisCorrection = glm::normalize(sourceBone->sourceToCanonicalRotation);
+            const glm::quat inverseCorrection = glm::inverse(axisCorrection);
             for (const auto& key : sourceTrack.rotations) {
-                // Extract the source-local motion delta, then apply it in target rest space.
+                // Extract source-local motion, convert its axes, then apply it in target rest space.
                 const glm::quat sourceDelta = glm::normalize(sourceRestInverse * glm::normalize(key.value));
+                const glm::quat canonicalDelta = glm::normalize(
+                    axisCorrection * sourceDelta * inverseCorrection);
                 targetTrack.rotations.push_back({
-                    key.time, glm::normalize(targetRest * sourceDelta)
+                    key.time, glm::normalize(targetRest * canonicalDelta)
                 });
             }
         }
@@ -197,8 +232,12 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                 ratio = std::clamp(ratio, options.minSegmentScale, options.maxSegmentScale);
             }
             targetTrack.translations.reserve(sourceTrack.translations.size());
+            const glm::vec3 sourceReference =
+                options.translationReference == TranslationReferenceMode::FirstKey
+                    ? sourceTrack.translations.front().value
+                    : sourceBone->restLocal.translation;
             for (const auto& key : sourceTrack.translations) {
-                const glm::vec3 delta = key.value - sourceBone->restLocal.translation;
+                const glm::vec3 delta = key.value - sourceReference;
                 targetTrack.translations.push_back({
                     key.time, targetBone->restLocal.translation + delta * ratio
                 });
