@@ -15,6 +15,7 @@ struct AvatarCapabilities {
     bool nativeSkeleton = false;
     bool animationRetargeting = false;
     bool expressionControls = false;
+    bool genericMorphControls = false;
 };
 
 struct AvatarRuntimeCapabilities {
@@ -35,6 +36,7 @@ struct AvatarRuntimeCapabilities {
     [[nodiscard]] bool canShowFaceMorphUI() const noexcept { return avatar.faceMorphSliders; }
     [[nodiscard]] bool canShowMuscleMorphUI() const noexcept { return avatar.muscleMorphSliders; }
     [[nodiscard]] bool canShowExpressionUI() const noexcept { return avatar.expressionControls; }
+    [[nodiscard]] bool canShowGenericMorphUI() const noexcept { return avatar.genericMorphControls; }
     [[nodiscard]] bool canUseAnimation() const noexcept { return avatar.animationRetargeting; }
 
     [[nodiscard]] static AvatarRuntimeCapabilities compute(const uvw::asset::AvatarAsset& asset) noexcept {
@@ -63,6 +65,9 @@ struct AvatarRuntimeCapabilities {
             caps.avatar.nativeSkeleton = false;
             caps.avatar.animationRetargeting = caps.rig.hasCoreComplete && caps.hasSkinning;
             caps.avatar.expressionControls = caps.hasLogicalExpressions;
+            // Imported assets may expose useful morph targets without UVW semantic slider mappings.
+            // Keep them editable through a generic morph panel rather than mislabeling them as native body/face controls.
+            caps.avatar.genericMorphControls = caps.hasMorphTargets;
         }
 
         bool appValid = true;

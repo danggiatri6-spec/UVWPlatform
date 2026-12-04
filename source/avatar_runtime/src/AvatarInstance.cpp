@@ -85,7 +85,8 @@ AvatarSaveData AvatarInstance::exportSaveData() const {
 
     if (_capabilities.avatar.bodyMorphSliders ||
         _capabilities.avatar.faceMorphSliders ||
-        _capabilities.avatar.muscleMorphSliders) {
+        _capabilities.avatar.muscleMorphSliders ||
+        _capabilities.avatar.genericMorphControls) {
         for (const auto& mt : _asset->morphTargets) {
             if (auto w = _morphState.morphWeight(mt.morphId)) {
                 out.morphWeights[mt.morphId] = *w;

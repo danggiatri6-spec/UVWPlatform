@@ -58,6 +58,7 @@ public:
     [[nodiscard]] bool canShowFaceMorphUI() const noexcept { return isReady() && _capabilities.canShowFaceMorphUI(); }
     [[nodiscard]] bool canShowMuscleMorphUI() const noexcept { return isReady() && _capabilities.canShowMuscleMorphUI(); }
     [[nodiscard]] bool canShowExpressionUI() const noexcept { return isReady() && _capabilities.canShowExpressionUI(); }
+    [[nodiscard]] bool canShowGenericMorphUI() const noexcept { return isReady() && _capabilities.canShowGenericMorphUI(); }
     [[nodiscard]] bool canUseAnimation() const noexcept { return isReady() && _capabilities.canUseAnimation(); }
 
     [[nodiscard]] AvatarSaveData exportSaveData() const;

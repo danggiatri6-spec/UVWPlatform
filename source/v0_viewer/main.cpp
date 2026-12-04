@@ -40,6 +40,7 @@ struct ViewerState {
     bool motionMode = false; // false = T-Pose, true = Animated Motion
     bool showRig = true;
     int selectedJointIndex = 0;
+    int selectedMorphIndex = 0;
     float yawDeg = 22.0f;
     float pitchDeg = 12.0f;
     float distance = 2.65f;
@@ -49,6 +50,8 @@ struct ViewerState {
     int height = 720;
     bool toggleRequested = false;
     bool importedAsset = false;
+    int morphSelectionDelta = 0;
+    float morphWeightDelta = 0.0f;
 };
 
 int gJointCount = 19;
@@ -284,6 +287,17 @@ void renderFrame(
                   selPos.x, selPos.y, selPos.z);
     glColor3f(1.0f, 0.86f, 0.30f);
     drawText2D(18, gState.height - 98, buf);
+    if (gState.importedAsset) {
+        const auto& morphEntries = avatar.morphState().morphEntries();
+        if (!morphEntries.empty()) {
+            const int selected = std::clamp(gState.selectedMorphIndex, 0, static_cast<int>(morphEntries.size()) - 1);
+            const auto& morph = morphEntries[static_cast<std::size_t>(selected)];
+            std::snprintf(buf, sizeof(buf), "Morph [%d/%zu]: %s = %.2f  [ ,/. select  -/= adjust ]",
+                          selected + 1, morphEntries.size(), morph.morphId.c_str(), morph.weight);
+            glColor3f(0.60f, 0.88f, 1.0f);
+            drawText2D(18, gState.height - 122, buf);
+        }
+    }
 
     // Right panel: Canonical Bone Names list
     glColor3f(0.75f, 0.82f, 0.90f);
@@ -353,6 +367,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             gState.yawDeg -= 6.0f;
         } else if (wp == VK_RIGHT) {
             gState.yawDeg += 6.0f;
+        } else if (gState.importedAsset && wp == VK_OEM_COMMA) {
+            gState.morphSelectionDelta = -1;
+        } else if (gState.importedAsset && wp == VK_OEM_PERIOD) {
+            gState.morphSelectionDelta = 1;
+        } else if (gState.importedAsset && wp == VK_OEM_MINUS) {
+            gState.morphWeightDelta = -0.05f;
+        } else if (gState.importedAsset && wp == VK_OEM_PLUS) {
+            gState.morphWeightDelta = 0.05f;
         }
         return 0;
     }
@@ -459,6 +481,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     }
     gJointCount = static_cast<int>(viewerAsset->deformSkeleton.jointCount());
     if (gJointCount <= 0) gJointCount = 1;
+    gState.selectedJointIndex = std::clamp(gState.selectedJointIndex, 0, gJointCount - 1);
     if (avatar.poseState().isInitialized()) {
         avatar.poseState().evaluateModelPose();
         avatar.poseState().computeSkinMatrices();
@@ -518,6 +541,21 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 break;
             }
         }
+        if (gState.importedAsset) {
+            const auto& morphEntries = avatar.morphState().morphEntries();
+            if (!morphEntries.empty() && gState.morphSelectionDelta != 0) {
+                const int count = static_cast<int>(morphEntries.size());
+                gState.selectedMorphIndex = (gState.selectedMorphIndex + gState.morphSelectionDelta + count) % count;
+                gState.morphSelectionDelta = 0;
+            }
+            if (!morphEntries.empty() && gState.morphWeightDelta != 0.0f) {
+                const auto& selected = morphEntries[static_cast<std::size_t>(
+                    std::clamp(gState.selectedMorphIndex, 0, static_cast<int>(morphEntries.size()) - 1))];
+                avatar.morphState().setMorphWeight(selected.morphId, selected.weight + gState.morphWeightDelta);
+                gState.morphWeightDelta = 0.0f;
+            }
+        }
+
         const float dt = std::clamp(std::chrono::duration<float>(now - prevTime).count(), 0.0001f, 0.1f);
         prevTime = now;
         fps = fps * 0.9 + (1.0 / std::max(dt, 0.001f)) * 0.1;

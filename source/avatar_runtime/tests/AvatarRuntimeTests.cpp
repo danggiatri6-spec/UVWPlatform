@@ -989,3 +989,33 @@ TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influe
     REQUIRE_THAT(posedBuffers.positions[0].x, WithinAbs(0.2f, 1e-4f));
     REQUIRE_THAT(posedBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
 }
+
+
+TEST_CASE("ImportedExternal custom morph targets remain editable without native body or face semantics", "[runtime][morph][external]") {
+    auto externalAsset = makeSharedTestAsset();
+    externalAsset->origin = AvatarOrigin::ImportedExternal;
+    externalAsset->sourceProvenance.sourceFormat = "gltf";
+    externalAsset->expressions.clear();
+    externalAsset->morphTargets[0].category = MorphCategory::Custom;
+
+    AvatarInstance instance = AvatarInstance::create(externalAsset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.canShowGenericMorphUI());
+    REQUIRE_FALSE(instance.canShowBodyMorphUI());
+    REQUIRE_FALSE(instance.canShowFaceMorphUI());
+    REQUIRE_FALSE(instance.canShowExpressionUI());
+
+    REQUIRE(instance.morphState().setMorphWeight("head.smile", 0.5f));
+    MeshMorphDeltaBuffer deltas;
+    REQUIRE(instance.evaluateMorphDeltas(0, deltas));
+    REQUIRE_THAT(deltas.positionDeltas[0].y, WithinAbs(0.005f, 1e-5f));
+
+    const AvatarSaveData saved = instance.exportSaveData();
+    REQUIRE(saved.morphWeights.contains("head.smile"));
+    REQUIRE_THAT(saved.morphWeights.at("head.smile"), WithinAbs(0.5f, 1e-5f));
+
+    AvatarInstance restored = AvatarInstance::create(externalAsset);
+    REQUIRE(restored.applySaveData(saved));
+    REQUIRE_THAT(*restored.morphState().morphWeight("head.smile"), WithinAbs(0.5f, 1e-5f));
+}
+
