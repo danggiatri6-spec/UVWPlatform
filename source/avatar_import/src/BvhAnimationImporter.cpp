@@ -188,6 +188,23 @@ glm::quat axisRotation(ChannelKind kind, float degrees) {
 BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::string_view bvhText, const BvhImportOptions& options) const {
     BvhAnimationImportResult out;
+    bool invalidAxisCorrection = false;
+    for (const auto& [name, correction] : options.sourceToCanonicalAxisCorrections) {
+        const float lengthSquared = glm::dot(correction, correction);
+        if (CanonicalBoneMapper::normalize(name).empty() ||
+            !std::isfinite(correction.w) || !std::isfinite(correction.x) ||
+            !std::isfinite(correction.y) || !std::isfinite(correction.z) ||
+            !std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) {
+            invalidAxisCorrection = true;
+            break;
+        }
+    }
+    if (invalidAxisCorrection) {
+        addDiagnostic(out, DiagnosticSeverity::Error, "BVH-AXIS-CORRECTION",
+                      "Per-joint axis corrections must use non-empty names and finite non-zero quaternions.");
+        return out;
+    }
+
     if (bvhText.empty() || bvhText.size() > 256u * 1024u * 1024u || !std::isfinite(options.translationScaleToMeters) ||
         options.translationScaleToMeters <= 0.0f) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-INPUT",
@@ -240,6 +257,11 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         sourceJoint.parentIndex = node.parentIndex;
         sourceJoint.offsetMeters = node.offset * options.translationScaleToMeters;
         sourceJoint.canonicalBoneId = CanonicalBoneMapper::map(node.name, options.boneMapping).boneId;
+        if (const auto correction = options.sourceToCanonicalAxisCorrections.find(
+                CanonicalBoneMapper::normalize(node.name));
+            correction != options.sourceToCanonicalAxisCorrections.end()) {
+            sourceJoint.sourceToCanonicalRotation = glm::normalize(correction->second);
+        }
         sourceJoint.channels = node.channelNames;
         out.sourceSkeleton.push_back(std::move(sourceJoint));
     }
