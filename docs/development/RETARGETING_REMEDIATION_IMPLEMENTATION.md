@@ -22,7 +22,7 @@ The initial alias set covers common torso, limb, foot, toe, and MPFB2 finger-cha
 
 ### Source skeleton metadata
 
-The import-side skeleton profile now records source format, coordinate-system declaration, source joint index, parent index, local/model rest transforms, segment length, deforming/helper classification, explicit rest-rotation state, and optional inverse-bind-matrix storage. The BVH adapter populates hierarchy-derived model rest transforms and meter-based segment lengths. BVH coordinate convention remains explicitly unspecified rather than guessed. GLB population of this descriptor and inverse-bind matrix decoding remain follow-up work.
+The import-side skeleton profile now records source format, coordinate-system declaration, source joint index, parent index, local/model rest transforms, segment length, deformation/helper role fields with an explicit known/unknown flag, explicit rest-rotation state, and optional inverse-bind-matrix storage. BVH does not provide skin deformation metadata, so its role is left unknown rather than inferred from canonical name mapping. The BVH adapter populates hierarchy-derived model rest transforms and meter-based segment lengths. BVH coordinate convention remains explicitly unspecified rather than guessed. GLB population of this descriptor and inverse-bind matrix decoding remain follow-up work.
 
 ### Importer integration
 
