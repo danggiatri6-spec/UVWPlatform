@@ -14,10 +14,10 @@ flowchart TB
 
     subgraph Core["核心共享运行时 (uvw_runtime - 纯 C++20, 无 Qt/V8 耦合)"]
         ECS["uvw_ecs & 64-bit World"]
-        AVA["uvw_avatar_core / asset / runtime_instance (已实现基础)\n(IK/Blend/LBS/Morph计算/USUV/Importer: Planned)"]
+        AVA["uvw_avatar_core / asset / runtime / import (核心底座已实现)\n(双轨Origin/Morph求值/服装拟合/AnimationPlayer/FacialAnimator/SkinPackage/OBJ&GLB导入)"]
         ANI["uvw_animation & uvw_ik"]
         PHY["uvw_physics (Jolt)"]
-        RHI["uvw_rhi (待验证: Diligent/bgfx/自研Vulkan) & OpenXR"]
+        RHI["uvw_rhi (Vulkan 1.3 + RHI) + SDL3 + 可选 OpenXR"]
         AUD["uvw_audio (Opus / WebRTC / HRTF)"]
         SBX["uvw_sandbox (首期 Luau / 远期 Wasmtime)\n统一 Game API, 禁止直访 ECS 内存"]
     end

@@ -85,7 +85,7 @@
    - 移植并重写 Overte `AnimInverseKinematics`（TwoBone IK + CCD IK）与基础混合求值器。
    - 实现基础程序化眨眼（Procedural Blink）、眼球注视（Eye Gaze）及 BlendShape 权重驱动。
 3. **可视化测试程序 (`avatar_viewer_test`)**：
-   - 使用轻量隔离测试窗口（如 GLFW + Dear ImGui 调试面板，**仅限研发调试**）展示蒙皮网格、骨骼调试线、IK 目标拖拽与 BlendShape 滑块。
+   - 使用轻量隔离测试窗口（如 SDL3 + Dear ImGui 调试面板，**仅限研发调试**）展示蒙皮网格、骨骼调试线、IK 目标拖拽与 BlendShape 滑块。
 4. **自动化单元测试 (`avatar_unit_tests`)**：
    - 覆盖骨骼映射、TwoBone/CCD IK 收敛精度、BlendShape 钳制、程序化眨眼与注视角度限制。
 
@@ -98,8 +98,8 @@
 
 ---
 
-## 阶段三：Viewer 最小世界运行时与 RHI/物理/网络底座
-- **核心目标**：搭建 `uvw_rhi`（Vulkan 1.3）+ `uvw_ecs`（EnTT + 64 位坐标）+ `uvw_physics`（Jolt）+ 基础 OpenXR 立体渲染。
+## 阶段三：PC 桌面 Viewer 最小世界运行时与 RHI/物理/网络底座
+- **核心目标**：搭建 `uvw_rhi`（Vulkan 1.3）+ `SDL3`（桌面窗口/键鼠/手柄）+ `uvw_ecs`（EnTT + 64 位坐标）+ `uvw_physics`（Jolt）；PC 第三人称/第一人称漫游与 Creator Mode 优先落地（OpenXR 保留为可选扩展）。
 - **验收标准**：
   - [ ] Viewer 可加载多区块测试世界，支持 Player Mode 漫游与 Creator Mode 基础物体摆放入库。
   - [ ] 多人通过 QUIC 连接同一权威区域节点，可见彼此 Avatar 同步与空间语音（Opus + HRTF）。
@@ -114,7 +114,7 @@
 
 ---
 
-## 阶段五：平台服务完善、PCVR 深化、移动端伴侣与跨平台
+## 阶段五：平台服务完善、XR 深化（OpenXR 1.1+）、移动端伴侣与跨平台
 - **核心目标**：完善授权区域运营后台、全球资产 CAS/CDN、合规审计、macOS/Linux 移植及移动端社交伴侣上线。
 
 ---

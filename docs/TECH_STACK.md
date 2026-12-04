@@ -10,8 +10,9 @@
 | :--- | :--- | :--- | :--- |
 | **核心语言** | **C++20**（核心引擎/RHI/物理/音频）+ **Rust**（可选用于安全网络/工具链） | — | 与 Jolt、OpenXR、Vulkan、Opus 等生态零胶水对接，性能可控。 |
 | **构建与包管理** | **CMake 4.5.1 / Ninja 1.13.2 / vcpkg**（工具置于 `K:\UVW\tools\`，缓存置于 `K:\UVW\cache\vcpkg\`，构建输出置于 `K:\UVW\build\`） | BSD/MIT | 取代 Overte 复杂的 Conan + Qt5 混合配置；当前先以 `llvm-mingw` (Clang 23.1.6, `x64-mingw-static`) 验证纯 C++20 核心，MSVC v143 / WinSDK 暂缓。 |
-| **图形 RHI** | **待 Phase 2/3 原型实测锁定**（候选：`DiligentCore` / `bgfx` / 自研 Vulkan 1.3 RHI，详见 [RHI_EVALUATION.md](file:///K:/UVW/docs/RHI_EVALUATION.md)） | Apache-2.0 / BSD-2 | 彻底抛弃 Overte 绑定 OpenGL 状态机的 `gpu` 层；锁定前保持渲染接口隔离。 |
-| **PCVR** | **OpenXR 1.1.x** | Apache-2.0 | 原生对接 Vulkan 立体渲染，取代 Overte 仅支持 GL 的 OpenXR 插件。 |
+| **图形 RHI** | **Vulkan 1.3 主后端 + 可扩展 RHI 抽象**（Windows/Linux 主用 Vulkan，未来 macOS 可接 Metal；PC 单视口与 XR 双目共用，详见 [RHI_EVALUATION.md](file:///K:/UVW/docs/RHI_EVALUATION.md)） | Apache-2.0 / BSD-2 | 彻底抛弃 Overte 绑定 OpenGL 状态机的 `gpu` 层；锁定前保持渲染接口隔离。 |
+| **桌面窗口与输入** | **SDL3** | zlib | 统一管理 PC 桌面窗口、键鼠、手柄与超宽屏/多显示器适配。 |
+| **XR 扩展（可选）** | **OpenXR 1.1.x**（可选设备适配器） | Apache-2.0 | 仅作 XR Mode 扩展；普通 PC 无 VR Runtime 时必须完整可运行。 |
 | **物理引擎** | **Jolt Physics**（+ V-HACD 凸包分解） | MIT | 取代 Bullet 3.25，原生支持多线程任务调度、双精度大世界坐标与高性能角色碰撞。 |
 | **ECS 框架** | **EnTT**（C++20） | MIT | 替代 Overte 深度耦合的 `EntityTree` / `Octree` 继承体系，实现数据与逻辑分离。 |
 | **Avatar 与动画** | **自研 `uvw_avatar` / `uvw_animation` / `uvw_ik`**（继承 Overte IK/混合树算法思想） | Apache-2.0 | 剥离 Qt/V8，原生支持 Canonical Rig、Retargeting、BlendTree 与 CCD/TwoBone IK。 |
@@ -40,6 +41,6 @@
 
 ## 4. 平台服务端技术栈
 
-- **控制面微服务**（账号、目录、社交、资产元数据、区域/游戏调度）：**Go** 或 **Rust** + **PostgreSQL** + **Redis** + **S3 兼容对象存储（CAS 资产）**。
+- **服务端架构（分阶段演进）**：初期以模块化逻辑服务起步（Global Services + Regional Services + Workers），避免过早微服务拆分复杂度；成熟后再按需物理拆分为微服务（**Go** 或 **Rust** + **PostgreSQL** + **Redis** + **S3 兼容对象存储 CAS**）。
 - **实时区域节点 & 游戏实例通信**：**QUIC**（多路复用、低延迟、0-RTT 重连，原生 TLS 1.3）+ **Protobuf / FlatBuffers**。
 - **容器与实例编排**：**Kubernetes (Agones 游戏服务器编排模式)**，实现游戏实例的秒级扩缩容、崩溃自动拉起与版本灰度回滚。

@@ -2,7 +2,7 @@
 
 **项目代号**：Universal Virtual World (UVW)  
 **工作区根目录**：`K:\UVW`  
-**项目定位**：面向普通用户的现代化持续虚拟世界平台与 UGC 游戏生态  
+**项目定位**：Desktop-First, XR-Ready 的现代化持续虚拟世界平台与 UGC 游戏生态（上位规范见 [2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)）
 
 ---
 
@@ -34,7 +34,7 @@ UVW 从零构建自主的平台架构、数据标准与运行时，不依赖 Uni
 
 ## 3. 目标平台策略
 
-- **一期优先**：Windows 10/11 (x86_64) 桌面端 + PCVR（OpenXR）。
+- **一期优先（2026–2028）**：Windows 10/11 (x86_64) PC 桌面端（SDL3 + Vulkan 1.3，第三人称默认 + 第一人称探索 + 多屏空间模式），普通 PC 无需任何 VR 头显即可完整运行；OpenXR（XR Mode）作为可选设备扩展逐步接入，与 PC 共享同一 Viewer 和 `Platform Runtime`。
 - **二期扩展**：macOS (Apple Silicon / Metal) 与 Linux (x86_64 / Vulkan)。
 - **移动端定位**：不强行移植重度 3D 世界渲染，聚焦**社交伴侣端**（好友、聊天、语音、通知、Avatar 3D 轻量展示、世界与游戏发现）。
 
