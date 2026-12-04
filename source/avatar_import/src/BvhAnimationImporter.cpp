@@ -265,6 +265,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         if (const auto correction = options.sourceToCanonicalAxisCorrections.find(normalizedName);
             correction != options.sourceToCanonicalAxisCorrections.end()) {
             sourceJoint.sourceToCanonicalRotation = glm::normalize(correction->second);
+            sourceJoint.hasExplicitAxisCorrection = true;
         }
         if (const auto rest = options.restLocalRotations.find(normalizedName);
             rest != options.restLocalRotations.end()) {
