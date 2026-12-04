@@ -265,7 +265,7 @@
   - `integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch`
 - **实现范围**：从 UVW AvatarAsset 检查顶点/索引/属性及 Submesh 完整覆盖，建立 HFM Mesh parts、PBR 标量材质；映射 deformSkeleton、BindPose、每 Mesh joint-to-cluster remap 与四权重 LBS，调用 Overte `baker::Baker` 输出已处理 HFMModel / MaterialMapping。
 - **宿主接线**：Overte CMake 可选目标 `uvw::overte_avatar_adapter`；通过 `-DUVW_SOURCE_ROOT=<UVW仓库路径>` 启用。该目标包含 AvatarAsset 转换器和 Model/Scene 生命周期封装，并链接 `model-baker`、`model-networking`、`render-utils`。应用脚本按顺序预检并应用两个 host patch。
-- **明确未完成**：宿主自动化测试与真实场景显示、AnimationPlayer 持续驱动闭环、Morph GPU buffers、纹理上传、服装/Appearance。RuntimePoseState→Overte Rig 的单次姿态写入桥已实现但未验证。
+- **明确未完成**：宿主自动化测试与真实场景显示、Performance Scheduler 接线、纹理上传、服装/Appearance。RuntimePoseState / AnimationPlayer→Overte Rig 与 MorphTarget→HFM Blendshape→ModelBlender 源码已实现但未验证。
 - **验证状态**：远程源码与文档已提交；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
 - **下一步**：补齐宿主自动化测试，接入运行时 Pose 更新，再实现 Morph / 贴图；等闭环达到阶段验收条件后再集中本地验证。
 
@@ -286,7 +286,7 @@
 - **Skinning 映射**：按 Mesh 收集实际使用的非 root joints，生成局部 cluster 列表；每顶点 CSR influences 聚合重复 JointIndex，排序并保留最强 4 个，归一化后量化为 Overte 的 4×uint16 cluster index/weight。
 - **Mesh 展开一致性**：按 SubmeshRange 展开共享顶点时同步复制对应 skinning 数据；无 SkinningData 的 Mesh 在有 skeleton 的模型中绑定到 root joint。
 - **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
-- **尚未完成**：AnimationPlayer 持续驱动闭环、Morph GPU buffers、纹理资源上传、服装/Appearance。新 Model 初始以 bind pose 安装，RuntimePoseState 单次更新桥已提交但尚未宿主验证。
+- **尚未完成**：Performance Scheduler 接线、纹理资源上传、服装/Appearance。新 Model 初始以 bind pose 安装，AnimationPlayer 姿态桥与 Morph/ModelBlender 权重桥均已提交但尚未宿主验证。
 - **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
 
 
