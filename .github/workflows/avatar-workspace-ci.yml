@@ -5,6 +5,7 @@ on:
     branches:
       - feature/animation-runtime-core
       - feature/avatar-render-bridge-core
+      - feature/avatar-animation-runtime-unification
   pull_request:
     branches:
       - feature/avatar-render-bridge-core
