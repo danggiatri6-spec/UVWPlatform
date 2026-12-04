@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uvw.example.org/schemas/motion_spec.schema.json",
+  "title": "UVW MotionSpec v1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "specVersion",
+    "motionId",
+    "canonicalRigRef",
+    "semantics",
+    "timeline",
+    "tracks",
+    "provenance"
+  ],
+  "properties": {
+    "specVersion": { "const": "1.0.0" },
+    "motionId": { "type": "string", "minLength": 1 },
+    "canonicalRigRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rigId", "rigVersion"],
+      "properties": {
+        "rigId": { "const": "uvw.canonical.humanoid" },
+        "rigVersion": { "type": "string", "minLength": 1 }
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actionType"],
+      "properties": {
+        "actionType": {
+          "enum": ["locomotion", "gesture", "idle", "emote", "interaction", "custom"]
+        },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "bodyRegions": { "type": "array", "items": { "type": "string" } },
+        "style": { "type": "string" },
+        "speedMultiplier": { "type": "number", "exclusiveMinimum": 0 },
+        "rhythmBpm": { "type": "number", "minimum": 0 }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["durationSeconds", "loop", "easeInSeconds", "easeOutSeconds"],
+      "properties": {
+        "durationSeconds": { "type": "number", "minimum": 0 },
+        "sampleRateHz": { "type": "number", "exclusiveMinimum": 0 },
+        "loop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "inPointSeconds", "outPointSeconds"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "inPointSeconds": { "type": "number", "minimum": 0 },
+            "outPointSeconds": { "type": "number", "minimum": 0 }
+          }
+        },
+        "easeInSeconds": { "type": "number", "minimum": 0 },
+        "easeOutSeconds": { "type": "number", "minimum": 0 }
+      }
+    },
+    "rootMotion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["none", "planar_xz", "full_3d"] },
+        "totalDisplacementMeters": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["boneName", "keyframes"],
+        "properties": {
+          "boneName": { "type": "string", "minLength": 1 },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "blendMode": { "enum": ["override", "additive"] },
+          "keyframes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["time"],
+              "properties": {
+                "time": { "type": "number", "minimum": 0 },
+                "rotationWxyz": {
+                  "type": "array",
+                  "items": { "type": "number" },
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "translationMeters": {
+                  "type": "array",
+                  "items": { "type": "number" },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "scale": {
+                  "type": "array",
+                  "items": { "type": "number" },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "interpolation": { "enum": ["step", "linear", "cubic_hermite"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "footContacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["boneName", "startTime", "endTime", "lockPosition"],
+            "properties": {
+              "boneName": { "type": "string", "minLength": 1 },
+              "startTime": { "type": "number", "minimum": 0 },
+              "endTime": { "type": "number", "minimum": 0 },
+              "lockPosition": { "type": "boolean" }
+            }
+          }
+        },
+        "bodyContacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["boneName", "targetLabel", "startTime", "endTime"],
+            "properties": {
+              "boneName": { "type": "string", "minLength": 1 },
+              "targetLabel": { "type": "string", "minLength": 1 },
+              "startTime": { "type": "number", "minimum": 0 },
+              "endTime": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "partialEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lockedBones": { "type": "array", "items": { "type": "string" } },
+        "editableTimeRange": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceType", "license"],
+      "properties": {
+        "sourceType": {
+          "enum": ["ai_generated", "bvh_import", "sl_anim", "mpfb2", "fbx_import", "authored"]
+        },
+        "license": { "type": "string", "minLength": 1 },
+        "author": { "type": "string" },
+        "aiModel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "type": "string" },
+            "modelId": { "type": "string" },
+            "prompt": { "type": "string" },
+            "seed": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}
