@@ -766,7 +766,7 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(exported.headSkin->normalUri == "imported/my_head_nrm.png");
     REQUIRE(exported.bodySkin->baseColorUri == "imported/my_body.png");
 
-    const std::filesystem::path skinFile = "K:/UVW/temp/test_exported_skin.json";
+    const std::filesystem::path skinFile = std::filesystem::temp_directory_path() / "uvw_test_exported_skin.json";
     REQUIRE(saveSkinPackageToFile(skinFile, exported, &err));
 
     SkinPackageManifest reloaded;
