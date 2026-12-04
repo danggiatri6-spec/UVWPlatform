@@ -66,12 +66,14 @@ On success, the result contains a Baker-processed `HFMModel` and its `MaterialMa
 
 ```text
 UVW AvatarAsset
-  -> static bind-pose HFM conversion
+  -> HFM skeleton / per-mesh LBS cluster conversion
   -> Overte baker::Baker
   -> ModelCache::createGeometryFromProcessedHFMModel
-  -> Model::setGeometryFromMemory
+  -> Model::setGeometryFromMemory (initial bind pose)
   -> Model::addToScene
   -> Scene::enqueueTransaction
+  -> RuntimePoseState local TRS
+  -> Model::setJointState (Model owning thread)
 ```
 
 ### Deliberate first-milestone limits
@@ -83,7 +85,7 @@ This first adapter is a **static/bind-pose display path**, not the complete nati
 - It maps linear base-color/emissive values through the same linear-to-sRGB conversion used by Overte's glTF serializer, plus metallic, roughness, opacity, alpha mode/cutoff and double-sided culling into Overte material data.
 - The synthetic root is marked as a non-skinned static model (`hasSkeletonJoints = false`), matching the intent of Overte's OBJ static-mesh path.
 - It uses Overte's Baker to generate the actual `graphics::Mesh` objects before Geometry creation.
-- UVW variable-influence LBS data is mapped to Overte's four-influence vertex format using a per-mesh joint-to-cluster remap; the four strongest influences are retained and renormalized when a vertex has more than four. Runtime pose driving, MorphTargets, texture resource uploads and clothing/appearance overlays are not connected yet. The function reports deferred data as warnings; the original AvatarAsset remains unchanged.
+- UVW variable-influence LBS data is mapped to Overte's four-influence vertex format using a per-mesh joint-to-cluster remap; the four strongest influences are retained and renormalized when a vertex has more than four. The initial Model is installed in bind pose. `AvatarModelInstance::applyPose` now transfers each UVW `RuntimePoseState` local rotation/translation to Overte `Model::setJointState` on the Model owning thread, after checking exact joint names/order/parents and unchanged bind scales. Overte's public joint-state setter does not expose runtime scale updates, so changed joint scales are rejected.
 - Texture references are not silently treated as loaded textures. The current adapter maps scalar material factors only.
 
 The Model/Scene lifecycle wrapper is now included:
@@ -99,7 +101,7 @@ built.instance->removeFromScene(&error);
 
 `AvatarModelInstance` checks Model thread affinity, rejects null/different Scenes, adds/removes render items through Overte `Model::addToScene` / `removeFromScene`, and submits the resulting transactions through `Scene::enqueueTransaction`. Call `removeFromScene()` before releasing the instance; it deliberately does not hide Scene mutation inside its destructor.
 
-The next implementation step is to add host-side automated tests around the full create/install/add/remove path and validate LBS bind-pose rendering. After that, add runtime pose updates, Morph GPU buffers and texture uploads.
+The RuntimePoseState-to-Rig bridge is now present in source, but it has not been compiled or exercised in an Overte Scene. Next add host-side automated tests for create/install/add/remove, bind-pose LBS, repeated pose updates and skeleton mismatch rejection. Morph GPU buffers and texture uploads follow after that.
 
 ## Verification boundary
 
