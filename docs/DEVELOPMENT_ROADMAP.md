@@ -1,5 +1,11 @@
 # 分阶段研发路线图与原型验证计划 (`DEVELOPMENT_ROADMAP.md`)
 
+**开发纪律**：每个阶段/里程碑必须以最小可运行原型、自动化测试、明确验收标准、文档更新和代码一致性核对收尾。没有文档交付与一致性检查，不算里程碑完成。
+
+> 本文件保留既有路线图正文。Milestone 2A-3 的最新状态追加在文末；如历史阶段中的“Overte API 已实测”等表述与新核验报告冲突，以新报告为准。
+
+# 分阶段研发路线图与原型验证计划 (`DEVELOPMENT_ROADMAP.md`)
+
 **开发纪律**：每个阶段/里程碑必须以**最小可运行原型 + 自动化测试 + 明确验收标准 + 文档更新与代码一致性核对**收尾；没有文档交付与一致性检查，不算里程碑完成。
 
 ---
@@ -210,3 +216,20 @@
 - 修复 `source/avatar_render_bridge/tests/AvatarRenderBridgeTests.cpp:178` 多余 `} // namespace` 编译错误。
 - Debug（`0.59 sec`）与 Release（`0.09 sec`）全量 `ctest` `5/5` 全部通过（含 `uvw_avatar_render_bridge_tests`）。
 - 完成 Overte `IAvatarRenderBackend` 接口映射设计（详见 [OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md](file:///K:/UVW/docs/OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md)）。
+
+
+---
+
+## Milestone 2A-3：Overte Renderer API 核验与后端实现准备（源码核验完成，真实后端未开始）
+
+- **源码基线**：Overte 官方仓库 `overte-org/overte` commit `3b8f0feff1ef95a14d8d18030dee7601826138ba`。
+- **核验报告**：[OVERTE_RENDERER_API_VERIFICATION.md](OVERTE_RENDERER_API_VERIFICATION.md)。
+- **重要发现**：
+  - 当前 UVW 分支没有 `reference/overte/` 目录，也没有 `.gitmodules`；此前文档将该路径称为本地源码实测依据的说法已纠正。
+  - `graphics::Mesh` 依赖 GPU BufferView / Vertex Format / Vertex Stream，不能直接从 UVW CPU vectors 创建。
+  - `ModelMeshPartPayload` 依赖已加载的 Overte `ModelPointer` 和内部 Geometry/HFMModel/MeshState，不能直接由 AvatarAsset 构造。
+  - Overte per-mesh cluster palette 与 UVW 全局 deform-skeleton 矩阵顺序不同，必须实现显式 remap。
+  - Overte blendshape 上传需要 GPU BlendshapeOffset buffers，不是简单传入 Morph 权重数组。
+- **当前结论**：源码 API 核验完成；尚未把 Overte 源码接入 UVW 构建，尚未实现或编译真实后端，尚未在真实场景显示 Avatar。
+- **下一步**：固定 Overte 源码版本并接入可复现构建环境；审计 HFMModel/HFMMesh/Geometry/Model 内存初始化链；再实现 UVW AvatarAsset → Overte HFM/Geometry 转换及静态三角形场景验证。
+- **验收门槛**：必须分别提供 Overte 宿主编译证据、真实 Scene 注册/销毁证据、场景画面证据；后续再单独验收骨骼蒙皮和 Morph。
