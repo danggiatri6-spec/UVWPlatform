@@ -247,9 +247,10 @@ bool appendMesh(
     mesh.modelTransform = glm::mat4(1.0f);
     mesh.meshExtents.reset();
 
-    HFMCluster rootCluster;
+    HFMCluster rootCluster{};
     rootCluster.jointIndex = 0;
     rootCluster.inverseBindMatrix = glm::mat4(1.0f);
+    rootCluster.inverseBindTransform = Transform(rootCluster.inverseBindMatrix);
     mesh.clusters.append(rootCluster);
 
     for (std::size_t rangeIndex = 0; rangeIndex < ranges.size(); ++rangeIndex) {
@@ -359,7 +360,7 @@ HFMModel::Pointer makeRawModel(
     model->meshExtents.reset();
     model->bindExtents.reset();
 
-    HFMJoint root;
+    HFMJoint root{};
     root.parentIndex = -1;
     root.distanceToParent = 0.0f;
     root.translation = glm::vec3(0.0f);
