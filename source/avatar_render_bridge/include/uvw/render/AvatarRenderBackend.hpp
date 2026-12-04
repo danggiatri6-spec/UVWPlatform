@@ -21,13 +21,21 @@ struct RenderMorphWeight {
     float weight = 0.0f;
 };
 
+/// Logical expression control (e.g. smile, blink_left) before its asset-defined bindings.
+struct RenderExpressionWeight {
+    std::string expressionId;
+    float weight = 0.0f;
+};
+
 /// Engine-specific implementation boundary. Implementations own all GPU/renderer resources.
 ///
 /// Contract:
 /// - createAvatar must synchronously copy or upload all data it needs from AvatarAsset;
 ///   it must not retain references or pointers into the caller's AvatarAsset.
 /// - updatePose receives skin matrices in deform-skeleton joint order.
-/// - updateMorphWeights receives weights; immutable target deltas remain in AvatarAsset.
+/// - updateMorphWeights receives direct morph weights; immutable target deltas remain in AvatarAsset.
+/// - updateExpressionWeights receives logical expression weights. The backend resolves these
+///   through AvatarAsset::expressions and combines them with direct morph weights.
 /// - All methods are called on the render thread unless a backend explicitly documents otherwise.
 /// - destroyAvatar must be safe for a valid handle and must not throw.
 class IAvatarRenderBackend {
@@ -47,6 +55,11 @@ public:
     [[nodiscard]] virtual bool updateMorphWeights(
         RenderAvatarHandle handle,
         std::span<const RenderMorphWeight> weights,
+        std::string& errorOut) = 0;
+
+    [[nodiscard]] virtual bool updateExpressionWeights(
+        RenderAvatarHandle handle,
+        std::span<const RenderExpressionWeight> weights,
         std::string& errorOut) = 0;
 
     virtual void destroyAvatar(RenderAvatarHandle handle) noexcept = 0;
