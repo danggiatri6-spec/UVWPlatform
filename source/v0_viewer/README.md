@@ -21,7 +21,7 @@ The preview imports the GLB through `uvw::avatar_import`, creates an `AvatarInst
 A `uvw-skin-override-v1` package can be applied at launch. For this MPFB2 preview path, leave `targetTopology` empty until the imported asset has a formally assigned UVW topology identifier.
 
 ```powershell
-.\\uvw_v0_viewer.exe --glb "K:\\UVW\\experiments\\makehuman_uv_poc\\glb\\uvw_female_head_body_mat.glb" --skin-package "K:\\UVW\\skins\\photo_skin\\skin.json"
+.\uvw_v0_viewer.exe --glb "K:\UVW\experiments\makehuman_uv_poc\glb\uvw_female_head_body_mat.glb" --skin-package "K:\UVW\skins\photo_skin\skin.json"
 ```
 
 The preview resolves local image paths from the package and replaces the corresponding HeadSkin / BodySkin base-color texture for this AvatarInstance only. The shared AvatarAsset remains unchanged.
