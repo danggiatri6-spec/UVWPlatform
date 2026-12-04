@@ -27,7 +27,7 @@
   2. **AvatarAsset → HFM 与 LBS 转换（Spike 2/4 代码已提交）**：`AvatarAssetToHFM.cpp` 映射真实 deformSkeleton、BindPose、per-mesh joint-to-cluster remap 与四权重 LBS；无 skeleton 的静态资产仍走 synthetic root/identity cluster；材质标量与 HFM parts 经 Overte Baker 处理。尚未编译或真实 Scene 显示。
   3. **Model/Scene 生命周期封装（Spike 3 代码已提交）**：`AvatarModelInstance` 连接 ModelCache、Model 内存安装、Scene add/remove 与事务提交；尚待宿主测试。
   4. **宿主自动化测试**：覆盖多 Mesh/Submesh/材质、非法输入、Baker 失败、Scene add/remove、CSR 数据、joint-to-cluster remap 与四权重归一化。
-  5. **运行时 Pose 更新（Spike 4 代码已提交）**：`AvatarModelInstance::applyPose` 将 RuntimePoseState local TRS 写入 Overte `Model::setJointState`；校验线程、Skeleton 名称/顺序/父级、bind scale，Baker joint count/name/parentIndex 变化会直接拒绝。尚待宿主测试与 AnimationPlayer 持续驱动接线。
+  5. **运行时 Pose 更新（Spike 4 代码已提交）**：`AvatarModelInstance::applyPose` 将 RuntimePoseState local TRS 写入 Overte `Model::setJointState`；校验线程、Skeleton 名称/顺序/父级、bind scale，Baker joint count/name/parentIndex 变化会直接拒绝。已新增 `AvatarModelInstance::updateAnimation(AnimationPlayer&, deltaSeconds, AvatarInstance&)` 作为显式逐帧入口；尚待宿主测试与 Performance Scheduler 接线。
   6. **Morph 与贴图联调**：实现 Morph GPU buffers、TextureResource 上传与 skin texture 接入。
   7. **同硬件基线对比**：对 **1 个真实人体模型** 采集真实 FPS、主线程 P95 ms、GPU P95 ms、RAM/VRAM 峰值，并与原版 Overte / SL 横向对比。
 - **出口验收标准**：至少 1 个真实人体 Avatar 通过 Overte 真实渲染管线在窗口中正确显示并响应姿态与 Morph 更新，且有真实硬件实测性能基线报告。
