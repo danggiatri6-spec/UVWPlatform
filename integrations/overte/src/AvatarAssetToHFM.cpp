@@ -134,6 +134,36 @@ bool appendMesh(
             return false;
         }
     }
+    for (const auto& normal : source.normals) {
+        if (!finite(normal)) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite normal.");
+            return false;
+        }
+    }
+    for (const auto& tangent : source.tangents) {
+        if (!finite(tangent)) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite tangent.");
+            return false;
+        }
+    }
+    for (const auto& uv : source.texCoords0) {
+        if (!finite(uv)) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite UV0 coordinate.");
+            return false;
+        }
+    }
+    for (const auto& uv : source.texCoords1) {
+        if (!finite(uv)) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite UV1 coordinate.");
+            return false;
+        }
+    }
+    for (const auto& color : source.vertexColors) {
+        if (!finite(color)) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite vertex color.");
+            return false;
+        }
+    }
     for (const auto& index : source.indices) {
         if (index >= vertexCount) {
             setError(result, "Mesh " + std::to_string(meshIndex) + " contains an out-of-range index.");
