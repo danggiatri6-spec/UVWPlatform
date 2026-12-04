@@ -15,7 +15,7 @@
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <uvw/avatar/CanonicalBoneRegistry.hpp>
+#include "uvw/import/CanonicalBoneMapper.hpp"
 
 namespace uvw::import {
 namespace {
@@ -173,43 +173,6 @@ bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t dep
     return true;
 }
 
-std::string normalizeBoneName(std::string_view raw) {
-    const auto separator = raw.find_last_of(":|/");
-    if (separator != std::string_view::npos) raw.remove_prefix(separator + 1);
-    std::string result;
-    result.reserve(raw.size());
-    for (unsigned char c : raw) {
-        if (std::isalnum(c)) result.push_back(static_cast<char>(std::tolower(c)));
-    }
-    return result;
-}
-
-uvw::avatar::BoneID mapBone(std::string_view name) {
-    const std::string key = normalizeBoneName(name);
-    for (const auto& bone : uvw::avatar::CanonicalBoneRegistry::allBones()) {
-        if (normalizeBoneName(bone.name) == key) return bone.id;
-    }
-
-    // Common BVH/Mixamo naming variants. These are import aliases only;
-    // they do not alter UVW's canonical registry or runtime bone identities.
-    static const std::unordered_map<std::string, uvw::avatar::BoneID> aliases{
-        {"pelvis", uvw::avatar::CanonicalBones::Hips},
-        {"hip", uvw::avatar::CanonicalBones::Hips},
-        {"leftarm", uvw::avatar::CanonicalBones::LeftUpperArm},
-        {"leftforearm", uvw::avatar::CanonicalBones::LeftLowerArm},
-        {"leftupleg", uvw::avatar::CanonicalBones::LeftUpperLeg},
-        {"leftleg", uvw::avatar::CanonicalBones::LeftLowerLeg},
-        {"rightarm", uvw::avatar::CanonicalBones::RightUpperArm},
-        {"rightforearm", uvw::avatar::CanonicalBones::RightLowerArm},
-        {"rightupleg", uvw::avatar::CanonicalBones::RightUpperLeg},
-        {"rightleg", uvw::avatar::CanonicalBones::RightLowerLeg},
-        {"chest", uvw::avatar::CanonicalBones::Chest},
-        {"upperchest", uvw::avatar::CanonicalBones::UpperChest}
-    };
-    const auto it = aliases.find(key);
-    return it == aliases.end() ? uvw::avatar::kInvalidBoneID : it->second;
-}
-
 glm::quat axisRotation(ChannelKind kind, float degrees) {
     const float radians = glm::radians(degrees);
     switch (kind) {
@@ -276,7 +239,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         sourceJoint.name = node.name;
         sourceJoint.parentIndex = node.parentIndex;
         sourceJoint.offsetMeters = node.offset * options.translationScaleToMeters;
-        sourceJoint.canonicalBoneId = mapBone(node.name);
+        sourceJoint.canonicalBoneId = CanonicalBoneMapper::map(node.name, options.boneMapping).boneId;
         sourceJoint.channels = node.channelNames;
         out.sourceSkeleton.push_back(std::move(sourceJoint));
     }
@@ -286,7 +249,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::vector<uvw::runtime::avatar::BoneTrack> tracks;
     std::unordered_map<uvw::avatar::BoneID, std::string> mappedNames;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-        const auto bone = mapBone(nodes[i].name);
+        const auto bone = CanonicalBoneMapper::map(nodes[i].name, options.boneMapping).boneId;
         if (bone == uvw::avatar::kInvalidBoneID) {
             if (nodes[i].hasRotation || nodes[i].hasPosition) {
                 addDiagnostic(out, DiagnosticSeverity::Warning, "BVH-UNMAPPED-BONE",
