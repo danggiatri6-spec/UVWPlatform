@@ -461,6 +461,12 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                                     matrix, local.scale, local.rotation, local.translation, skew, perspective)) {
                                 transformValid = false;
                             }
+                            const float rotationLength = glm::dot(local.rotation, local.rotation);
+                            if (!std::isfinite(rotationLength) || rotationLength <= 1.0e-12f) transformValid = false;
+                            else local.rotation = glm::normalize(local.rotation);
+                            if (glm::length(skew) > 1.0e-4f ||
+                                glm::length(glm::vec3(perspective)) > 1.0e-4f ||
+                                std::abs(perspective.w - 1.0f) > 1.0e-4f) transformValid = false;
                         }
                     } else {
                         if (const auto* translation = node.get("translation"); translation && translation->isArray()) {
