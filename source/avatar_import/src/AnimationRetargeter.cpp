@@ -219,6 +219,12 @@ AnimationRetargetResult AnimationRetargeter::retarget(
         if (!sourceJoint.hasExplicitAxisCorrection && !hasNonIdentityManualCorrection) {
             const auto targetJointIndex = targetAvatar.canonicalRig.findJoint(sourceJoint.canonicalBoneId);
             if (targetJointIndex != uvw::avatar::kInvalidJointIndex) {
+                if (targetJointIndex < 0 ||
+                    static_cast<std::size_t>(targetJointIndex) >= targetModelRest.size()) {
+                    diagnostic(out, DiagnosticSeverity::Error, "RETARGET-TARGET-BINDING",
+                               "Target canonical binding references an out-of-range joint.");
+                    return out;
+                }
                 // Convert the source bone's local delta through its full model-space
                 // rest frame into the target bone's local frame. This accounts for
                 // differing parent orientations and any folded helper ancestors.
