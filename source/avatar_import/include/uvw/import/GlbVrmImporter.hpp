@@ -9,7 +9,7 @@
 
 namespace uvw::import {
 
-/// Real binary glTF 2.0 (.glb) and VRM (.vrm) importer producing ImportedExternal AvatarAssets.
+/// Real binary glTF 2.0 (.glb) and VRM (.vrm) importer producing static AvatarAssets and canonical runtime clips.
 class GlbVrmImporter final : public IAvatarImporter {
 public:
     explicit GlbVrmImporter(AvatarSourceFormat defaultFormat = AvatarSourceFormat::GltfBinary) noexcept
@@ -21,6 +21,7 @@ public:
     /// Interprets raw bytes in `glbBytes` as a GLB/VRM binary container.
     [[nodiscard]] ImportResult importFromMemory(std::string_view glbBytes) const override;
 
+    /// Imports the static AvatarAsset plus supported LINEAR bone animation clips into ImportResult::animations.
     [[nodiscard]] ImportResult importFromBytes(std::span<const std::uint8_t> glbBytes) const;
     [[nodiscard]] ImportResult importFromFile(const std::filesystem::path& filePath) const;
 
