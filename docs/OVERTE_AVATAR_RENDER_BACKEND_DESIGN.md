@@ -119,3 +119,48 @@
 2. 编译受影响的 Overte `model-networking` 与 `render-utils` 目标；若项目生成器不能单独构建这些目标，则执行宿主完整构建。
 3. 在 Overte host 测试中验证：从已处理 HFM 创建 Geometry、安装到新 Model、加入 Scene、移出 Scene、释放 Model；重点检查重复释放、空 HFM、无 Joint、跨线程调用和 URL watcher 取消。
 4. 上述通过后再实现 UVW-to-HFM 转换及真实 Avatar 后端；不把补丁准备完成写成真实渲染成功。
+
+
+## 8. Milestone 2A-4 / Spike 2：AvatarAsset → HFM 静态显示转换器（远程代码已提交，待宿主验证）
+
+在 Spike 1 的受控 Geometry 注入接口之后，已新增版本化转换器：
+
+- `integrations/overte/include/uvw/overte/AvatarAssetToHFM.hpp`
+- `integrations/overte/src/AvatarAssetToHFM.cpp`
+- `integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch`
+
+### 8.1 当前实现
+
+入口：`uvw::overte::buildProcessedAvatarHfm(const uvw::asset::AvatarAsset&)`。
+
+处理顺序：
+
+1. 检查 Mesh 顶点、索引、子网格范围、材质索引及可选顶点属性；拒绝非有限数值、越界索引和非三角形索引范围。
+2. 创建 Overte HFMModel，并按 OBJ 静态模型的已核验模式创建 `UVW_StaticRoot` 合成根骨骼及每 Mesh 一个 identity cluster。
+3. 按 UVW SubmeshRange 建立 HFM parts。为使每个 part 的 triangleIndices 指向其自身的 HFM 顶点流，按三角形展开共享索引顶点。
+4. 将 baseColor、metallic、roughness、emissive、opacity 标量映射到 HFMMaterial / graphics::Material。
+5. 运行 Overte `baker::Baker`，输出已处理 HFMModel、MaterialMapping；同时检查 Baker 是否为每个 Mesh 生成 graphics::Mesh。
+
+### 8.2 明确限制（不伪装为完整 Avatar）
+
+- 当前输出是静态 bind-pose 几何。真实 deformSkeleton 与 SkinningData 尚未映射；顶点使用合成 root cluster。
+- MorphTargets、纹理资源上传、服装/Appearance、HiddenFaceGroup 与运行时姿态更新尚未接入。
+- 材质当前只映射标量 PBR 因子；纹理引用会产生 warning，不会被假装成已加载纹理。
+- 上述延后数据仍保留在输入 AvatarAsset 中，转换器不修改原资产。
+- 当前代码尚未在 Overte 本地宿主编译或真实 Scene 显示。
+
+### 8.3 可选宿主构建目标
+
+第二个 Overte overlay patch 在 `libraries/model-networking/CMakeLists.txt` 中增加可选的 `uvw::overte_avatar_adapter` 目标。配置 Overte 时传入 `-DUVW_SOURCE_ROOT=K:/UVW`，该目标会将 UVW `avatar_core` / `avatar_asset` 作为子目录，并链接 Overte `model-baker`。
+
+应用脚本已调整为按顺序预检并应用两个补丁：
+`integrations/overte/scripts/apply-inmemory-geometry-patch.ps1`。
+
+### 8.4 下一步（继续远程开发，不要求每次本地验证）
+
+1. 增加一个 Overte Avatar Model 生命周期封装：调用转换器、ModelCache 内存 Geometry 工厂、Model 内存安装接口，并封装 Scene add/remove 与资源释放。
+2. 为静态模型路径增加宿主侧自动化测试，覆盖多 Mesh、多 Submesh、多材质、空数据、非法索引和 Baker 失败。
+3. 随后扩展真实 deformSkeleton / per-mesh cluster 映射与 LBS 权重；再接 Morph GPU buffers 和贴图加载。
+4. 等生命周期封装和蒙皮第一阶段形成完整闭环后，再安排一次集中本地 Overte 构建/场景验证。
+
+**状态定义：** 转换器源码和可选 CMake 接线已远程提交；不等于宿主已编译、Model 已加入 Scene 或 Avatar 已可见。
