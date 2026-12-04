@@ -411,4 +411,19 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(inst.isReady());
     REQUIRE(inst.canUseAnimation());
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
+
+    auto importedClip = std::make_shared<AnimationClip>(res.animations[0]);
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {importedClip}, false));
+    player.setTime(0.5f);
+    REQUIRE(player.evaluateCurrentPose(inst));
+    const JointIndex head = inst.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE_THAT(inst.poseState().localTransform(head).translation.y, WithinAbs(0.1f, 1e-5f));
 }
