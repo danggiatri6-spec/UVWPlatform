@@ -108,14 +108,34 @@ GLuint MpFb2Preview::uploadImageResource(const ResourceRef& resource) {
     if (FAILED(decoder->GetFrame(0, &frame))) return 0;
 
     UINT width = 0, height = 0;
-    if (FAILED(frame->GetSize(&width, &height)) || width == 0 || height == 0 ||
-        width > (std::numeric_limits<UINT>::max() / 4u)) return 0;
+    if (FAILED(frame->GetSize(&width, &height)) || width == 0 || height == 0) return 0;
+
+    // Keep avatar skin and material textures within the project's 2048px budget.
+    constexpr UINT kMaxTextureDimension = 2048;
+    ComPtr<IWICBitmapScaler> scaler;
+    ComPtr<IWICBitmapSource> pixelSource;
+    if (std::max(width, height) > kMaxTextureDimension) {
+        const double scale = static_cast<double>(kMaxTextureDimension) /
+            static_cast<double>(std::max(width, height));
+        const UINT scaledWidth = std::max<UINT>(1, static_cast<UINT>(width * scale));
+        const UINT scaledHeight = std::max<UINT>(1, static_cast<UINT>(height * scale));
+        if (FAILED(factory->CreateBitmapScaler(&scaler)) ||
+            FAILED(scaler->Initialize(frame.Get(), scaledWidth, scaledHeight,
+                                      WICBitmapInterpolationModeFant))) return 0;
+        pixelSource = scaler.Get();
+        width = scaledWidth;
+        height = scaledHeight;
+    } else {
+        pixelSource = frame.Get();
+    }
+
+    if (width > (std::numeric_limits<UINT>::max() / 4u)) return 0;
     const std::uint64_t byteCount = static_cast<std::uint64_t>(width) * height * 4u;
     if (byteCount > static_cast<std::uint64_t>(std::numeric_limits<UINT>::max())) return 0;
 
     ComPtr<IWICFormatConverter> converter;
     if (FAILED(factory->CreateFormatConverter(&converter))) return 0;
-    if (FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA,
+    if (FAILED(converter->Initialize(pixelSource.Get(), GUID_WICPixelFormat32bppRGBA,
                                      WICBitmapDitherTypeNone, nullptr, 0.0,
                                      WICBitmapPaletteTypeCustom))) return 0;
 
