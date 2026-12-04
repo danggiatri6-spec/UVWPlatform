@@ -107,8 +107,3 @@ diff --git a/libraries/render-utils/src/Model.cpp b/libraries/render-utils/src/M
  void Model::loadURLFinished(bool success) {
      if (!success) {
          _visualGeometryRequestFailed = true;
-diff --git a/README.md b/README.md
-new file mode 100644
---- /dev/null
-+++ b/README.md
-@@ -0,0 +1,6 @@
