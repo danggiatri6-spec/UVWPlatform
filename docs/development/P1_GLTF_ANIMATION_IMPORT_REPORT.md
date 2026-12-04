@@ -35,7 +35,7 @@ Base: `feature/avatar-animation-runtime-unification`
 
 ## Test status
 
-GitHub Actions run `47377211316` (commit `34b3b72ce5db97cf80474e293604101d617fb761`, PR #9) completed the Ubuntu workspace build and tests successfully: configure passed, full build passed, and all 5 CTest targets passed, including `uvw_avatar_import_tests`. The Windows job in this run was still configuring when this report was updated. On the immediately preceding implementation commit `f6e92fd85f1e19d81855e11fa12a106d3c814e2f`, Windows and Ubuntu both built successfully and all 5 CTest targets passed on each platform; the latest fixture-only expansion (multiple clips and STEP diagnostics) is being revalidated on Windows.
+GitHub Actions run `47377211316` (commit `34b3b72ce5db97cf80474e293604101d617fb761`, PR #9) completed successfully on both Ubuntu and Windows. Both platforms configured and built the complete Avatar workspace, then passed all 5 CTest targets, including `uvw_avatar_import_tests`. The tested commit includes the expanded synthetic fixture with two valid clips, LINEAR translation/rotation/scale, STEP diagnostics, and AnimationGraphPlayer-to-AvatarInstance pose application. Subsequent commits on this branch only updated documentation and public API comments.
 
 ## Known limitations
 
