@@ -352,19 +352,31 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "RightFoot", "translation": [0, -0.45, 0]}
       ],
       "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
-      "animations": [{
-        "name": "HeadLift",
-        "samplers": [
-          {"input": 4, "output": 5, "interpolation": "LINEAR"},
-          {"input": 4, "output": 6, "interpolation": "LINEAR"},
-          {"input": 4, "output": 7, "interpolation": "LINEAR"}
-        ],
-        "channels": [
-          {"sampler": 0, "target": {"node": 2, "path": "translation"}},
-          {"sampler": 1, "target": {"node": 2, "path": "rotation"}},
-          {"sampler": 2, "target": {"node": 2, "path": "scale"}}
-        ]
-      }]
+      "animations": [
+        {
+          "name": "HeadLift",
+          "samplers": [
+            {"input": 4, "output": 5, "interpolation": "LINEAR"},
+            {"input": 4, "output": 6, "interpolation": "LINEAR"},
+            {"input": 4, "output": 7, "interpolation": "LINEAR"}
+          ],
+          "channels": [
+            {"sampler": 0, "target": {"node": 2, "path": "translation"}},
+            {"sampler": 1, "target": {"node": 2, "path": "rotation"}},
+            {"sampler": 2, "target": {"node": 2, "path": "scale"}}
+          ]
+        },
+        {
+          "name": "HipsMove",
+          "samplers": [{"input": 4, "output": 5, "interpolation": "LINEAR"}],
+          "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]
+        },
+        {
+          "name": "UnsupportedStep",
+          "samplers": [{"input": 4, "output": 5, "interpolation": "STEP"}],
+          "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]
+        }
+      ]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
 
@@ -394,7 +406,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
-    REQUIRE(res.animations.size() == 1);
+    REQUIRE(res.animations.size() == 2);
     REQUIRE(res.animations[0].displayName == "HeadLift");
     REQUIRE_THAT(res.animations[0].durationSeconds, WithinAbs(1.0f, 1e-5f));
     REQUIRE(res.animations[0].tracks.size() == 1);
@@ -407,6 +419,13 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.animations[0].tracks[0].scales.size() == 2);
     REQUIRE_THAT(res.animations[0].tracks[0].scales[1].value.x, WithinAbs(1.2f, 1e-5f));
     REQUIRE(validateAnimationClip(res.animations[0]));
+    REQUIRE(res.animations[1].displayName == "HipsMove");
+    REQUIRE(res.animations[1].tracks.size() == 1);
+    REQUIRE(res.animations[1].tracks[0].targetBoneId == CanonicalBones::Hips);
+    REQUIRE(validateAnimationClip(res.animations[1]));
+    REQUIRE(std::any_of(res.diagnostics.begin(), res.diagnostics.end(), [](const ImportDiagnostic& diagnostic) {
+        return diagnostic.code == "GLB-ANIM-INTERPOLATION";
+    }));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
