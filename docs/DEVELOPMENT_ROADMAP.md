@@ -292,9 +292,9 @@
 
 ### Milestone 2A-4 增量记录（续）：RuntimePoseState → Overte Rig
 
-- **新增运行时接口**：`AvatarModelInstance::applyPose(const RuntimePoseState&)`，逐关节将 UVW local rotation / translation 写入 Overte `Model::setJointState`；仅允许在 Model owning thread 调用。
+- **新增运行时接口**：`AvatarModelInstance::applyPose(const RuntimePoseState&)`，逐关节将 UVW local rotation / translation 写入 Overte `Model::setJointState`；另新增 `updateAnimation(AnimationPlayer&, deltaSeconds, AvatarInstance&)`，作为现有 UVW AnimationPlayer 的显式逐帧驱动入口；均仅允许在 Model owning thread 调用。
 - **防错约束**：`RuntimePoseState::matchesSkeleton` 比较关节数量、名称和父级索引；实例保存创建时 deformSkeleton 与 bind scale；运行时 scale 偏离 bind scale 会拒绝，避免静默丢失 scale 动画。
 - **Baker 防错**：Baker 完成后核对 HFM joint count / name / parentIndex 与源 deformSkeleton；若顺序或拓扑变化，转换失败，不允许数组下标错绑。
 - **单元测试**：新增相同 joint count、不同关节名称时的 Skeleton identity 拒绝测试。
-- **尚未完成**：Overte 宿主编译与场景验证、单关节旋转/父子链实际变形测试、AnimationPlayer 持续驱动与更新调度、Morph GPU buffers、纹理上传。
+- **尚未完成**：Overte 宿主编译与场景验证、单关节旋转/父子链实际变形测试、Performance Scheduler 接线与 dirty-joint 优化、Morph GPU buffers、纹理上传。
 - **验证状态**：按用户决定暂不本地验证；本轮仅远程源码和文档更新，不代表 Overte 已编译或 Avatar 已在场景中变形。
