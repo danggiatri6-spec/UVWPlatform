@@ -40,9 +40,7 @@ float maxIdentityError(const BindPose& bindPose) {
         const glm::mat4 prod = bindPose.modelMatrix(idx) * bindPose.inverseBindMatrix(idx);
         const glm::mat4 id(1.0f);
         for (int c = 0; c < 4; ++c) {
-            for (int r = 0; r < 4; ++r) {
-                maxErr = std::max(maxErr, std::abs(prod[c][r] - id[c][r]));
-            }
+            for (int r = 0; r < 4; ++r) maxErr = std::max(maxErr, std::abs(prod[c][r] - id[c][r]));
         }
     }
     return maxErr;
@@ -51,28 +49,22 @@ float maxIdentityError(const BindPose& bindPose) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::string mode = "vrm";
+    std::string mode = "gltf";
     std::string label;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
-        if (arg == "--mock" && i + 1 < argc) {
-            mode = argv[++i];
-        } else if (arg == "--label" && i + 1 < argc) {
-            label = argv[++i];
-        } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: avatar-inspector [--mock vrm|gltf|sl] [--label <name>]\n";
+        if (arg == "--mock" && i + 1 < argc) mode = argv[++i];
+        else if (arg == "--label" && i + 1 < argc) label = argv[++i];
+        else if (arg == "--help" || arg == "-h") {
+            std::cout << "Usage: avatar-inspector [--mock gltf|sl] [--label <name>]\n";
             return 0;
         }
     }
 
     std::unique_ptr<IAvatarImporter> importer;
-    if (mode == "vrm") {
-        importer = std::make_unique<MockVrmImporter>();
-    } else if (mode == "gltf") {
-        importer = std::make_unique<MockGltfImporter>();
-    } else if (mode == "sl") {
-        importer = std::make_unique<MockSlBentoImporter>();
-    } else {
+    if (mode == "gltf") importer = std::make_unique<MockGltfImporter>();
+    else if (mode == "sl") importer = std::make_unique<MockSlBentoImporter>();
+    else {
         std::cerr << "Unknown mock format: " << mode << "\n";
         return 2;
     }
@@ -80,17 +72,13 @@ int main(int argc, char** argv) {
     const ImportResult res = importer->importFromMemory(label);
     std::cout << "=== UVW Avatar Inspector (" << importer->importerName() << ") ===\n";
     std::cout << "Import Success: " << (res.success ? "YES" : "NO") << "\n";
-
     std::cout << "\n[Diagnostics (" << res.diagnostics.size() << ")]\n";
     for (const auto& d : res.diagnostics) {
         const char* sev = (d.severity == DiagnosticSeverity::Error) ? "ERROR"
                         : (d.severity == DiagnosticSeverity::Warning) ? "WARN" : "INFO";
         std::cout << "  [" << sev << "] " << d.code << ": " << d.message << "\n";
     }
-
-    if (!res.success || !res.asset) {
-        return 1;
-    }
+    if (!res.success || !res.asset) return 1;
 
     const AvatarAsset& asset = *res.asset;
     std::cout << "\n[AvatarAsset Info]\n";
@@ -100,34 +88,25 @@ int main(int argc, char** argv) {
     std::cout << "  Joints        : " << asset.deformSkeleton.jointCount() << "\n";
     std::cout << "  Meshes        : " << asset.meshes.size() << ", Materials: " << asset.materials.size()
               << ", Skinning: " << asset.skinning.size() << "\n";
-
     std::cout << "\n[Skeleton Topology Tree]\n";
     printSkeletonTree(asset.deformSkeleton, kInvalidJointIndex, 1);
-
     std::cout << "\n[Canonical HumanoidBone Mapping]\n";
     for (const auto& b : CanonicalBoneRegistry::allBones()) {
-        if (b.tier == BoneTier::Core) {
-            const JointIndex jidx = asset.canonicalRig.findJoint(b.id);
-            std::cout << "  " << std::left << std::setw(15) << b.name
-                      << " (ID=" << std::setw(2) << b.id << ", " << (b.required ? "REQ" : "OPT") << ") -> ";
-            if (jidx != kInvalidJointIndex) {
-                std::cout << "[" << jidx << "] " << asset.deformSkeleton.joint(jidx).name << "\n";
-            } else {
-                std::cout << "<MISSING>\n";
-            }
-        }
+        if (b.tier != BoneTier::Core) continue;
+        const JointIndex jidx = asset.canonicalRig.findJoint(b.id);
+        std::cout << "  " << std::left << std::setw(15) << b.name
+                  << " (ID=" << std::setw(2) << b.id << ", " << (b.required ? "REQ" : "OPT") << ") -> ";
+        if (jidx != kInvalidJointIndex) std::cout << "[" << jidx << "] " << asset.deformSkeleton.joint(jidx).name << "\n";
+        else std::cout << "<MISSING>\n";
     }
-
     std::cout << "\n[BindPose & IBM Check]\n";
     std::cout << "  BindPose Valid: " << (asset.bindPose.isValid() ? "YES" : "NO") << "\n";
     std::cout << "  Max |M*IBM-I| : " << std::scientific << maxIdentityError(asset.bindPose) << "\n";
-
     std::string instErr;
     AvatarInstance inst = AvatarInstance::create(res.asset, &instErr);
     std::cout << "\n[Runtime Instance Check]\n";
     std::cout << "  Instance ID   : " << inst.id() << ", Ready: " << (inst.isReady() ? "YES" : "NO") << "\n";
     std::cout << "  CoreComplete  : " << (inst.capabilities().rig.hasCoreComplete ? "YES" : "NO")
               << ", HasNeck: " << (inst.capabilities().rig.hasNeck ? "YES" : "NO") << "\n";
-
     return inst.isReady() ? 0 : 1;
 }

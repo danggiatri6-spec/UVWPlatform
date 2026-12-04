@@ -20,6 +20,7 @@ add_library(uvw_avatar_runtime STATIC
     src/RuntimeMorphEvaluator.cpp
     src/RuntimeMorphState.cpp
     src/RuntimePoseState.cpp
+    src/SkeletonProfile.cpp
     src/SkinPackage.cpp
 )
 
@@ -60,4 +61,14 @@ if(UVW_AVATAR_RUNTIME_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_avatar_runtime_tests COMMAND uvw_avatar_runtime_tests)
+
+    add_executable(uvw_avatar_retarget_tests tests/SkeletonProfileTests.cpp)
+    target_link_libraries(uvw_avatar_retarget_tests PRIVATE uvw::avatar_runtime Catch2::Catch2WithMain)
+    target_compile_features(uvw_avatar_retarget_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_avatar_retarget_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_avatar_retarget_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME uvw_avatar_retarget_tests COMMAND uvw_avatar_retarget_tests)
 endif()

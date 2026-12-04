@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
@@ -12,6 +13,7 @@
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
 #include "uvw/runtime/avatar/SkinPackage.hpp"
+#include "uvw/runtime/avatar/SkeletonProfile.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
 static_assert(!std::is_copy_assignable_v<uvw::runtime::avatar::AvatarInstance>);
@@ -955,4 +957,67 @@ TEST_CASE("24. AnimationGraphPlayer advances, applies playback speed, and clamps
     REQUIRE_THAT(player.currentTime(), WithinAbs(1.0f, 1e-6f));
     REQUIRE_FALSE(player.isPlaying());
     REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.2f, 1e-5f));
+}
+
+
+TEST_CASE("25. Retargeted clip flows through AnimationGraphPlayer into AvatarInstance", "[runtime][retarget][integration]") {
+    const auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.canUseAnimation());
+
+    SkeletonDefinition sourceSkeleton;
+    CanonicalRigBinding sourceBinding;
+    const JointIndex sourceHips = sourceSkeleton.addJoint(
+        "Hips", kInvalidJointIndex, Transform{{0.0f, 1.0f, 0.0f}});
+    const JointIndex sourceSpine = sourceSkeleton.addJoint(
+        "Spine", sourceHips, Transform{{0.0f, 0.2f, 0.0f}});
+    const glm::quat sourceRestRotation =
+        glm::angleAxis(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f});
+    const JointIndex sourceArm = sourceSkeleton.addJoint(
+        "LeftUpperArm", sourceSpine,
+        Transform{{0.2f, 0.3f, 0.0f}, sourceRestRotation, glm::vec3{1.0f}});
+    REQUIRE(sourceBinding.bind(CanonicalBones::Hips, sourceHips));
+    REQUIRE(sourceBinding.bind(CanonicalBones::Spine, sourceSpine));
+    REQUIRE(sourceBinding.bind(CanonicalBones::LeftUpperArm, sourceArm));
+
+    SkeletonProfile sourceProfile;
+    SkeletonProfile targetProfile;
+    REQUIRE(SkeletonProfile::build(sourceSkeleton, sourceBinding, sourceProfile));
+    REQUIRE(SkeletonProfile::buildFromAvatarAsset(*asset, targetProfile));
+
+    const glm::quat motionDelta =
+        glm::angleAxis(glm::radians(35.0f), glm::vec3{0.0f, 1.0f, 0.0f});
+    auto sourceClip = std::make_shared<AnimationClip>();
+    sourceClip->clipId = "retargeted.integration";
+    sourceClip->displayName = "Retargeted Integration";
+    sourceClip->durationSeconds = 1.0f;
+    BoneTrack sourceArmTrack;
+    sourceArmTrack.targetBoneId = CanonicalBones::LeftUpperArm;
+    sourceArmTrack.rotations = {{0.0f, sourceRestRotation * motionDelta}};
+    sourceClip->tracks.push_back(sourceArmTrack);
+
+    const auto retargeted = AnimationRetargeter::retarget(
+        *sourceClip, sourceProfile, targetProfile);
+    REQUIRE(retargeted.success);
+    REQUIRE(retargeted.clip.tracks.size() == 1);
+
+    auto runtimeClip = std::make_shared<AnimationClip>(retargeted.clip);
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {runtimeClip}, false));
+    REQUIRE(player.evaluateCurrentPose(instance));
+
+    const JointIndex targetArm = instance.poseState().findJoint(CanonicalBones::LeftUpperArm);
+    REQUIRE(targetArm != kInvalidJointIndex);
+    const glm::quat actual = glm::normalize(
+        instance.poseState().localTransform(targetArm).rotation);
+    REQUIRE(std::abs(glm::dot(actual, glm::normalize(motionDelta))) ==
+        Catch::Approx(1.0f).margin(1.0e-5f));
 }

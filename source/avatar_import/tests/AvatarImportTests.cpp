@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -13,10 +14,11 @@
 #include "uvw/avatar/MathTypes.hpp"
 #include "uvw/avatar/PoseBuffer.hpp"
 #include "uvw/import/AvatarAssetBuilder.hpp"
-#include "uvw/import/GlbVrmImporter.hpp"
+#include "uvw/import/GlbImporter.hpp"
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
+#include "uvw/runtime/avatar/AnimationGraphPlayer.hpp"
 
 using Catch::Matchers::WithinAbs;
 using namespace uvw::avatar;
@@ -105,7 +107,7 @@ TEST_CASE("Overte-migrated Transform::mirrorX mirrors X translation and rotation
 }
 
 TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", "[phase1][skeleton]") {
-    MockVrmImporter importer;
+    MockGltfImporter importer;
     const ImportResult res = importer.importFromMemory("fk_test");
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
@@ -137,38 +139,28 @@ TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", 
     }
 }
 
-TEST_CASE("Mock VRM, glTF, and SL Bento importers produce consistent valid AvatarAssets", "[phase1][import]") {
-    MockVrmImporter vrm;
+TEST_CASE("Mock glTF and SL Bento importers produce consistent valid AvatarAssets", "[phase1][import]") {
     MockGltfImporter gltf;
     MockSlBentoImporter sl;
 
-    const ImportResult vrmRes = vrm.importFromMemory("vrm_unit");
     const ImportResult gltfRes = gltf.importFromMemory("gltf_unit");
     const ImportResult slRes = sl.importFromMemory("sl_unit");
 
-    REQUIRE(vrmRes.success);
     REQUIRE(gltfRes.success);
     REQUIRE(slRes.success);
-
-    REQUIRE(vrmRes.asset != nullptr);
     REQUIRE(gltfRes.asset != nullptr);
     REQUIRE(slRes.asset != nullptr);
 
-    // Every mock builds a multi-joint humanoid rig with valid validator output
-    for (const auto& asset : {vrmRes.asset, gltfRes.asset, slRes.asset}) {
+    for (const auto& asset : {gltfRes.asset, slRes.asset}) {
         REQUIRE(asset->deformSkeleton.jointCount() >= 15);
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Hips));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Spine));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Head));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::LeftUpperArm));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::RightUpperArm));
-
-        const auto validation = AvatarAssetValidator::validate(*asset);
-        REQUIRE(validation.valid);
+        REQUIRE(AvatarAssetValidator::validate(*asset).valid);
     }
 
-    // All three mocks produce identical canonical joint counts (15 core + Neck = 16)
-    REQUIRE(vrmRes.asset->deformSkeleton.jointCount() == 16);
     REQUIRE(gltfRes.asset->deformSkeleton.jointCount() == 16);
     REQUIRE(slRes.asset->deformSkeleton.jointCount() == 16);
 }
@@ -205,7 +197,7 @@ TEST_CASE("AvatarAssetBuilder rejects invalid asset with Error diagnostics", "[p
 }
 
 TEST_CASE("Multiple AvatarInstances share AvatarAsset while isolating Pose, Morph, and Appearance state", "[phase1][runtime]") {
-    MockVrmImporter importer;
+    MockGltfImporter importer;
     const ImportResult res = importer.importFromMemory("shared_rig");
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
@@ -270,7 +262,7 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
 }
 
-TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and skinning", "[import][glb]") {
+TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones and skinning", "[import][glb]") {
     // Build a minimal valid GLB v2 binary with 15 canonical joints + 1 skinned triangle
     std::vector<std::uint8_t> bin;
     auto appendBytes = [&](const void* data, std::size_t sz) {
@@ -294,23 +286,43 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
 
+    const float animationTimes[2] = {0.0f, 1.0f};
+    const std::size_t timeOffset = bin.size();
+    appendBytes(animationTimes, sizeof(animationTimes));
+    const float headTranslations[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.2f, 0.0f};
+    const std::size_t translationOffset = bin.size();
+    appendBytes(headTranslations, sizeof(headTranslations));
+    const float headRotations[8] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.70710678f, 0.0f, 0.70710678f};
+    const std::size_t rotationOffset = bin.size();
+    appendBytes(headRotations, sizeof(headRotations));
+    const float headScales[6] = {1.0f, 1.0f, 1.0f, 1.2f, 1.2f, 1.2f};
+    const std::size_t scaleOffset = bin.size();
+    appendBytes(headScales, sizeof(headScales));
+
     std::string json = R"({
       "asset": {"version": "2.0"},
-      "extensions": {"VRM": {"exporterVersion": "unit-test"}},
       "buffers": [{"byteLength": )" + std::to_string(bin.size()) + R"(}],
       "bufferViews": [
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48},
+        {"buffer": 0, "byteOffset": )" + std::to_string(timeOffset) + R"(, "byteLength": 8},
+        {"buffer": 0, "byteOffset": )" + std::to_string(translationOffset) + R"(, "byteLength": 24},
+        {"buffer": 0, "byteOffset": )" + std::to_string(rotationOffset) + R"(, "byteLength": 32},
+        {"buffer": 0, "byteOffset": )" + std::to_string(scaleOffset) + R"(, "byteLength": 24}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"},
+        {"bufferView": 4, "componentType": 5126, "count": 2, "type": "SCALAR"},
+        {"bufferView": 5, "componentType": 5126, "count": 2, "type": "VEC3"},
+        {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC4"},
+        {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"}
       ],
-      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
+      "materials": [{"name": "GlbBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
@@ -329,7 +341,32 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
         {"name": "RightFoot", "translation": [0, -0.45, 0]}
       ],
-      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]
+      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
+      "animations": [
+        {
+          "name": "HeadLift",
+          "samplers": [
+            {"input": 4, "output": 5, "interpolation": "LINEAR"},
+            {"input": 4, "output": 6, "interpolation": "LINEAR"},
+            {"input": 4, "output": 7, "interpolation": "LINEAR"}
+          ],
+          "channels": [
+            {"sampler": 0, "target": {"node": 2, "path": "translation"}},
+            {"sampler": 1, "target": {"node": 2, "path": "rotation"}},
+            {"sampler": 2, "target": {"node": 2, "path": "scale"}}
+          ]
+        },
+        {
+          "name": "HipsMove",
+          "samplers": [{"input": 4, "output": 5, "interpolation": "LINEAR"}],
+          "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]
+        },
+        {
+          "name": "UnsupportedStep",
+          "samplers": [{"input": 4, "output": 5, "interpolation": "STEP"}],
+          "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]
+        }
+      ]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
 
@@ -351,17 +388,52 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     pushU32(0x004E4942u); // "BIN"
     glb.insert(glb.end(), bin.begin(), bin.end());
 
-    GlbVrmImporter importer(AvatarSourceFormat::VrmBinary);
+    GlbImporter importer;
     const ImportResult res = importer.importFromBytes(glb);
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
-    REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
+    REQUIRE(res.asset->sourceProvenance.sourceFormat == "gltf");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.animations.size() == 2);
+    REQUIRE(res.animations[0].displayName == "HeadLift");
+    REQUIRE_THAT(res.animations[0].durationSeconds, WithinAbs(1.0f, 1e-5f));
+    REQUIRE(res.animations[0].tracks.size() == 1);
+    REQUIRE(res.animations[0].tracks[0].targetBoneId == CanonicalBones::Head);
+    REQUIRE(res.animations[0].tracks[0].translations.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].translations[1].value.y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE(res.animations[0].tracks[0].rotations.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].rotations[1].value.w, WithinAbs(0.70710678f, 1e-5f));
+    REQUIRE_THAT(res.animations[0].tracks[0].rotations[1].value.y, WithinAbs(0.70710678f, 1e-5f));
+    REQUIRE(res.animations[0].tracks[0].scales.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].scales[1].value.x, WithinAbs(1.2f, 1e-5f));
+    REQUIRE(validateAnimationClip(res.animations[0]));
+    REQUIRE(res.animations[1].displayName == "HipsMove");
+    REQUIRE(res.animations[1].tracks.size() == 1);
+    REQUIRE(res.animations[1].tracks[0].targetBoneId == CanonicalBones::Hips);
+    REQUIRE(validateAnimationClip(res.animations[1]));
+    REQUIRE(std::any_of(res.diagnostics.begin(), res.diagnostics.end(), [](const ImportDiagnostic& diagnostic) {
+        return diagnostic.code == "GLB-ANIM-INTERPOLATION";
+    }));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
     REQUIRE(inst.canUseAnimation());
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
+
+    auto importedClip = std::make_shared<AnimationClip>(res.animations[0]);
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {importedClip}, false));
+    player.setTime(0.5f);
+    REQUIRE(player.evaluateCurrentPose(inst));
+    const JointIndex head = inst.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE_THAT(inst.poseState().localTransform(head).translation.y, WithinAbs(0.1f, 1e-5f));
 }

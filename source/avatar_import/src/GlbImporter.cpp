@@ -1,4 +1,4 @@
-#include "uvw/import/GlbVrmImporter.hpp"
+#include "uvw/import/GlbImporter.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "uvw/import/AvatarAssetBuilder.hpp"
+#include "GlbAnimationDecoder.hpp"
 
 namespace uvw::import {
 
@@ -284,12 +285,12 @@ uvw::avatar::BoneID matchCanonicalBoneByName(std::string_view rawName) noexcept 
 
 } // namespace
 
-ImportResult GlbVrmImporter::importFromMemory(std::string_view glbBytes) const {
+ImportResult GlbImporter::importFromMemory(std::string_view glbBytes) const {
     return importFromBytes(std::span<const std::uint8_t>(
         reinterpret_cast<const std::uint8_t*>(glbBytes.data()), glbBytes.size()));
 }
 
-ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBytes) const {
+ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes) const {
     ImportResult fail;
     if (glbBytes.size() < 20) {
         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-HDR-01", "GLB buffer too small."});
@@ -328,14 +329,11 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         return fail;
     }
 
-    const bool isVrm = root.get("extensions") &&
-        (root.get("extensions")->get("VRM") || root.get("extensions")->get("VRMC_vrm"));
-
     AvatarAssetBuilder builder;
     builder.setOrigin(uvw::asset::AvatarOrigin::ImportedExternal);
     builder.setIdentity(uvw::asset::AssetIdentity{"00000000-0000-4000-8000-0000000000f2", "1.0.0", "1.0.0", "1.0.0"});
-    builder.setMetadata(uvw::asset::AssetMetadata{isVrm ? "ImportedVRM" : "ImportedGLB", "External", "", {isVrm ? "vrm" : "gltf"}});
-    builder.setSourceProvenance(uvw::asset::SourceProvenance{isVrm ? "vrm" : "gltf", "2.0", {}});
+    builder.setMetadata(uvw::asset::AssetMetadata{"ImportedGLB", "External", "", {"gltf"}});
+    builder.setSourceProvenance(uvw::asset::SourceProvenance{"gltf", "2.0", {}});
 
     // Materials
     if (const auto* mats = root.get("materials"); mats && mats->isArray()) {
@@ -550,14 +548,23 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         }
     }
 
-    return builder.build();
+    ImportResult result = builder.build();
+    if (result.success) {
+        auto animationResult = detail::decodeGlbAnimations(glbBytes);
+        result.animations = std::move(animationResult.clips);
+        result.diagnostics.insert(
+            result.diagnostics.end(),
+            std::make_move_iterator(animationResult.diagnostics.begin()),
+            std::make_move_iterator(animationResult.diagnostics.end()));
+    }
+    return result;
 }
 
-ImportResult GlbVrmImporter::importFromFile(const std::filesystem::path& filePath) const {
+ImportResult GlbImporter::importFromFile(const std::filesystem::path& filePath) const {
     std::ifstream ifs(filePath, std::ios::binary);
     if (!ifs.is_open()) {
         ImportResult fail;
-        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-OPEN-FAIL", "Failed to open GLB/VRM file: " + filePath.string()});
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-OPEN-FAIL", "Failed to open GLB file: " + filePath.string()});
         return fail;
     }
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
