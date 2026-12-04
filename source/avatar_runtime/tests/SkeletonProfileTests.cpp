@@ -146,3 +146,42 @@ TEST_CASE("Retargeter rejects invalid options and malformed source clips", "[ret
     REQUIRE_FALSE(AnimationRetargeter::retarget(
         source, sourceProfile, targetProfile, options).success);
 }
+
+TEST_CASE("Retargeter converts source axes and supports first-key translation references", "[retarget][axis]") {
+    SkeletonProfile sourceProfile;
+    SkeletonProfile targetProfile;
+    REQUIRE(makeProfile(true, targetProfile));
+
+    SkeletonProfileBone sourceHips;
+    sourceHips.boneId = CanonicalBones::Hips;
+    sourceHips.restLocal.translation = {0.0f, 1.0f, 0.0f};
+    sourceHips.sourceToCanonicalRotation =
+        glm::angleAxis(glm::half_pi<float>(), glm::vec3{0.0f, 0.0f, 1.0f});
+    REQUIRE(SkeletonProfile::buildFromBones({sourceHips}, sourceProfile));
+
+    AnimationClip source;
+    source.clipId = "axis-conversion";
+    source.durationSeconds = 1.0f;
+    BoneTrack hips;
+    hips.targetBoneId = CanonicalBones::Hips;
+    const glm::quat sourceMotion =
+        glm::angleAxis(glm::radians(30.0f), glm::vec3{1.0f, 0.0f, 0.0f});
+    hips.rotations = {{0.0f, sourceMotion}};
+    hips.translations = {{0.0f, {4.0f, 0.0f, 0.0f}}, {1.0f, {5.0f, 0.0f, 0.0f}}};
+    source.tracks.push_back(hips);
+
+    AnimationRetargetOptions options;
+    options.translationReference = TranslationReferenceMode::FirstKey;
+    const auto result = AnimationRetargeter::retarget(
+        source, sourceProfile, targetProfile, options);
+    REQUIRE(result.success);
+    const auto& output = result.clip.tracks.front();
+    REQUIRE(output.translations[0].value.x == Catch::Approx(0.0f).margin(1e-5f));
+    REQUIRE(output.translations[1].value.x == Catch::Approx(1.0f).margin(1e-5f));
+    REQUIRE(output.translations[0].value.y == Catch::Approx(1.1f).margin(1e-5f));
+
+    const glm::quat expected = glm::angleAxis(
+        glm::radians(30.0f), glm::vec3{0.0f, 1.0f, 0.0f});
+    REQUIRE(std::abs(glm::dot(glm::normalize(output.rotations.front().value), expected)) ==
+        Catch::Approx(1.0f).margin(1e-5f));
+}
