@@ -20,6 +20,10 @@ The mapper does not use edit distance, substring matching, side inference, or fu
 
 The initial alias set is intentionally conservative and covers common torso, limb, foot, and toe names. It is not a claim of exhaustive support for every vendor rig or every MPFB2 bone. Full 53-joint mapping coverage remains a separate acceptance task.
 
+### Source skeleton metadata
+
+The import-side skeleton profile now records source format, coordinate-system declaration, source joint index, parent index, local/model rest transforms, segment length, deforming/helper classification, explicit rest-rotation state, and optional inverse-bind-matrix storage. The BVH adapter populates hierarchy-derived model rest transforms and meter-based segment lengths. BVH coordinate convention remains explicitly unspecified rather than guessed. GLB population of this descriptor and inverse-bind matrix decoding remain follow-up work.
+
 ### Importer integration
 
 - BVH import options now accept a source rig profile, explicit manual name overrides, per-joint axis corrections, and calibrated local rest rotations.
