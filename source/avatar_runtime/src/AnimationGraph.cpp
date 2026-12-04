@@ -36,7 +36,8 @@ bool validateAnimationGraph(
 
         switch (node.kind) {
         case AnimationGraphNodeKind::Clip:
-            if (node.clipIndex >= clips.size() || !clips[node.clipIndex]) {
+            if (node.clipIndex >= clips.size() || !clips[node.clipIndex] ||
+                !validateAnimationClip(*clips[node.clipIndex])) {
                 return false;
             }
             break;
