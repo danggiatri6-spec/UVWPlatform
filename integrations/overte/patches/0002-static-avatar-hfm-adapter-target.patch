@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -7,3 +7,40 @@ include_hifi_library_headers(image)
+@@ -7,3 +7,41 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -29,10 +29,12 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +        CXX_STANDARD_REQUIRED ON
 +        CXX_EXTENSIONS OFF)
 +    target_include_directories(uvw_overte_avatar_adapter
-+        PUBLIC "${UVW_SOURCE_ROOT}/integrations/overte/include")
++        PUBLIC
++            "${UVW_SOURCE_ROOT}/integrations/overte/include"
++            "${CMAKE_SOURCE_DIR}/libraries/model-networking/src/model-networking"
++            "${CMAKE_SOURCE_DIR}/libraries/render-utils/src")
 +    target_link_libraries(uvw_overte_avatar_adapter
-+        PUBLIC uvw::avatar_asset
-+        PRIVATE model-baker model-networking render-utils)
++        PUBLIC uvw::avatar_asset model-baker model-networking render-utils)
 +
 +    if(MSVC)
 +        target_compile_options(uvw_overte_avatar_adapter PRIVATE /W4 /permissive-)
