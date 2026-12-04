@@ -914,3 +914,45 @@ TEST_CASE("23. Canonical AnimationClip validation rejects malformed BoneID track
     auto invalidClip = std::make_shared<AnimationClip>(clip);
     REQUIRE_FALSE(validateAnimationGraph(graph, {invalidClip}));
 }
+
+
+TEST_CASE("24. AnimationGraphPlayer advances, applies playback speed, and clamps non-looping playback", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "timed";
+    clip->durationSeconds = 1.0f;
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.translations = {
+        {0.0f, glm::vec3{0.0f, 0.4f, 0.0f}},
+        {1.0f, glm::vec3{0.2f, 0.4f, 0.0f}}
+    };
+    clip->tracks.push_back(track);
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {clip}, false));
+    player.setSpeed(2.0f);
+    player.play();
+    REQUIRE(player.isPlaying());
+
+    REQUIRE(player.update(0.25f, instance));
+    REQUIRE_THAT(player.currentTime(), WithinAbs(0.5f, 1e-6f));
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.1f, 1e-5f));
+
+    REQUIRE(player.update(1.0f, instance));
+    REQUIRE_THAT(player.currentTime(), WithinAbs(1.0f, 1e-6f));
+    REQUIRE_FALSE(player.isPlaying());
+    REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.2f, 1e-5f));
+}
