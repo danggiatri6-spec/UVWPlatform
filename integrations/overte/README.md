@@ -103,7 +103,7 @@ built.instance->updateAnimation(animationPlayer, deltaSeconds, avatarInstance, &
 built.instance->removeFromScene(&error);
 ```
 
-`updateAnimation` advances the existing UVW `AnimationPlayer`, evaluates the target `AvatarInstance` pose and forwards local joint rotation/translation to Overte `Model::setJointState`. It is an explicit per-frame call; no scheduler or automatic cross-thread dispatch is added yet.
+`updateAnimation` advances the existing UVW `AnimationPlayer`, evaluates the target `AvatarInstance` pose and forwards local joint rotation/translation to Overte `Model::setJointState`. It is an explicit per-frame call; unchanged joint transforms are filtered against the last applied pose to avoid redundant Rig writes. No scheduler or automatic cross-thread dispatch is added yet.
 
 `AvatarModelInstance` checks Model thread affinity, rejects null/different Scenes, adds/removes render items through Overte `Model::addToScene` / `removeFromScene`, and submits the resulting transactions through `Scene::enqueueTransaction`. Call `removeFromScene()` before releasing the instance; it deliberately does not hide Scene mutation inside its destructor.
 
