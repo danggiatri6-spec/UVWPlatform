@@ -10,6 +10,8 @@
 #include <vector>
 
 #include <uvw/overte/AvatarAssetToHFM.hpp>
+#include <uvw/runtime/avatar/AnimationPlayer.hpp>
+#include <uvw/runtime/avatar/AvatarInstance.hpp>
 
 namespace uvw::overte {
 namespace {
@@ -105,7 +107,6 @@ bool AvatarModelInstance::removeFromScene(std::string* errorOut) {
 
 bool AvatarModelInstance::applyPose(
     const uvw::runtime::avatar::RuntimePoseState& pose,
-    float priority,
     std::string* errorOut) {
 
     if (!_model || !_model->isLoaded() || !_model->isRenderable()) {
@@ -169,9 +170,34 @@ bool AvatarModelInstance::applyPose(
             true,
             updates[i].rotation,
             updates[i].translation,
-            priority);
+            1.0f);
     }
     return true;
+}
+
+bool AvatarModelInstance::updateAnimation(
+    uvw::runtime::avatar::AnimationPlayer& player,
+    float deltaSeconds,
+    uvw::runtime::avatar::AvatarInstance& avatar,
+    std::string* errorOut) {
+
+    if (!_model || QThread::currentThread() != _model->thread()) {
+        setError(errorOut, "Animation update must run on the Model owning thread.");
+        return false;
+    }
+    if (!avatar.isReady() || !avatar.poseState().isInitialized()) {
+        setError(errorOut, "UVW AvatarInstance is not ready for animation.");
+        return false;
+    }
+    if (!avatar.poseState().matchesSkeleton(_deformSkeleton)) {
+        setError(errorOut, "UVW AvatarInstance skeleton does not match the installed Overte Model.");
+        return false;
+    }
+    if (!player.update(deltaSeconds, avatar)) {
+        setError(errorOut, "AnimationPlayer could not evaluate the requested AvatarInstance pose.");
+        return false;
+    }
+    return applyPose(avatar.poseState(), errorOut);
 }
 
 AvatarModelInstanceResult createAvatarModelInstance(
