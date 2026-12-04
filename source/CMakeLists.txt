@@ -13,3 +13,13 @@ option(UVW_BUILD_OVERTE_POSE_BRIDGE "Build standalone C++20 Overte pose bridge a
 if(UVW_BUILD_OVERTE_POSE_BRIDGE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../integrations/overte/CMakeLists.txt")
     add_subdirectory(../integrations/overte overte_integration)
 endif()
+
+option(UVW_BUILD_MOTION_CORE "Build UVW AI-Ready Motion Core (C1 MotionSpec)" ON)
+if(UVW_BUILD_MOTION_CORE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/motion_core/CMakeLists.txt")
+    add_subdirectory(motion_core)
+endif()
+
+option(UVW_BUILD_V0_VIEWER "Build V0 Windows OpenGL Avatar Viewer" ON)
+if(WIN32 AND UVW_BUILD_V0_VIEWER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/v0_viewer/CMakeLists.txt")
+    add_subdirectory(v0_viewer)
+endif()
