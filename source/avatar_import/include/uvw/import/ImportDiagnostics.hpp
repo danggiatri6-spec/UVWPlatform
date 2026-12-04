@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <uvw/asset/AvatarAsset.hpp>
+#include <uvw/runtime/avatar/AnimationClip.hpp>
 
 namespace uvw::import {
 
@@ -24,6 +25,7 @@ struct ImportDiagnostic {
 struct ImportResult {
     bool success = false;
     std::shared_ptr<const uvw::asset::AvatarAsset> asset;
+    std::vector<uvw::runtime::avatar::AnimationClip> animations;
     std::vector<ImportDiagnostic> diagnostics;
 };
 
