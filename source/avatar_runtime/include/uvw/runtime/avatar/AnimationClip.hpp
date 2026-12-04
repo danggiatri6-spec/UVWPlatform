@@ -50,6 +50,6 @@ public:
 };
 
 /// Validates duration, stable BoneIDs, finite values, ordered key times, and quaternions.
-[[nodiscard]] bool validateAnimationClip(const AnimationClip& clip) noexcept;
+[[nodiscard]] bool validateAnimationClip(const AnimationClip& clip);
 
 } // namespace uvw::runtime::avatar
