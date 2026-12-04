@@ -81,3 +81,13 @@ Pending GitHub Actions on this branch. Do not infer build or test success from s
 ### Coordinate-frame boundary
 
 The source descriptor explicitly labels glTF as glTF coordinates and does not silently claim that glTF and UVW axes are identical. This increment preserves source-space values and hierarchy. A dedicated, mathematically tested source-to-UVW basis conversion and parent/child frame calibration remains required before claiming universal cross-format retargeting.
+
+
+### Parent/rest-frame axis conversion
+
+- Import-side retargeting now derives a per-bone local-delta correction from the complete source and target model-space rest orientations:
+  `C_i = inverse(R_target_model_rest(i)) * Q_source_to_target * R_source_model_rest(i)`.
+- The runtime retargeter's existing conjugation `C_i * delta_source * inverse(C_i)` therefore accounts for different parent orientations and static helper ancestors folded into the canonical source bone.
+- Explicit caller-provided BVH axis corrections take precedence and are marked as explicit in the source profile.
+- `AnimationRetargetOptions::sourceToTargetCoordinateRotation` makes the global source-to-target basis conversion explicit. Its identity default is only correct when the caller has established that both declared coordinate bases are aligned; this code does not silently infer an axis conversion from BVH offsets.
+- Regression coverage checks a source helper/rest frame rotated relative to a target bind frame and verifies the resulting global motion orientation.
