@@ -97,6 +97,16 @@ The former `modules/avatar-animation` code remains a standalone prototype/test s
 - Graph evaluation currently allocates temporary pose/cache containers; persistent compiled graphs and reusable scratch buffers are a performance follow-up.
 - Graph blend nodes currently use fixed override weights. Parameters, state-machine graph nodes, per-node clocks, additive layers, retargeting, IK, root motion, and animation events are not included in this increment.
 
+## Validation results (2026-12-04)
+
+<https://github.com/danggiatri6-spec/uvw/actions/runs/47364857963>
+
+- Ubuntu: dependency install, full `source/` configure, build, and CTest — **passed**.
+- Windows Server 2025 / MSVC: vcpkg dependency install, full `source/` configure, build, and CTest — **passed**.
+- Both platforms ran the complete current Avatar workspace test suite (5 CTest targets).
+- Added `source/vcpkg-configuration.json` with a pinned vcpkg registry baseline so Windows dependency installation is reproducible.
+- The first Windows test attempt exposed an old test fixture writing to the developer-specific `K:/UVW/temp` path. Replaced it with `std::filesystem::temp_directory_path()`; the subsequent Windows and Ubuntu runs both passed.
+
 ## Acceptance
 
-P1 code is considered validated only after the updated Avatar Workspace CI completes configure, full build, and CTest successfully on this branch. This CI does not replace real asset or Overte host validation.
+The P1 canonical animation graph and pose-application changes are **build- and unit-test-verified on Windows and Ubuntu** in the current Avatar workspace. This does not replace real MakeHuman/VRM asset playback or Overte host/Scene validation.
