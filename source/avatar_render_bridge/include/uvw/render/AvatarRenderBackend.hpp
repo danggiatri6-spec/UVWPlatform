@@ -14,6 +14,16 @@ namespace uvw::render {
 using RenderAvatarHandle = std::uint64_t;
 inline constexpr RenderAvatarHandle kInvalidRenderAvatarHandle = 0;
 
+/// Runtime feature gates derived from AvatarAsset by Avatar Runtime.
+struct RenderAvatarCapabilities {
+    bool bodyMorphSliders = false;
+    bool faceMorphSliders = false;
+    bool muscleMorphSliders = false;
+    bool nativeSkeleton = false;
+    bool animationRetargeting = false;
+    bool expressionControls = false;
+};
+
 /// A resolved per-instance morph weight. Morph geometry remains immutable in AvatarAsset.
 struct RenderMorphWeight {
     std::string morphId;
@@ -32,6 +42,7 @@ struct RenderExpressionWeight {
 /// Contract:
 /// - createAvatar must synchronously copy or upload all data it needs from AvatarAsset;
 ///   it must not retain references or pointers into the caller's AvatarAsset.
+/// - capabilities are computed by Avatar Runtime and must be respected for morph/animation features.
 /// - updatePose receives skin matrices in deform-skeleton joint order.
 /// - updateMorphWeights receives direct morph weights; immutable target deltas remain in AvatarAsset.
 /// - updateExpressionWeights receives logical expression weights. The backend resolves these
@@ -44,6 +55,7 @@ public:
 
     [[nodiscard]] virtual bool createAvatar(
         const uvw::asset::AvatarAsset& asset,
+        const RenderAvatarCapabilities& capabilities,
         RenderAvatarHandle& outHandle,
         std::string& errorOut) = 0;
 
