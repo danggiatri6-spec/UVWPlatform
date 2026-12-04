@@ -4,7 +4,6 @@
 #include <unordered_set>
 #include <utility>
 #include <glm/gtc/quaternion.hpp>
-#include <glm/gtx/quaternion.hpp>
 namespace uvw::import {
 namespace {
 void diagnostic(AnimationRetargetResult& out, DiagnosticSeverity severity, const char* code, std::string message) {
@@ -14,6 +13,13 @@ glm::vec3 divideSafe(const glm::vec3& a, const glm::vec3& b) noexcept {
     return glm::vec3(std::abs(b.x) > 1.0e-6f ? a.x / b.x : 1.0f,
                      std::abs(b.y) > 1.0e-6f ? a.y / b.y : 1.0f,
                      std::abs(b.z) > 1.0e-6f ? a.z / b.z : 1.0f);
+}
+float quaternionLength(const glm::quat& q) noexcept {
+    return std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+}
+glm::vec3 rotateVector(const glm::quat& rotation, const glm::vec3& value) noexcept {
+    const glm::vec3 imaginary(rotation.x, rotation.y, rotation.z);
+    return value + 2.0f * glm::cross(imaginary, glm::cross(imaginary, value) + rotation.w * value);
 }
 }
 bool SkeletonProfile::validate() const {
@@ -28,7 +34,7 @@ bool SkeletonProfile::validate() const {
             !std::isfinite(joint.sourceToCanonicalRotation.x) ||
             !std::isfinite(joint.sourceToCanonicalRotation.y) ||
             !std::isfinite(joint.sourceToCanonicalRotation.z)) return false;
-        const float correctionLength = glm::length(joint.sourceToCanonicalRotation);
+        const float correctionLength = quaternionLength(joint.sourceToCanonicalRotation);
         if (!std::isfinite(correctionLength) || correctionLength <= 1.0e-6f) return false;
         if (joint.canonicalBoneId != uvw::avatar::kInvalidBoneID &&
             !seen.insert(joint.canonicalBoneId).second) return false;
@@ -103,7 +109,7 @@ AnimationRetargetResult AnimationRetargeter::retarget(
             const glm::vec3 sourceOrigin = sourceTrack.translations.front().value;
             targetTrack.translations.reserve(sourceTrack.translations.size());
             for (const auto& key : sourceTrack.translations) {
-                const glm::vec3 delta = axisCorrection * (key.value - sourceOrigin);
+                const glm::vec3 delta = rotateVector(axisCorrection, key.value - sourceOrigin);
                 targetTrack.translations.push_back({key.time, targetBind.translation + delta * options.translationScale});
             }
         }
