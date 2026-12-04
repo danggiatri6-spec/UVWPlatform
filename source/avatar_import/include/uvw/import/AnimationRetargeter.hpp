@@ -22,7 +22,7 @@ struct AnimationRetargetResult {
     std::vector<ImportDiagnostic> diagnostics;
 };
 /// Converts the BVH importer's preserved hierarchy into the format-independent profile.
-/// BVH does not encode a rest orientation, so each local rest rotation is identity.
+/// BVH has no standard rest orientation; callers may supply calibrated local rest rotations.
 [[nodiscard]] SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& sourceJoints);
 class AnimationRetargeter {
 public:
