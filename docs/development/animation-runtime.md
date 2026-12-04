@@ -2,8 +2,8 @@
 
 ## Status
 
-Initial standalone C++20 implementation added under `modules/avatar-animation`.
-This is a first vertical slice, not the complete animation graph/state-machine milestone.
+The first standalone C++20 runtime slice is implemented under `modules/avatar-animation`.
+The module now includes clip sampling, local-pose blending, clip validation, and a deterministic transition state machine. It is not yet the complete production animation graph.
 
 ## Implemented
 
@@ -12,14 +12,26 @@ This is a first vertical slice, not the complete animation graph/state-machine m
 - Clamp and loop playback time modes.
 - Sampling into a caller-provided local-pose buffer, preserving bind-pose values for unanimated channels/joints.
 - Weighted local-pose blending.
+- Clip validation for finite duration/key values, strictly increasing key times, key times within clip duration, nonzero finite quaternions, and duplicate joint tracks.
+- Transactional sampling: a failed sample leaves the caller's output pose unchanged.
+- `AnimationStateMachine` with explicit state IDs, configured transitions, timed cross-fades, and blend-weight reporting.
 - Standalone CMake target and dependency-free test executable.
+
+## State machine contract
+
+- The state machine stores state IDs and transition timing only; it does not own clips or poses.
+- The caller maps `active_state()` and `target_state()` to clips, samples both clips, and blends the resulting local poses using `blend_weight()`.
+- A transition is accepted only when a matching `from -> to` edge is configured.
+- A second transition request is rejected while a cross-fade is in progress.
+- Zero-duration transitions switch immediately.
+- State IDs are stable numeric identifiers; display names and source-format names belong in import/configuration layers.
 
 ## Deliberately not implemented yet
 
 - Animation graph node evaluation and graph serialization.
-- State-machine transition conditions and cross-fade scheduling.
-- Additive animation layers and masks.
-- Retargeting, IK, root-motion extraction, events, and compression.
+- Conditional transition expressions, triggers, and parameter blackboard.
+- Additive animation layers and per-joint masks.
+- Retargeting, IK, root-motion extraction, animation events, and compression.
 - Direct integration with the existing Avatar Runtime / Render Bridge.
 
 ## Design boundaries
@@ -27,7 +39,7 @@ This is a first vertical slice, not the complete animation graph/state-machine m
 - C++20 only; no Qt, V8, OpenGL, renderer, or viewer dependency.
 - Joint references are numeric indices. Importers must map source skeleton identifiers to the target skeleton's stable joint indices before runtime sampling.
 - Pose values in this module are local-space transforms. Absolute-pose solving remains the responsibility of the skeleton runtime.
-- The caller owns bind pose and output storage.
+- The caller owns bind pose, clips, and output storage.
 
 ## Build and test
 
@@ -43,6 +55,7 @@ The GitHub file-writing operation does not execute a compiler. Windows/MSVC and 
 
 ## Known limitations / next increment
 
-- Validate keyframe ordering and finite values at asset-build time; runtime currently assumes each channel is sorted by timestamp.
-- Add graph/state-machine and cross-fade evaluation after the core sampler is integrated against the actual Avatar Skeleton API.
-- Add explicit coordinate-system and quaternion convention tests when the shared math contract is confirmed.
+- Define the shared math and coordinate-system contract with Avatar Skeleton before direct integration.
+- Add graph parameters, conditional transitions, and animation layers after the state-machine API is reviewed.
+- Add long-duration and fuzz tests for malformed imported clips.
+- Add explicit local-to-absolute pose evaluation through the canonical skeleton runtime; this module intentionally does not duplicate skeleton hierarchy logic.
