@@ -105,9 +105,12 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                    "Source skeleton profile is invalid or contains duplicate canonical BoneIDs.");
         return out;
     }
+    const float coordinateRotationLength = glm::dot(
+        options.sourceToTargetCoordinateRotation, options.sourceToTargetCoordinateRotation);
     if (!targetAvatar.bindPose.isValid() ||
         targetAvatar.bindPose.jointCount() != targetAvatar.deformSkeleton.jointCount() ||
-        !std::isfinite(options.translationScale) || options.translationScale < 0.0f) {
+        !std::isfinite(options.translationScale) || options.translationScale < 0.0f ||
+        !std::isfinite(coordinateRotationLength) || coordinateRotationLength <= 1.0e-12f) {
         diagnostic(out, DiagnosticSeverity::Error, "RETARGET-TARGET",
                    "Target bind pose or retarget translation scale is invalid.");
         return out;
@@ -128,6 +131,24 @@ AnimationRetargetResult AnimationRetargeter::retarget(
                     sourceModelRest[static_cast<std::size_t>(sourceJoint.parentIndex)],
                     sourceJoint.restLocal)));
     }
+
+    std::vector<uvw::avatar::Transform> targetModelRest;
+    targetModelRest.reserve(targetAvatar.deformSkeleton.jointCount());
+    for (std::size_t i = 0; i < targetAvatar.deformSkeleton.jointCount(); ++i) {
+        const auto& joint = targetAvatar.deformSkeleton.joint(static_cast<uvw::avatar::JointIndex>(i));
+        if (joint.parentIndex == uvw::avatar::kInvalidJointIndex) {
+            targetModelRest.push_back(joint.localBindTransform);
+        } else if (joint.parentIndex >= 0 && static_cast<std::size_t>(joint.parentIndex) < i) {
+            targetModelRest.push_back(uvw::avatar::Transform::compose(
+                targetModelRest[static_cast<std::size_t>(joint.parentIndex)],
+                joint.localBindTransform));
+        } else {
+            diagnostic(out, DiagnosticSeverity::Error, "RETARGET-TARGET-HIERARCHY",
+                       "Target skeleton is not in parent-before-child order.");
+            return out;
+        }
+    }
+    const glm::quat coordinateRotation = glm::normalize(options.sourceToTargetCoordinateRotation);
 
     // Canonical animation tracks are local to their glTF/BVH node. Fold static
     // non-canonical helper ancestors into both the source rest transform and keys
@@ -191,6 +212,31 @@ AnimationRetargetResult AnimationRetargeter::retarget(
         bone.boneId = sourceJoint.canonicalBoneId;
         bone.restLocal = effectiveRestLocal;
         bone.sourceToCanonicalRotation = sourceJoint.sourceToCanonicalRotation;
+        if (!sourceJoint.hasExplicitAxisCorrection) {
+            std::int32_t sourceParent = sourceJoint.parentIndex;
+            while (sourceParent >= 0 &&
+                   sourceSkeleton.joints[static_cast<std::size_t>(sourceParent)].canonicalBoneId ==
+                       uvw::avatar::kInvalidBoneID) {
+                sourceParent = sourceSkeleton.joints[static_cast<std::size_t>(sourceParent)].parentIndex;
+            }
+            const glm::quat sourceParentRest = sourceParent < 0
+                ? glm::quat(1, 0, 0, 0)
+                : glm::normalize(sourceModelRest[static_cast<std::size_t>(sourceParent)].rotation);
+
+            const auto targetJointIndex = targetAvatar.canonicalRig.findJoint(sourceJoint.canonicalBoneId);
+            std::int32_t targetParent = targetJointIndex == uvw::avatar::kInvalidJointIndex
+                ? -1
+                : targetAvatar.deformSkeleton.joint(targetJointIndex).parentIndex;
+            while (targetParent >= 0 &&
+                   targetAvatar.canonicalRig.findBone(targetParent) == uvw::avatar::kInvalidBoneID) {
+                targetParent = targetAvatar.deformSkeleton.joint(targetParent).parentIndex;
+            }
+            const glm::quat targetParentRest = targetParent < 0
+                ? glm::quat(1, 0, 0, 0)
+                : glm::normalize(targetModelRest[static_cast<std::size_t>(targetParent)].rotation);
+            bone.sourceToCanonicalRotation = glm::normalize(
+                glm::inverse(targetParentRest) * coordinateRotation * sourceParentRest);
+        }
         bone.segmentLengthMeters = sourceJoint.segmentLengthMeters;
         if (bone.segmentLengthMeters <= 1.0e-6f) {
             bone.segmentLengthMeters = ancestor < 0
