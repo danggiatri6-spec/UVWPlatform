@@ -194,3 +194,11 @@
 - 新增 [ObjImporter.hpp](file:///K:/UVW/source/avatar_import/include/uvw/import/ObjImporter.hpp) / [ObjImporter.cpp](file:///K:/UVW/source/avatar_import/src/ObjImporter.cpp)：真实解析 Wavefront OBJ（`v`/`vt`/`vn`/`f`、负索引、多边形三角化、`usemtl` 材质分组），输出静态 `ImportedExternal` `AvatarAsset`。
 - 新增 [GlbVrmImporter.hpp](file:///K:/UVW/source/avatar_import/include/uvw/import/GlbVrmImporter.hpp) / [GlbVrmImporter.cpp](file:///K:/UVW/source/avatar_import/src/GlbVrmImporter.cpp)：纯 C++20 零外部依赖解析 GLB v2 容器（`JSON` + `BIN` chunk）、PBR 材质、网格几何、拓扑排序骨骼、`JOINTS_0`/`WEIGHTS_0` 蒙皮权重与 Canonical 骨骼名匹配，自动区分 `vrm` 与 `gltf`。
 - Debug / Release 双版本 `ctest` `4/4` 全部通过。
+
+
+---
+
+## 架构路线修订（2026-12-04）：2030 Desktop-First / XR-Ready 上位规范
+- 已正式确立 [2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md) 作为后续所有研发的上位架构约束：
+  - 2026–2028 年以 **Windows PC 桌面体验（SDL3 + Vulkan 1.3 + 第三/第一人称 + 社交生活）** 为第一优先级，OpenXR 作为可选扩展，确保无 VR 头显的普通 PC 用户可完整运行平台。
+  - 后续 Phase 2/3 将严格按照“统一 Viewer + Platform Runtime、Renderer/Camera/Input/Interaction 解耦、主世界与游戏实例隔离”推进。

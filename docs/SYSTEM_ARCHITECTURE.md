@@ -92,3 +92,10 @@ flowchart TB
 ## 5. 双轨 Avatar 能力隔离边界 (Milestone 1D-3A)
 - 运行时能力由 `AvatarRuntimeCapabilities::compute(const AvatarAsset&)` 根据 `AvatarOrigin`、验证结果与 `NativeAvatarManifest` 统一生成；UI 仅通过 `AvatarInstance` 能力查询接口决定是否展示人体/五官/肌肉滑轨与动画控制。
 - 详见 [NATIVE_AND_IMPORTED_AVATAR_POLICY.md](file:///K:/UVW/docs/architecture/NATIVE_AND_IMPORTED_AVATAR_POLICY.md)。
+
+
+---
+
+## 6. 上位架构约束：2030 Desktop-First / XR-Ready
+- 本平台采用 **Virtual World Runtime + Desktop Experience + XR Extension** 三层解耦架构；PC 与 PCVR 共享同一套世界内核、Avatar Runtime 与物理/网络运行时，不维护两套引擎。
+- 详细约束、四阶段路线（2026–2030）与技术选型修正见：[2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)。

@@ -111,3 +111,14 @@
 - **决策**：
   1. 皮肤编辑模板阶段（`MakeSkinStudio`）继续采用 MakeHuman 一体式 UV 布局，直接兼容 CC0 `skins01`/`skins02` 与照片图层融合；导出阶段自动通过三角面重映射与边缘扩边输出 **两段式 `HeadSkin` + `BodySkin` 2K 贴图** 及 `skin_override.json`。
   2. `MakeSkinStudio` 直接链接纯 C++20 的 `uvw::avatar_core`、`uvw::avatar_asset`、`uvw::avatar_runtime`（单向依赖，UVW 核心保持零 Qt 依赖），共用 UVW Canonical 64 骨标准与 `AnimationClip`/`AnimationPlayer` 动作系统。
+
+
+---
+
+## ADR-013: 2030 Desktop-First / XR-Ready 上位架构规范
+- **决策**：正式将 UVW / OverteNext 的定位从“PCVR 引擎”调整为 **Desktop-First, XR-Ready 虚拟世界平台**，冻结四项上位约束：
+  1. PC 与 PCVR 共享同一套 Viewer 与 Platform Runtime；
+  2. Renderer（Vulkan 1.3 + RHI）、Camera、Input（SDL3 + 可选 OpenXR）、Interaction（可组合交互）全部解耦；
+  3. Universal Avatar System 作为跨终端统一人物标准；
+  4. 全球服务、主世界、游戏实例（Luau/Wasmtime 沙箱）分层独立。
+- **规范全文**：[2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)
