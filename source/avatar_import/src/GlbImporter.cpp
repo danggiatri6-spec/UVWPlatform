@@ -6,10 +6,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -377,6 +380,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
     }
 
     std::optional<SourceSkeletonProfile> sourceSkeleton;
+    std::vector<ImportDiagnostic> sourceProfileDiagnostics;
     if (!skinJointNodes.empty()) {
         if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
             const auto& nodeArr = std::get<JsonArray>(nodes->data);
@@ -414,7 +418,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
             }
 
             if (!hierarchyValid) {
-                result.diagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-HIERARCHY",
+                sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-HIERARCHY",
                     "The first skin contains invalid, multiply-parented, duplicate, or cyclic node hierarchy references; source skeleton profile was omitted."});
             } else {
                 // Build a parent-before-child list containing every skin joint and every intermediary ancestor.
@@ -437,7 +441,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
 
                 for (const auto nodeIndex : orderedNodes) {
                     const auto& node = nodeArr[static_cast<std::size_t>(nodeIndex)];
-                    Transform local;
+                    uvw::avatar::Transform local;
                     bool transformValid = true;
                     if (const auto* matrixNode = node.get("matrix"); matrixNode && matrixNode->isArray()) {
                         const auto& values = std::get<JsonArray>(matrixNode->data);
@@ -508,7 +512,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                     joint.isHelper = !joint.isDeforming;
                     std::int32_t ancestor = joint.parentIndex;
                     while (ancestor >= 0 &&
-                           profile.joints[static_cast<std::size_t>(ancestor)].canonicalBoneId == kInvalidBoneID) {
+                           profile.joints[static_cast<std::size_t>(ancestor)].canonicalBoneId == uvw::avatar::kInvalidBoneID) {
                         ancestor = profile.joints[static_cast<std::size_t>(ancestor)].parentIndex;
                     }
                     joint.segmentLengthMeters = ancestor < 0 ? 0.0f :
@@ -519,7 +523,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                 }
 
                 if (!hierarchyValid) {
-                    result.diagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-TRANSFORM",
+                    sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-TRANSFORM",
                         "A source node has an invalid matrix/TRS transform; source skeleton profile was omitted."});
                 } else {
                     // glTF inverseBindMatrices are FLOAT MAT4 values in column-major order, indexed by skin.joints.
@@ -544,12 +548,12 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                             }
                         }
                         if (!inverseValid) {
-                            result.diagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-INVERSE-BIND",
+                            sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-INVERSE-BIND",
                                 "The skin inverseBindMatrices accessor is not a valid FLOAT MAT4 array matching skin.joints; matrices were omitted."});
                         }
                     }
                     if (profile.validate()) sourceSkeleton = std::move(profile);
-                    else result.diagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-PROFILE",
+                    else sourceProfileDiagnostics.push_back({DiagnosticSeverity::Warning, "GLB-SOURCE-PROFILE",
                         "The parsed GLB source skeleton profile failed validation and was omitted."});
                 }
             }
@@ -571,7 +575,7 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
                         parentJoint = jIt->second;
                     }
                     const auto& nObj = nodeArr[static_cast<std::size_t>(nodeIdx)];
-                    Transform tx;
+                    uvw::avatar::Transform tx;
                     if (const auto* tr = nObj.get("translation"); tr && tr->isArray()) {
                         const auto& values = std::get<JsonArray>(tr->data);
                         if (values.size() >= 3) tx.translation = {static_cast<float>(values[0].asNumber()),
@@ -719,6 +723,9 @@ ImportResult GlbImporter::importFromBytes(std::span<const std::uint8_t> glbBytes
     }
 
     ImportResult result = builder.build();
+    result.diagnostics.insert(result.diagnostics.end(),
+        std::make_move_iterator(sourceProfileDiagnostics.begin()),
+        std::make_move_iterator(sourceProfileDiagnostics.end()));
     if (result.success) {
         result.sourceSkeleton = std::move(sourceSkeleton);
         auto animationResult = detail::decodeGlbAnimations(glbBytes);
