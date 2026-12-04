@@ -6,10 +6,12 @@ on:
       - feature/animation-runtime-core
       - feature/avatar-render-bridge-core
       - feature/avatar-animation-runtime-unification
+      - feature/gltf-animation-import
   pull_request:
     branches:
       - feature/avatar-render-bridge-core
       - feature/animation-runtime-core
+      - feature/avatar-animation-runtime-unification
     paths:
       - "source/**"
       - ".github/workflows/avatar-workspace-ci.yml"
