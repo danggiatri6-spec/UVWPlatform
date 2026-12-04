@@ -218,10 +218,10 @@ built.instance->removeFromScene(&error);
 ### 10.1 重要技术边界
 - Overte `Rig::setJointState` 将传入 rotation/translation 写入内部 relative override pose；它不会接收 scale。因此本桥只传 rotation/translation，bind scale 由 HFM joint 的 postTransform 保留。
 - 该调用必须在 Model owning thread；本接口不做隐式跨线程调度。
-- 目前假设 UVW deformSkeleton 的关节顺序与经 Baker 处理后的 HFM joints 顺序一致；applyPose 同时检查 UVW Pose 与创建时 skeleton 的名称/父级顺序，但尚未增加 Baker 后 joint 顺序的独立断言。这项检查应在宿主测试中补齐。
+- Baker 完成后已逐项断言 HFM joint count/name/parentIndex 与 UVW deformSkeleton 一致；若 Baker 改序或改拓扑，转换立即失败，不会静默按数组下标写入。未来若需要支持会重排关节的 Baker，则再增加显式 UVW→HFM joint remap。
 - 代码尚未在 Overte 本地编译或运行，不能宣称骨骼已在真实场景变形。
 
 ### 10.2 下一步
-1. 在 Baker 完成后逐项断言 HFM joint count/name/parentIndex 与 UVW deformSkeleton 一致；若 Baker 改序，则构建显式 UVW→HFM joint remap，不允许静默按数组下标写入。
-2. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、不同 Skeleton 拒绝、scale 改动拒绝。
+1. 补宿主测试：bind pose LBS、单关节旋转、父子关节层级、重复更新、Baker joint mismatch 拒绝、不同 Skeleton 拒绝、scale 改动拒绝。
+2. 将 RuntimePoseState 与现有 AnimationPlayer / AvatarInstance 更新循环接成可持续驱动路径，并避免每帧重复写入未变化关节。
 3. 完成后再进入 Morph GPU buffers 与贴图上传。
