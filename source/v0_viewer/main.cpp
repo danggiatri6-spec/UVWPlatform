@@ -494,7 +494,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             std::string skinError;
             if (!uvw::runtime::avatar::loadSkinPackageFromFile(skinPackagePath, skinPackage, &skinError) ||
                 !uvw::runtime::avatar::applySkinPackage(skinPackage, avatar, &skinError)) {
-                if (logFile.is_open()) logFile << "SkinPackageApplyFailed: " << skinError << "\\n";
+                if (logFile.is_open()) logFile << "SkinPackageApplyFailed: " << skinError << "\n";
                 return 7;
             }
             logEvent(logFile, "SkinPackageApplied");

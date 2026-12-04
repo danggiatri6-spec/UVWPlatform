@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cctype>
 #include <filesystem>
 #include <limits>
 #include <vector>
