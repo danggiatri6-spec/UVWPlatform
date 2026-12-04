@@ -47,6 +47,7 @@ SkeletonProfile makeBvhSkeletonProfile(const std::vector<BvhSourceJoint>& source
         joint.canonicalBoneId = source.canonicalBoneId;
         joint.restLocal.translation = source.offsetMeters;
         joint.restLocal.rotation = glm::quat(1, 0, 0, 0);
+        joint.sourceToCanonicalRotation = source.sourceToCanonicalRotation;
         profile.joints.push_back(std::move(joint));
     }
     return profile;
