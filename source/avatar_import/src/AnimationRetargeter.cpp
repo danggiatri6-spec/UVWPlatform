@@ -117,31 +117,84 @@ AnimationRetargetResult AnimationRetargeter::retarget(
 
     for (std::size_t i = 0; i < sourceSkeleton.joints.size(); ++i) {
         const auto& sourceJoint = sourceSkeleton.joints[i];
-        if (sourceJoint.parentIndex < 0) {
-            sourceModelRest.push_back(sourceJoint.restLocal);
-        } else {
-            sourceModelRest.push_back(uvw::avatar::Transform::compose(
-                sourceModelRest[static_cast<std::size_t>(sourceJoint.parentIndex)],
-                sourceJoint.restLocal));
-        }
+        sourceModelRest.push_back(sourceJoint.hasRestModel
+            ? sourceJoint.restModel
+            : (sourceJoint.parentIndex < 0
+                ? sourceJoint.restLocal
+                : uvw::avatar::Transform::compose(
+                    sourceModelRest[static_cast<std::size_t>(sourceJoint.parentIndex)],
+                    sourceJoint.restLocal)));
+    }
 
+    // Canonical animation tracks are local to their glTF/BVH node. Fold static
+    // non-canonical helper ancestors into both the source rest transform and keys
+    // so helper nodes do not disappear when the runtime profile is canonicalized.
+    uvw::runtime::avatar::AnimationClip adjustedSourceAnimation = sourceAnimation;
+    for (auto& track : adjustedSourceAnimation.tracks) {
+        std::size_t sourceIndex = sourceSkeleton.joints.size();
+        for (std::size_t i = 0; i < sourceSkeleton.joints.size(); ++i) {
+            if (sourceSkeleton.joints[i].canonicalBoneId == track.targetBoneId) {
+                sourceIndex = i;
+                break;
+            }
+        }
+        if (sourceIndex == sourceSkeleton.joints.size()) continue;
+
+        std::vector<std::size_t> helperChain;
+        std::int32_t cursor = sourceSkeleton.joints[sourceIndex].parentIndex;
+        while (cursor >= 0 &&
+               sourceSkeleton.joints[static_cast<std::size_t>(cursor)].canonicalBoneId ==
+                   uvw::avatar::kInvalidBoneID) {
+            helperChain.push_back(static_cast<std::size_t>(cursor));
+            cursor = sourceSkeleton.joints[static_cast<std::size_t>(cursor)].parentIndex;
+        }
+        uvw::avatar::Transform helperPrefix;
+        for (auto it = helperChain.rbegin(); it != helperChain.rend(); ++it) {
+            helperPrefix = uvw::avatar::Transform::compose(
+                helperPrefix, sourceSkeleton.joints[*it].restLocal);
+        }
+        if (helperChain.empty()) continue;
+
+        for (auto& key : track.rotations) {
+            key.value = glm::normalize(helperPrefix.rotation * key.value);
+        }
+        for (auto& key : track.translations) {
+            key.value = helperPrefix.translation +
+                helperPrefix.rotation * (helperPrefix.scale * key.value);
+        }
+        for (auto& key : track.scales) key.value *= helperPrefix.scale;
+    }
+
+    for (std::size_t i = 0; i < sourceSkeleton.joints.size(); ++i) {
+        const auto& sourceJoint = sourceSkeleton.joints[i];
         if (sourceJoint.canonicalBoneId == uvw::avatar::kInvalidBoneID) continue;
 
         std::int32_t ancestor = sourceJoint.parentIndex;
+        std::vector<std::size_t> localChain{i};
         while (ancestor >= 0 &&
                sourceSkeleton.joints[static_cast<std::size_t>(ancestor)].canonicalBoneId ==
                    uvw::avatar::kInvalidBoneID) {
+            localChain.push_back(static_cast<std::size_t>(ancestor));
             ancestor = sourceSkeleton.joints[static_cast<std::size_t>(ancestor)].parentIndex;
+        }
+        std::reverse(localChain.begin(), localChain.end());
+        uvw::avatar::Transform effectiveRestLocal;
+        for (const auto chainIndex : localChain) {
+            effectiveRestLocal = uvw::avatar::Transform::compose(
+                effectiveRestLocal, sourceSkeleton.joints[chainIndex].restLocal);
         }
 
         uvw::runtime::avatar::SkeletonProfileBone bone;
         bone.boneId = sourceJoint.canonicalBoneId;
-        bone.restLocal = sourceJoint.restLocal;
+        bone.restLocal = effectiveRestLocal;
         bone.sourceToCanonicalRotation = sourceJoint.sourceToCanonicalRotation;
-        bone.segmentLengthMeters = ancestor < 0
-            ? (sourceJoint.parentIndex < 0 ? 1.0f : glm::length(sourceModelRest[i].translation))
-            : glm::length(sourceModelRest[i].translation -
-                sourceModelRest[static_cast<std::size_t>(ancestor)].translation);
+        bone.segmentLengthMeters = sourceJoint.segmentLengthMeters;
+        if (bone.segmentLengthMeters <= 1.0e-6f) {
+            bone.segmentLengthMeters = ancestor < 0
+                ? 0.0f
+                : glm::length(sourceModelRest[i].translation -
+                    sourceModelRest[static_cast<std::size_t>(ancestor)].translation);
+        }
         sourceBones.push_back(std::move(bone));
     }
 
@@ -166,7 +219,7 @@ AnimationRetargetResult AnimationRetargeter::retarget(
     runtimeOptions.retargetScales = options.retargetScales;
 
     const auto result = uvw::runtime::avatar::AnimationRetargeter::retarget(
-        sourceAnimation, sourceProfile, targetProfile, runtimeOptions);
+        adjustedSourceAnimation, sourceProfile, targetProfile, runtimeOptions);
     out.animation = result.clip;
     for (const auto& message : result.diagnostics) {
         diagnostic(out, result.success ? DiagnosticSeverity::Warning : DiagnosticSeverity::Error,
