@@ -275,6 +275,15 @@ std::uint16_t readU16LE(const std::uint8_t* p) noexcept {
            static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[1]) << 8u);
 }
 
+std::optional<float> readNormalizedFloatComponent(
+    const std::uint8_t* p,
+    const AccessorSlice& slice) noexcept {
+    if (slice.componentType == 5126) return readFloat(p);
+    if (slice.componentType == 5121 && slice.normalized) return static_cast<float>(p[0]) / 255.0f;
+    if (slice.componentType == 5123 && slice.normalized) return static_cast<float>(readU16LE(p)) / 65535.0f;
+    return std::nullopt;
+}
+
 std::optional<std::uint32_t> readJointIndex(const std::uint8_t* p, int componentType) noexcept {
     if (componentType == 5121) return static_cast<std::uint32_t>(p[0]);
     if (componentType == 5123) return static_cast<std::uint32_t>(readU16LE(p));
@@ -764,32 +773,53 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
                     if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                        uvSlice && uvSlice->count == posSlice->count) {
+                        uvSlice && uvSlice->count == posSlice->count && uvSlice->type == "VEC2") {
                         meshData.texCoords0.resize(uvSlice->count);
+                        const std::size_t componentBytes = (uvSlice->componentType == 5121) ? 1u :
+                            ((uvSlice->componentType == 5123) ? 2u : 4u);
+                        bool validUv = true;
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
-                            meshData.texCoords0[i] = {readFloat(p), readFloat(p + 4)};
+                            const auto u = readNormalizedFloatComponent(p, *uvSlice);
+                            const auto v = readNormalizedFloatComponent(p + componentBytes, *uvSlice);
+                            if (!u || !v) { validUv = false; break; }
+                            meshData.texCoords0[i] = {*u, *v};
                         }
+                        if (!validUv) meshData.texCoords0.clear();
                     }
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_1")) {
                     if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                        uvSlice && uvSlice->count == posSlice->count) {
+                        uvSlice && uvSlice->count == posSlice->count && uvSlice->type == "VEC2") {
                         meshData.texCoords1.resize(uvSlice->count);
+                        const std::size_t componentBytes = (uvSlice->componentType == 5121) ? 1u :
+                            ((uvSlice->componentType == 5123) ? 2u : 4u);
+                        bool validUv = true;
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
-                            meshData.texCoords1[i] = {readFloat(p), readFloat(p + 4)};
+                            const auto u = readNormalizedFloatComponent(p, *uvSlice);
+                            const auto v = readNormalizedFloatComponent(p + componentBytes, *uvSlice);
+                            if (!u || !v) { validUv = false; break; }
+                            meshData.texCoords1[i] = {*u, *v};
                         }
+                        if (!validUv) meshData.texCoords1.clear();
                     }
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_2")) {
                     if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                        uvSlice && uvSlice->count == posSlice->count) {
+                        uvSlice && uvSlice->count == posSlice->count && uvSlice->type == "VEC2") {
                         meshData.texCoords2.resize(uvSlice->count);
+                        const std::size_t componentBytes = (uvSlice->componentType == 5121) ? 1u :
+                            ((uvSlice->componentType == 5123) ? 2u : 4u);
+                        bool validUv = true;
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
-                            meshData.texCoords2[i] = {readFloat(p), readFloat(p + 4)};
+                            const auto u = readNormalizedFloatComponent(p, *uvSlice);
+                            const auto v = readNormalizedFloatComponent(p + componentBytes, *uvSlice);
+                            if (!u || !v) { validUv = false; break; }
+                            meshData.texCoords2[i] = {*u, *v};
                         }
+                        if (!validUv) meshData.texCoords2.clear();
                     }
                 }
 
