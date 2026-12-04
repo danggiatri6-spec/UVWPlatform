@@ -188,20 +188,24 @@ glm::quat axisRotation(ChannelKind kind, float degrees) {
 BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::string_view bvhText, const BvhImportOptions& options) const {
     BvhAnimationImportResult out;
-    bool invalidAxisCorrection = false;
-    for (const auto& [name, correction] : options.sourceToCanonicalAxisCorrections) {
-        const float lengthSquared = glm::dot(correction, correction);
-        if (CanonicalBoneMapper::normalize(name).empty() ||
-            !std::isfinite(correction.w) || !std::isfinite(correction.x) ||
-            !std::isfinite(correction.y) || !std::isfinite(correction.z) ||
-            !std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) {
-            invalidAxisCorrection = true;
-            break;
+    const auto validQuaternionMap = [](const auto& values) {
+        for (const auto& [name, q] : values) {
+            const float lengthSquared = glm::dot(q, q);
+            if (CanonicalBoneMapper::normalize(name).empty() ||
+                !std::isfinite(q.w) || !std::isfinite(q.x) ||
+                !std::isfinite(q.y) || !std::isfinite(q.z) ||
+                !std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) return false;
         }
-    }
-    if (invalidAxisCorrection) {
+        return true;
+    };
+    if (!validQuaternionMap(options.sourceToCanonicalAxisCorrections)) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-AXIS-CORRECTION",
                       "Per-joint axis corrections must use non-empty names and finite non-zero quaternions.");
+        return out;
+    }
+    if (!validQuaternionMap(options.restLocalRotations)) {
+        addDiagnostic(out, DiagnosticSeverity::Error, "BVH-REST-ROTATION",
+                      "Calibrated rest rotations must use non-empty names and finite non-zero quaternions.");
         return out;
     }
 
@@ -257,10 +261,15 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         sourceJoint.parentIndex = node.parentIndex;
         sourceJoint.offsetMeters = node.offset * options.translationScaleToMeters;
         sourceJoint.canonicalBoneId = CanonicalBoneMapper::map(node.name, options.boneMapping).boneId;
-        if (const auto correction = options.sourceToCanonicalAxisCorrections.find(
-                CanonicalBoneMapper::normalize(node.name));
+        const std::string normalizedName = CanonicalBoneMapper::normalize(node.name);
+        if (const auto correction = options.sourceToCanonicalAxisCorrections.find(normalizedName);
             correction != options.sourceToCanonicalAxisCorrections.end()) {
             sourceJoint.sourceToCanonicalRotation = glm::normalize(correction->second);
+        }
+        if (const auto rest = options.restLocalRotations.find(normalizedName);
+            rest != options.restLocalRotations.end()) {
+            sourceJoint.restLocalRotation = glm::normalize(rest->second);
+            sourceJoint.hasExplicitRestRotation = true;
         }
         sourceJoint.channels = node.channelNames;
         out.sourceSkeleton.push_back(std::move(sourceJoint));
@@ -292,6 +301,14 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
         uvw::runtime::avatar::BoneTrack track;
         track.targetBoneId = bone;
         tracks.push_back(std::move(track));
+    }
+
+    std::vector<glm::quat> nodeRestRotations(nodes.size(), glm::quat(1, 0, 0, 0));
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (const auto rest = options.restLocalRotations.find(CanonicalBoneMapper::normalize(nodes[i].name));
+            rest != options.restLocalRotations.end()) {
+            nodeRestRotations[i] = glm::normalize(rest->second);
+        }
     }
 
     for (std::size_t frame = 0; frame < frameCount; ++frame) {
@@ -327,7 +344,7 @@ BvhAnimationImportResult BvhAnimationImporter::importFromText(
             if (trackIt == trackByBone.end()) continue;
             auto& track = tracks[trackIt->second];
             if (hasPosition) track.translations.push_back({time, translation});
-            if (hasRotation) track.rotations.push_back({time, glm::normalize(rotation)});
+            if (hasRotation) track.rotations.push_back({time, glm::normalize(nodeRestRotations[nodeIndex] * rotation)});
         }
     }
 
