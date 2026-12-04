@@ -162,7 +162,7 @@ TEST_CASE("Retargeter folds static intermediary helper rest transforms into cano
     REQUIRE(std::abs(glm::dot(output.rotations.front().value, targetRest)) ==
         Catch::Approx(1.0f).margin(1.0e-4f));
     const glm::quat expected = glm::normalize(targetRest *
-        glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(1, 0, 0)));
+        glm::angleAxis(glm::quarter_pi<float>(), glm::vec3(0, 1, 0)));
     REQUIRE(std::abs(glm::dot(output.rotations.back().value, expected)) ==
         Catch::Approx(1.0f).margin(1.0e-4f));
 }
