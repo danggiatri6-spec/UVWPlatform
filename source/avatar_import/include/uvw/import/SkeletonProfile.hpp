@@ -25,6 +25,9 @@ struct SkeletonProfileJoint {
     bool hasExplicitRestRotation = false;
 };
 struct SkeletonProfile {
+    SourceSkeletonFormat sourceFormat = SourceSkeletonFormat::Unknown;
+    SourceCoordinateSystem coordinateSystem = SourceCoordinateSystem::Unknown;
+    float translationUnitToMeters = 1.0f;
     std::vector<SkeletonProfileJoint> joints;
     [[nodiscard]] bool validate() const;
 };
