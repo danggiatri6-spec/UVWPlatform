@@ -301,5 +301,6 @@
 - **数据校验**：新增 `validateAnimationClip`，拒绝非法 BoneID、重复骨骼轨道、非有限/乱序/越界关键帧和无效四元数。
 - **测试**：新增 AvatarInstance 图播放、BoneID 映射、Blend 结果、BindPose 通道复位、非法图拒绝和 Clip 数据校验用例。
 - **原独立模块状态**：`modules/avatar-animation` 降级为实验原型/算法测试，不作为生产 AvatarInstance 姿态所有者；后续改为 canonical runtime 的工具层或退役。
-- **当前验证状态**：完整 Avatar Workspace CI 已在 Ubuntu 与 Windows Server 2025/MSVC 双平台通过（run `47364857963`，5/5 CTest targets）。Windows 测试首次运行发现旧测试写死 `K:/UVW/temp`，已改用系统临时目录，随后双平台通过。未声称真实 MakeHuman/VRM 动作或 Overte Scene 已验证。
-- **下一出口**：完整工作区 CI 通过；之后用真实 MakeHuman 动画资产完成 BoneID 映射、动作播放、PoseBuffer/skin matrix 结果验证，再连接 Overte 的 per-frame pose update。
+- **当前验证状态**：完整 Avatar Workspace CI 已在 Ubuntu 与 Windows Server 2025/MSVC 双平台通过（run `47366357665`，5/5 CTest targets；新增 GraphPlayer 时间推进、播放速度与非循环终点测试）。Windows 测试首次运行发现旧测试写死 `K:/UVW/temp`，已改用系统临时目录，随后双平台通过。未声称真实 MakeHuman/VRM 动作或 Overte Scene 已验证。
+- **Overte 接口现状**：`integrations/overte/AvatarModelInstance::applyPose(RuntimePoseState&)` 已有源代码入口，通过 `Model::setJointState` 提交本地旋转/平移；不支持运行时 Scale 变化。该可选宿主目标尚未编译/运行，不能视为已完成 Overte 动画显示。
+- **下一出口**：用真实 MakeHuman 动画资产完成 BoneID 映射、动作播放、PoseBuffer/skin matrix 结果验证；随后在固定 Overte 宿主中编译适配器并验证 `AnimationGraphPlayer → AvatarInstance → AvatarModelInstance::applyPose → Scene` 的真实逐帧动作。
