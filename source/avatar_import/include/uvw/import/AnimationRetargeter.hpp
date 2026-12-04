@@ -2,6 +2,7 @@
 #include <vector>
 #include <uvw/asset/AvatarAsset.hpp>
 #include <uvw/runtime/avatar/AnimationClip.hpp>
+#include <uvw/runtime/avatar/SkeletonProfile.hpp>
 #include "BvhAnimationImporter.hpp"
 #include "ImportDiagnostics.hpp"
 #include "SkeletonProfile.hpp"
@@ -10,6 +11,8 @@ struct AnimationRetargetOptions {
     float translationScale = 1.0f;
     bool retargetTranslations = true;
     bool retargetScales = false;
+    uvw::runtime::avatar::TranslationReferenceMode translationReference = uvw::runtime::avatar::TranslationReferenceMode::FirstKey;
+    uvw::avatar::BoneID rootBoneId = uvw::avatar::CanonicalBones::Hips;
 };
 struct AnimationRetargetResult {
     bool success = false;
