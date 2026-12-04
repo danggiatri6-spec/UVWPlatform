@@ -290,7 +290,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t jntOffset = bin.size();
     appendBytes(joints, sizeof(joints));
 
-    const float weights[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
+    const float weights[12] = {0.75f,0,0,0, 0.75f,0,0,0, 0.75f,0,0,0};
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
 
