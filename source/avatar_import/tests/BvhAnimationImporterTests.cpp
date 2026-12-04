@@ -45,9 +45,9 @@ Frame Time: 0.5
     REQUIRE(hips != clip.tracks.end());
     REQUIRE(hips->translations.size() == 2);
     REQUIRE(hips->rotations.size() == 2);
-    REQUIRE(hips->translations[0].value.y == Approx(1.0f));
-    REQUIRE(hips->translations[1].value.x == Approx(0.1f));
-    REQUIRE(hips->rotations[1].value.z == Approx(std::sqrt(0.5f)).margin(1e-4f));
+    REQUIRE(hips->translations[0].value.y == Catch::Approx(1.0f));
+    REQUIRE(hips->translations[1].value.x == Catch::Approx(0.1f));
+    REQUIRE(hips->rotations[1].value.z == Catch::Approx(std::sqrt(0.5f)).margin(1e-4f));
     REQUIRE(validateAnimationClip(clip));
 }
 
@@ -75,10 +75,10 @@ Frame Time: 0.0333333
     REQUIRE(result.animations.front().tracks.size() == 2);
     const auto& hips = result.animations.front().tracks[0];
     REQUIRE(hips.targetBoneId == CanonicalBones::Hips);
-    REQUIRE(hips.translations[1].value.x == Approx(0.1f));
+    REQUIRE(hips.translations[1].value.x == Catch::Approx(0.1f));
     const auto& arm = result.animations.front().tracks[1];
     REQUIRE(arm.targetBoneId == CanonicalBones::LeftUpperArm);
-    REQUIRE(arm.rotations[1].value.z == Approx(std::sin(glm::radians(45.0f) * 0.5f)).margin(1e-4f));
+    REQUIRE(arm.rotations[1].value.z == Catch::Approx(std::sin(glm::radians(45.0f) * 0.5f)).margin(1e-4f));
 }
 
 TEST_CASE("BVH importer rejects truncated motion and malformed hierarchy", "[import][bvh]") {
