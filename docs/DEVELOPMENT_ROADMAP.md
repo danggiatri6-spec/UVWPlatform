@@ -227,3 +227,10 @@
 - **当前结论**：源码 API 核验完成；尚未把 Overte 源码接入 UVW 构建，尚未实现或编译真实后端，尚未在真实场景显示 Avatar。
 - **下一步**：固定 Overte 源码版本并接入可复现构建环境；审计 HFMModel/HFMMesh/Geometry/Model 内存初始化链；再实现 UVW AvatarAsset → Overte HFM/Geometry 转换及静态三角形场景验证。
 - **验收门槛**：必须分别提供 Overte 宿主编译证据、真实 Scene 注册/销毁证据、场景画面证据；后续再单独验收骨骼蒙皮和 Morph。
+
+
+### Milestone 2A-3 补充发现：HFM 内存注入入口
+
+- Overte 的 `HFMModel/HFMMesh` 结构具备 mesh、cluster、blendshape、material、joint 等数据字段，可作为 UVW 转换目标。
+- 但现有 `GeometryResource::setGeometryDefinition` 是 protected，`ModelCache` 为 friend；Model 的 GeometryResourceWatcher 管理其资源生命周期。当前没有核验到公开的内存 HFMModel → Model Geometry 注入 API。
+- 因此下一个代码里程碑必须先在 Overte 宿主侧建立受控的 in-memory Geometry 初始化入口，或扩展正式 ModelLoader/Serializer 路径。此问题未解决前，不编写假设 Model 可直接接收 HFMModel 的后端实现。
