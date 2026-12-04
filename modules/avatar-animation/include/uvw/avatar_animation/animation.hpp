@@ -72,6 +72,12 @@ enum class PlaybackMode {
 
 void blend_poses(const Pose& a, const Pose& b, float weight_b, Pose& output);
 
+// Per-joint masked blend. Missing mask entries are treated as zero weight.
+// Each mask value is multiplied by the global layer weight.
+void blend_poses_masked(
+    const Pose& base, const Pose& layer, const std::vector<float>& joint_mask,
+    float layer_weight, Pose& output);
+
 [[nodiscard]] Quat normalized(Quat value);
 [[nodiscard]] Quat slerp(Quat a, Quat b, float t);
 
