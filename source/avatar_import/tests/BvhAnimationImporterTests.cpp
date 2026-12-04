@@ -140,6 +140,11 @@ TEST_CASE("Canonical mapper supports explicit CMU aliases and manual overrides",
     REQUIRE(CanonicalBoneMapper::map("LeftUpperArm").kind == BoneMappingKind::CanonicalExact);
     REQUIRE(CanonicalBoneMapper::map("lHumerus", options).boneId == CanonicalBones::LeftUpperArm);
     REQUIRE(CanonicalBoneMapper::map("unrecognized_left_arm", options).boneId == kInvalidBoneID);
+    options.sourceRig = SourceRigProfile::MPFB2;
+    REQUIRE(CanonicalBoneMapper::map("thumb.01.L", options).boneId == CanonicalBones::LeftThumbProximal);
+    REQUIRE(CanonicalBoneMapper::map("pinky.03.R", options).boneId == CanonicalBones::RightLittleDistal);
+    REQUIRE(CanonicalBoneMapper::map("ball.L", options).boneId == CanonicalBones::LeftToes);
+    options.sourceRig = SourceRigProfile::CMU;
     options.manualOverrides.emplace("customleftarm", CanonicalBones::LeftUpperArm);
     const auto mapped = CanonicalBoneMapper::map("custom-left-arm", options);
     REQUIRE(mapped.kind == BoneMappingKind::ManualOverride);
