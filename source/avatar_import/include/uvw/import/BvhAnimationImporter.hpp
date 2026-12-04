@@ -1,15 +1,33 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
+
+#include <glm/glm.hpp>
+#include <uvw/avatar/CanonicalBoneTable.generated.hpp>
 
 #include "ImportDiagnostics.hpp"
 
 namespace uvw::import {
 
-struct AnimationImportResult {
+struct BvhSourceJoint {
+    std::string name;
+    std::int32_t parentIndex = -1;
+    glm::vec3 offsetMeters{0.0f};
+    uvw::avatar::BoneID canonicalBoneId = uvw::avatar::kInvalidBoneID;
+    std::vector<std::string> channels;
+};
+
+struct BvhAnimationImportResult {
     bool success = false;
     std::vector<uvw::runtime::avatar::AnimationClip> animations;
     std::vector<ImportDiagnostic> diagnostics;
+    std::vector<BvhSourceJoint> sourceSkeleton;
+    std::size_t frameCount = 0;
+    float frameTimeSeconds = 0.0f;
 };
 
 struct BvhImportOptions {
@@ -21,7 +39,7 @@ struct BvhImportOptions {
 /// Imports BVH hierarchy and motion data into UVW canonical BoneID animation clips.
 class BvhAnimationImporter {
 public:
-    [[nodiscard]] AnimationImportResult importFromText(
+    [[nodiscard]] BvhAnimationImportResult importFromText(
         std::string_view bvhText,
         const BvhImportOptions& options = {}) const;
 };

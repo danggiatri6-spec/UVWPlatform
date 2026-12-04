@@ -30,6 +30,9 @@ struct BvhChannel {
 
 struct BvhNode {
     std::string name;
+    std::int32_t parentIndex = -1;
+    glm::vec3 offset{0.0f};
+    std::vector<std::string> channelNames;
     std::vector<BvhChannel> channels;
     bool hasPosition = false;
     bool hasRotation = false;
@@ -69,7 +72,7 @@ private:
     std::istringstream _stream;
 };
 
-void addDiagnostic(AnimationImportResult& out, DiagnosticSeverity severity,
+void addDiagnostic(BvhAnimationImportResult& out, DiagnosticSeverity severity,
                    std::string code, std::string message) {
     out.diagnostics.push_back({severity, std::move(code), std::move(message)});
 }
@@ -91,7 +94,7 @@ bool skipEndSite(TokenReader& reader) {
 }
 
 bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t depth,
-               std::size_t& totalChannels, std::string& error) {
+               std::int32_t parentIndex, std::size_t& totalChannels, std::string& error) {
     if (depth > 256 || nodes.size() >= 4096) {
         error = "BVH hierarchy exceeds the supported depth or joint count.";
         return false;
@@ -106,6 +109,7 @@ bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t dep
     const std::size_t nodeIndex = nodes.size();
     nodes.push_back(BvhNode{});
     nodes[nodeIndex].name = std::move(name);
+    nodes[nodeIndex].parentIndex = parentIndex;
 
     bool sawOffset = false;
     bool closed = false;
@@ -121,6 +125,7 @@ bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t dep
                 error = "Invalid OFFSET values in BVH hierarchy.";
                 return false;
             }
+            nodes[nodeIndex].offset = glm::vec3(x, y, z);
             sawOffset = true;
         } else if (token == "CHANNELS") {
             std::size_t count = 0;
@@ -147,9 +152,10 @@ bool parseNode(TokenReader& reader, std::vector<BvhNode>& nodes, std::size_t dep
                     return false;
                 }
                 nodes[nodeIndex].channels.push_back({kind});
+                nodes[nodeIndex].channelNames.push_back(channel);
             }
         } else if (token == "JOINT") {
-            if (!parseNode(reader, nodes, depth + 1, totalChannels, error)) return false;
+            if (!parseNode(reader, nodes, depth + 1, static_cast<std::int32_t>(nodeIndex), totalChannels, error)) return false;
         } else if (token == "End") {
             if (!expect(reader, "Site") || !skipEndSite(reader)) {
                 error = "Malformed BVH End Site block.";
@@ -216,9 +222,9 @@ glm::quat axisRotation(ChannelKind kind, float degrees) {
 
 } // namespace
 
-AnimationImportResult BvhAnimationImporter::importFromText(
+BvhAnimationImportResult BvhAnimationImporter::importFromText(
     std::string_view bvhText, const BvhImportOptions& options) const {
-    AnimationImportResult out;
+    BvhAnimationImportResult out;
     if (bvhText.empty() || bvhText.size() > 256u * 1024u * 1024u || !std::isfinite(options.translationScaleToMeters) ||
         options.translationScaleToMeters <= 0.0f) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-INPUT",
@@ -236,7 +242,7 @@ AnimationImportResult BvhAnimationImporter::importFromText(
     std::vector<BvhNode> nodes;
     std::size_t totalChannels = 0;
     std::string error;
-    if (!parseNode(reader, nodes, 0, totalChannels, error) || nodes.empty()) {
+    if (!parseNode(reader, nodes, 0, -1, totalChannels, error) || nodes.empty()) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-HIERARCHY", error.empty() ? "Invalid BVH hierarchy." : error);
         return out;
     }
@@ -260,6 +266,19 @@ AnimationImportResult BvhAnimationImporter::importFromText(
         frameCount * totalChannels > 50000000u)) {
         addDiagnostic(out, DiagnosticSeverity::Error, "BVH-SIZE", "BVH motion sample count overflows addressable memory.");
         return out;
+    }
+
+    out.frameCount = frameCount;
+    out.frameTimeSeconds = frameTime;
+    out.sourceSkeleton.reserve(nodes.size());
+    for (const auto& node : nodes) {
+        BvhSourceJoint sourceJoint;
+        sourceJoint.name = node.name;
+        sourceJoint.parentIndex = node.parentIndex;
+        sourceJoint.offsetMeters = node.offset * options.translationScaleToMeters;
+        sourceJoint.canonicalBoneId = mapBone(node.name);
+        sourceJoint.channels = node.channelNames;
+        out.sourceSkeleton.push_back(std::move(sourceJoint));
     }
 
     std::map<uvw::avatar::BoneID, std::size_t> trackByBone;

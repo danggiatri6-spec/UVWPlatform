@@ -97,3 +97,8 @@ A first BVH text importer is being added in this branch:
 - Does not yet perform rest-pose correction, axis-profile conversion, skeleton-length retargeting, twist distribution, or root-motion policy. This is an import/decode step, not complete cross-skeleton retargeting.
 
 BVH importer acceptance is separate from GLB acceptance: synthetic tests cover channel order, unit scaling, aliases, malformed/truncated files, and unmapped-joint diagnostics. Real motion-capture corpus validation and retarget quality remain follow-up work.
+
+
+## BVH source-rig preservation update
+
+The BVH result now retains source skeleton metadata alongside the canonical clip: original joint names, parent indices, source OFFSET values converted to meters, declared channel names, canonical BoneID matches, frame count, and frame time. This is intentionally separate from AvatarAsset and preserves the information needed to build source SkeletonProfiles and a future retargeting pass. OFFSET is preserved but is not yet used for rest-pose correction.

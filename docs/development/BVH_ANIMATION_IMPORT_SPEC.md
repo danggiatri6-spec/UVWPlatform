@@ -11,8 +11,10 @@ BVH is a required external motion interchange format for UVW. The importer decod
 ## Input and output
 
 - Input: BVH text containing HIERARCHY, one ROOT, nested JOINT blocks, OFFSET, CHANNELS, optional End Site, and MOTION frame data.
-- Output: one canonical UVW AnimationClip in an AnimationImportResult.
+- Output: one canonical UVW AnimationClip in a BvhAnimationImportResult.
 - Animation tracks are keyed by stable BoneID, never by imported joint array index.
+- The result preserves source skeleton metadata for every ROOT/JOINT: original name, parent index, OFFSET converted to meters, declared channel names, and the canonical BoneID match (or invalid ID when unmapped).
+- The result also records frame count and frame time. This metadata is retained for the future Skeleton Profile / Retargeting system.
 - Unknown helper joints are parsed so their frame values remain correctly aligned, then skipped with a warning if they do not map to a canonical bone.
 - Duplicate source joints mapping to the same canonical BoneID are diagnosed; only the first mapping contributes a track.
 
@@ -22,6 +24,7 @@ BVH is a required external motion interchange format for UVW. The importer decod
 - Xrotation, Yrotation, Zrotation
 - Rotation channels are composed in the order declared by the BVH joint's CHANNELS list.
 - Position channel values are multiplied by translationScaleToMeters. BVH does not standardize distance units; the initial default of 0.01 assumes centimeters and must be overridden for sources using another unit.
+- OFFSET values are preserved in sourceSkeleton and scaled to meters. They are not currently used to calculate animation rest-pose correction.
 - Frame timestamps are frameIndex * frameTime in seconds.
 - BVH has no scale channel; scale tracks remain empty.
 

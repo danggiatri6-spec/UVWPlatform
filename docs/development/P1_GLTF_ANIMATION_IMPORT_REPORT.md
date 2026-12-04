@@ -63,3 +63,8 @@ GitHub Actions run `47377211316` (commit `34b3b72ce5db97cf80474e293604101d617fb7
 - A standalone BVH animation importer is being added, returning canonical UVW AnimationClip values without requiring an AvatarAsset.
 - BVH import currently maps canonical joint names plus a limited alias set and decodes ordered Euler channels. It assumes centimeter source translations by default (configurable) and does not yet perform rest-pose/axis/limb-length retargeting.
 - CI run 47381154826 failed on both platforms because Avatar Inspector still referenced the removed MockVrmImporter. The stale reference has been corrected in the next working commit; the new BVH code has not yet been validated by CI.
+
+
+## BVH source-rig preservation
+
+The BVH result also carries the parsed source hierarchy (joint names, parent indices, meter-scaled OFFSET values, declared channels, and canonical BoneID matches) plus frame count and frame time. This prevents the importer from discarding the source rig metadata needed by the planned Skeleton Profile / Retargeting layer. This metadata preservation is not itself retargeting.

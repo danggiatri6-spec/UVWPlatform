@@ -38,6 +38,13 @@ Frame Time: 0.5
     const auto& clip = result.animations.front();
     REQUIRE(clip.tracks.size() == 3);
     REQUIRE(clip.durationSeconds == Catch::Approx(0.5f));
+    REQUIRE(result.sourceSkeleton.size() == 3);
+    REQUIRE(result.sourceSkeleton[0].parentIndex == -1);
+    REQUIRE(result.sourceSkeleton[1].parentIndex == 0);
+    REQUIRE(result.sourceSkeleton[2].parentIndex == 1);
+    REQUIRE(result.sourceSkeleton[0].offsetMeters.y == Catch::Approx(1.0f));
+    REQUIRE(result.frameCount == 2);
+    REQUIRE(result.frameTimeSeconds == Catch::Approx(0.5f));
 
     const auto hips = std::find_if(clip.tracks.begin(), clip.tracks.end(), [](const auto& t) {
         return t.targetBoneId == CanonicalBones::Hips;
@@ -111,7 +118,7 @@ MOTION
 Frames: 2
 Frame Time: 0.1
 0 0 0 0 0
-1 0 0 30 45
+1 0 0 30
 )";
     BvhAnimationImporter importer;
     const auto result = importer.importFromText(bvh);
