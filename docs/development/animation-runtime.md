@@ -12,6 +12,7 @@ The module now includes clip sampling, local-pose blending, clip validation, and
 - Clamp and loop playback time modes.
 - Sampling into a caller-provided local-pose buffer, preserving bind-pose values for unanimated channels/joints.
 - Weighted local-pose blending.
+- Per-joint masked layer blending for upper-body/lower-body style overlays; missing mask entries default to zero influence.
 - Clip validation for finite duration/key values, strictly increasing key times, key times within clip duration, nonzero finite quaternions, and duplicate joint tracks.
 - Transactional sampling: a failed sample leaves the caller's output pose unchanged.
 - `AnimationStateMachine` with explicit state IDs, configured transitions, timed cross-fades, and blend-weight reporting.
@@ -56,6 +57,6 @@ The GitHub file-writing operation does not execute a compiler. Windows/MSVC and 
 ## Known limitations / next increment
 
 - Define the shared math and coordinate-system contract with Avatar Skeleton before direct integration.
-- Add graph parameters, conditional transitions, and animation layers after the state-machine API is reviewed.
+- Add graph parameters and conditional transitions; the current masked blend is a pose-layer primitive, not yet a full additive animation layer system.
 - Add long-duration and fuzz tests for malformed imported clips.
 - Add explicit local-to-absolute pose evaluation through the canonical skeleton runtime; this module intentionally does not duplicate skeleton hierarchy logic.
