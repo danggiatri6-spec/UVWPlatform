@@ -9,6 +9,7 @@
 #include <render/Scene.h>
 
 #include <uvw/asset/AvatarAsset.hpp>
+#include <uvw/avatar/SkeletonDefinition.hpp>
 #include <uvw/runtime/avatar/RuntimePoseState.hpp>
 
 namespace uvw::overte {
@@ -17,7 +18,7 @@ namespace uvw::overte {
 /// Call removeFromScene() on the Model's owning thread before releasing the instance.
 class AvatarModelInstance final {
 public:
-    AvatarModelInstance(ModelPointer model, std::vector<glm::vec3> jointBindScales);
+    AvatarModelInstance(ModelPointer model, uvw::avatar::SkeletonDefinition deformSkeleton);
 
     [[nodiscard]] const ModelPointer& model() const noexcept { return _model; }
     [[nodiscard]] bool isInScene() const noexcept { return static_cast<bool>(_scene); }
@@ -38,6 +39,7 @@ public:
 private:
     ModelPointer _model;
     render::ScenePointer _scene;
+    uvw::avatar::SkeletonDefinition _deformSkeleton;
     std::vector<glm::vec3> _jointBindScales;
 };
 
