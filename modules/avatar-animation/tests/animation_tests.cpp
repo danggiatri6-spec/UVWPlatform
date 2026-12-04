@@ -73,14 +73,67 @@ void test_pose_blending() {
     require(near(output[0].translation.y, 0.5F), "weighted translation blend y");
 }
 
-void test_invalid_joint_is_rejected() {
+void test_invalid_joint_is_rejected_without_partial_output() {
     AnimationClip clip;
     clip.duration = 1.0F;
     JointTrack invalid;
     invalid.joint = 4;
     clip.tracks.push_back(invalid);
-    Pose bind_pose(1), output;
-    require(!sample_clip(clip, 0.5F, bind_pose, output), "invalid joint must fail");
+    Pose bind_pose(1), output(1);
+    output[0].translation = {99.0F, 0.0F, 0.0F};
+    require(!sample_clip(clip, 0.5F, bind_pose, output),
+            "invalid joint must fail");
+    require(near(output[0].translation.x, 99.0F),
+            "failed sample must not partially overwrite output");
+}
+
+void test_clip_validation() {
+    AnimationClip clip;
+    clip.duration = 1.0F;
+    JointTrack track;
+    track.joint = 0;
+    track.translations = {
+        {0.75F, {1.0F, 0.0F, 0.0F}},
+        {0.25F, {2.0F, 0.0F, 0.0F}}
+    };
+    clip.tracks.push_back(track);
+    require(!validate_clip(clip), "unordered keys must be rejected");
+
+    clip.tracks[0].translations = {
+        {0.0F, {0.0F, 0.0F, 0.0F}},
+        {1.0F, {1.0F, 0.0F, 0.0F}}
+    };
+    clip.tracks.push_back(clip.tracks[0]);
+    require(!validate_clip(clip), "duplicate joint tracks must be rejected");
+}
+
+void test_state_machine_cross_fade_timing() {
+    AnimationStateMachine machine(
+        {1, 2, 3},
+        {{1, 2, 0.5F}, {2, 3, 0.25F}});
+
+    require(machine.is_configured(), "state machine should be configured");
+    require(machine.set_initial_state(1), "initial state should be accepted");
+    require(machine.request_transition(2), "configured transition should be accepted");
+    require(machine.is_transitioning(), "transition should be active");
+    require(machine.active_state() == 1, "source remains active during cross-fade");
+    require(machine.target_state() == 2, "target state should be exposed");
+
+    machine.advance(0.2F);
+    require(near(machine.blend_weight(), 0.4F), "cross-fade weight after 0.2 seconds");
+    machine.advance(0.3F);
+    require(!machine.is_transitioning(), "transition should complete");
+    require(machine.active_state() == 2, "target becomes active at completion");
+    require(near(machine.blend_weight(), 0.0F), "completed transition has no active blend");
+}
+
+void test_state_machine_rejects_undefined_transition() {
+    AnimationStateMachine machine({10, 20}, {{10, 20, 0.0F}});
+    require(machine.set_initial_state(10), "initial state should be accepted");
+    require(!machine.request_transition(99), "unknown state should be rejected");
+    require(!machine.request_transition(20) == false,
+            "zero-duration configured transition should be accepted");
+    require(machine.active_state() == 20, "zero-duration transition should switch immediately");
 }
 
 } // namespace
@@ -90,7 +143,10 @@ int main() {
     test_loop_and_clamp();
     test_quaternion_slerp();
     test_pose_blending();
-    test_invalid_joint_is_rejected();
+    test_invalid_joint_is_rejected_without_partial_output();
+    test_clip_validation();
+    test_state_machine_cross_fade_timing();
+    test_state_machine_rejects_undefined_transition();
     std::cout << "All Avatar Animation tests passed.\n";
     return EXIT_SUCCESS;
 }
