@@ -11,8 +11,9 @@
 namespace uvw::overte {
 
 /// A Baker-processed Overte HFM model ready for ModelCache's in-memory Geometry factory.
-/// This first adapter deliberately emits bind-pose/static geometry; it does not bind UVW
-/// skin weights or morph targets yet.
+/// The adapter maps the deform skeleton and compresses variable-influence UVW LBS data
+/// to Overte's four-influence vertex format. Runtime pose driving and morph targets remain
+/// separate, unfinished stages; a newly created Model starts in its bind pose.
 struct ProcessedAvatarHfm {
     HFMModel::Pointer model;
     MaterialMapping materialMapping;
