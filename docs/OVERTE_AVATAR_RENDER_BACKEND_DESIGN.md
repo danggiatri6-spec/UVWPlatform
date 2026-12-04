@@ -140,7 +140,7 @@
 3. 按 UVW SubmeshRange 建立 HFM parts。为使每个 part 的 triangleIndices 指向其自身的 HFM 顶点流，按三角形展开共享索引顶点；重复顶点会同步复制对应 skin influences。
 4. 将线性 baseColor / emissive 转换为 sRGB，并将 metallic、roughness、opacity、alpha mode/cutoff、double-sided 映射到 HFMMaterial / graphics::Material。
 5. 有 deformSkeleton 时按每 Mesh 实际使用的 joint 集合建立 cluster 列表与 joint-to-cluster remap；将 CSR 变长 LBS influences 压缩为 Overte 要求的每顶点 4 组 uint16 cluster index/weight。超过 4 组时保留最大 4 个并重新归一化。
-5. 运行 Overte `baker::Baker`，输出已处理 HFMModel、MaterialMapping；同时检查 Baker 是否为每个 Mesh 生成 graphics::Mesh。
+6. 运行 Overte `baker::Baker`，输出已处理 HFMModel、MaterialMapping；同时检查 Baker 是否为每个 Mesh 生成 graphics::Mesh。
 
 ### 8.2 明确限制（不伪装为完整 Avatar）
 
@@ -159,10 +159,10 @@
 
 ### 8.4 下一步（继续远程开发，不要求每次本地验证）
 
-1. 增加一个 Overte Avatar Model 生命周期封装：调用转换器、ModelCache 内存 Geometry 工厂、Model 内存安装接口，并封装 Scene add/remove 与资源释放。
-2. 为静态模型路径增加宿主侧自动化测试，覆盖多 Mesh、多 Submesh、多材质、空数据、非法索引和 Baker 失败。
-3. 随后扩展真实 deformSkeleton / per-mesh cluster 映射与 LBS 权重；再接 Morph GPU buffers 和贴图加载。
-4. 等生命周期封装和蒙皮第一阶段形成完整闭环后，再安排一次集中本地 Overte 构建/场景验证。
+1. 补 Overte 宿主自动化测试：多 Mesh / Submesh / 多材质、空数据、非法索引、Baker 失败、Scene add/remove、CSR 输入及 joint-to-cluster remap。
+2. 接入运行时 Pose 更新：将 UVW 运行时关节姿态转换为 Overte Rig / per-mesh cluster palette，验证动画驱动。
+3. 接入 Morph GPU buffers 与贴图资源上传；再处理服装/Appearance、HiddenFaceGroup 和换装。
+4. 上述代码形成完整闭环后，再安排一次集中本地 Overte 构建、真实 Scene 截图与性能测量。
 
 **状态定义：** 转换器源码和可选 CMake 接线已远程提交；不等于宿主已编译、Model 已加入 Scene 或 Avatar 已可见。
 
