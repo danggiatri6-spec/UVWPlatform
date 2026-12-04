@@ -296,5 +296,16 @@
 - **防错约束**：`RuntimePoseState::matchesSkeleton` 比较关节数量、名称和父级索引；实例保存创建时 deformSkeleton 与 bind scale；运行时 scale 偏离 bind scale 会拒绝，避免静默丢失 scale 动画。
 - **Baker 防错**：Baker 完成后核对 HFM joint count / name / parentIndex 与源 deformSkeleton；若顺序或拓扑变化，转换失败，不允许数组下标错绑。
 - **单元测试**：新增相同 joint count、不同关节名称时的 Skeleton identity 拒绝测试。
-- **尚未完成**：Overte 宿主编译与场景验证、单关节旋转/父子链实际变形测试、Performance Scheduler 接线与 dirty-joint 阈值性能调优、Morph GPU buffers、纹理上传。
+- **尚未完成**：Overte 宿主编译与场景验证、单关节旋转/父子链实际变形测试、Morph channel / ModelBlender 实测、Performance Scheduler 接线与 dirty-joint 阈值性能调优、纹理上传。Morph GPU offsets 复用 Overte ModelBlender，UVW 不另造 GPU 管线。
 - **验证状态**：按用户决定暂不本地验证；本轮仅远程源码和文档更新，不代表 Overte 已编译或 Avatar 已在场景中变形。
+
+
+### Milestone 2A-4 增量记录（续）：MorphTarget → HFM Blendshape → ModelBlender
+
+- **转换器**：每个 UVW MorphTarget 按 morphId 建立 HFM 全局 channel；通过 HFM `originalIndices` 把原 Mesh 顶点 delta 正确复制到三角形展开后的 HFM 顶点。稀疏 entry 同步写入 position / normal，normal 缺失时写零向量；tangent 按需写入。
+- **多 Mesh**：每个含 Morph 的 Mesh 使用统一全局 channel 布局；没有 Morph 的 Mesh 保持空 vector，避免无意义地走 Blendshaped 渲染路径。
+- **Baker 防错**：校验 channel count/name/order、每 Mesh channel 数、sparse arrays 一致性和顶点索引范围。
+- **运行时**：新增 `AvatarModelInstance::applyMorphs(AvatarInstance)`，从 RuntimeMorphState 读取实例独立权重，按 Avatar capabilities 过滤 Morph 类别，叠加 LogicalExpression bindings 并 clamp 到目标范围；调用 Overte `Model::setBlendshapeCoefficients` / `updateBlendshapes`。`updateAnimation` 也会同步提交 Morph。
+- **GPU 路径**：固定 Overte 版本的 ModelBlender 在工作线程计算/打包 BlendshapeOffset 并更新 Render Item buffer；UVW 复用原生实现。
+- **尚未完成**：宿主测试与真实 GPU 场景验证、纹理资源上传 / skin texture、Appearance / clothing、Performance Scheduler 接线。
+- **验证状态**：按用户决定暂不进行本地 Overte 应用、编译或运行验证；以上均为远程源码实现，不代表真实画面已生效。
