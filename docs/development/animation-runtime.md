@@ -31,7 +31,7 @@ The module now includes clip sampling, local-pose blending, clip validation, and
 
 - Animation graph node evaluation and graph serialization.
 - Conditional transition expressions, triggers, and parameter blackboard.
-- Additive animation layers and per-joint masks.
+- Additive animation layers (the current masked blend is a non-additive override blend).
 - Retargeting, IK, root-motion extraction, animation events, and compression.
 - Direct integration with the existing Avatar Runtime / Render Bridge.
 
