@@ -288,3 +288,18 @@
 - **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
 - **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
 - **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
+
+
+---
+
+## Milestone 1D-3G：Canonical Animation Graph 与 AvatarInstance 统一姿态入口（P1 进行中）
+
+- **唯一生产动画数据**：沿用 `uvw::runtime::avatar::AnimationClip` / `BoneTrack`，以稳定 Canonical `BoneID` 标识骨骼；不再让生产动画图使用独立的 JointIndex/Vec3/Quat/Transform/Pose 数据模型。
+- **图求值**：新增 `AnimationGraph`（Clip / Blend / Output），通过目标 AvatarAsset 的 `CanonicalRigBinding` 将 BoneID 映射到实际 JointIndex；混合使用 `uvw::avatar::Transform::blend`。
+- **播放入口**：新增 `AnimationGraphPlayer`，直接驱动 `AvatarInstance`；所有图节点从 BindPose 采样，避免上一帧/上一动作的未动画化通道残留。
+- **统一姿态写入**：新增 `RuntimePoseState::applyLocalPose`，作为单 Clip Player 与 Graph Player 共用的完整局部姿态写入、FK、Skin Matrices 与失败回滚边界。
+- **数据校验**：新增 `validateAnimationClip`，拒绝非法 BoneID、重复骨骼轨道、非有限/乱序/越界关键帧和无效四元数。
+- **测试**：新增 AvatarInstance 图播放、BoneID 映射、Blend 结果、BindPose 通道复位、非法图拒绝和 Clip 数据校验用例。
+- **原独立模块状态**：`modules/avatar-animation` 降级为实验原型/算法测试，不作为生产 AvatarInstance 姿态所有者；后续改为 canonical runtime 的工具层或退役。
+- **当前验证状态**：代码已提交至 `feature/avatar-animation-runtime-unification`；等待本分支完整 Avatar Workspace CI 结果。未声称真实 MakeHuman/VRM 动作或 Overte Scene 已验证。
+- **下一出口**：完整工作区 CI 通过；之后用真实 MakeHuman 动画资产完成 BoneID 映射、动作播放、PoseBuffer/skin matrix 结果验证，再连接 Overte 的 per-frame pose update。
