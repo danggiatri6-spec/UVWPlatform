@@ -14,25 +14,6 @@ on:
       - "source/**"
       - ".github/workflows/avatar-workspace-ci.yml"
 
-  windows-workspace:
-    name: Configure, build, and test Avatar workspace (Windows)
-    runs-on: windows-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Install vcpkg dependencies
-        uses: lukka/run-vcpkg@v11
-        with:
-          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
-          vcpkgJsonGlob: 'source/vcpkg.json'
-          runVcpkgInstall: true
-      - name: Configure complete Avatar workspace
-        run: cmake -S source -B build/avatar-workspace -A x64 -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
-      - name: Build complete Avatar workspace
-        run: cmake --build build/avatar-workspace --config Release --parallel
-      - name: Run complete Avatar workspace tests
-        run: ctest --test-dir build/avatar-workspace -C Release --output-on-failure
-
 permissions:
   contents: read
 
@@ -53,3 +34,22 @@ jobs:
         run: cmake --build build/avatar-workspace --parallel
       - name: Run complete Avatar workspace tests
         run: ctest --test-dir build/avatar-workspace --output-on-failure
+
+  windows-workspace:
+    name: Configure, build, and test Avatar workspace (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install vcpkg dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: 'source/vcpkg.json'
+          runVcpkgInstall: true
+      - name: Configure complete Avatar workspace
+        run: cmake -S source -B build/avatar-workspace -A x64 -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Build complete Avatar workspace
+        run: cmake --build build/avatar-workspace --config Release --parallel
+      - name: Run complete Avatar workspace tests
+        run: ctest --test-dir build/avatar-workspace -C Release --output-on-failure
