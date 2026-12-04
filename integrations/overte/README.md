@@ -78,7 +78,7 @@ UVW AvatarAsset
 
 ### Deliberate first-milestone limits
 
-This first adapter is a **static/bind-pose display path**, not the complete native Avatar backend:
+This adapter now supports **bind-pose installation plus CPU-side runtime skeleton pose updates**, but is not yet the complete native Avatar backend:
 
 - When the asset has no deform skeleton, it creates a synthetic `UVW_StaticRoot` joint and one identity cluster per mesh, following the static OBJ serializer pattern. When a deform skeleton exists, it maps the real joint hierarchy and bind matrices.
 - It expands indexed triangles into per-part vertex streams so each HFM part owns the vertex indices it references.
