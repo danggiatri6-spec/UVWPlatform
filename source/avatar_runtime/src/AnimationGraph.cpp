@@ -203,4 +203,62 @@ bool evaluateAnimationGraph(
     return true;
 }
 
+
+bool evaluateAnimationGraphRootMotion(
+    const AnimationGraph& graph,
+    const std::vector<std::shared_ptr<const AnimationClip>>& clips,
+    float unwrappedTimeSeconds,
+    bool looping,
+    glm::vec3& output) {
+    if (!std::isfinite(unwrappedTimeSeconds) || !validateAnimationGraph(graph, clips)) return false;
+
+    std::unordered_map<AnimationGraphNodeId, const AnimationGraphNode*> byId;
+    byId.reserve(graph.nodes.size());
+    for (const auto& node : graph.nodes) byId.emplace(node.id, &node);
+
+    std::unordered_map<AnimationGraphNodeId, glm::vec3> cache;
+    std::unordered_set<AnimationGraphNodeId> evaluating;
+    std::function<bool(AnimationGraphNodeId, glm::vec3&)> evaluate =
+        [&](AnimationGraphNodeId id, glm::vec3& value) -> bool {
+            if (const auto found = cache.find(id); found != cache.end()) {
+                value = found->second;
+                return true;
+            }
+            if (!evaluating.insert(id).second) return false;
+            const auto found = byId.find(id);
+            if (found == byId.end()) { evaluating.erase(id); return false; }
+            const auto& node = *found->second;
+            bool success = false;
+            switch (node.kind) {
+            case AnimationGraphNodeKind::Clip:
+                value = AnimationClip::sampleRootMotionTranslation(
+                    *clips[node.clipIndex], unwrappedTimeSeconds, looping);
+                success = true;
+                break;
+            case AnimationGraphNodeKind::Blend: {
+                glm::vec3 a(0.0f), b(0.0f);
+                success = evaluate(node.inputA, a) && evaluate(node.inputB, b);
+                if (success) value = glm::mix(a, b, node.blendWeight);
+                break;
+            }
+            case AnimationGraphNodeKind::Output:
+                success = evaluate(node.inputA, value);
+                break;
+            default:
+                success = false;
+                break;
+            }
+            evaluating.erase(id);
+            if (!success) return false;
+            cache.emplace(id, value);
+            return true;
+        };
+
+    glm::vec3 candidate(0.0f);
+    if (!evaluate(graph.outputNode, candidate) ||
+        !std::isfinite(candidate.x) || !std::isfinite(candidate.y) || !std::isfinite(candidate.z)) return false;
+    output = candidate;
+    return true;
+}
+
 } // namespace uvw::runtime::avatar
