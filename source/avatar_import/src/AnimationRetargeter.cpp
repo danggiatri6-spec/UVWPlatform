@@ -212,7 +212,11 @@ AnimationRetargetResult AnimationRetargeter::retarget(
         bone.boneId = sourceJoint.canonicalBoneId;
         bone.restLocal = effectiveRestLocal;
         bone.sourceToCanonicalRotation = sourceJoint.sourceToCanonicalRotation;
-        if (!sourceJoint.hasExplicitAxisCorrection) {
+        const glm::quat identityRotation(1, 0, 0, 0);
+        const bool hasNonIdentityManualCorrection =
+            std::abs(glm::dot(glm::normalize(sourceJoint.sourceToCanonicalRotation), identityRotation)) <
+                1.0f - 1.0e-6f;
+        if (!sourceJoint.hasExplicitAxisCorrection && !hasNonIdentityManualCorrection) {
             const auto targetJointIndex = targetAvatar.canonicalRig.findJoint(sourceJoint.canonicalBoneId);
             if (targetJointIndex != uvw::avatar::kInvalidJointIndex) {
                 // Convert the source bone's local delta through its full model-space
