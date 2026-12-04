@@ -38,8 +38,6 @@ void AnimationGraphPlayer::stop() noexcept {
     _playing = false;
     _currentTime = 0.0f;
     _rootMotionElapsed = 0.0;
-    _pendingRootMotionTranslation = glm::vec3(0.0f);
-    _hasPendingRootMotion = false;
 }
 
 float AnimationGraphPlayer::normalizeTime(float timeSeconds) const noexcept {
@@ -58,8 +56,6 @@ void AnimationGraphPlayer::setTime(float timeSeconds) noexcept {
     if (std::isfinite(timeSeconds)) {
         _currentTime = normalizeTime(timeSeconds);
         _rootMotionElapsed = _looping ? static_cast<double>(timeSeconds) : static_cast<double>(_currentTime);
-        _pendingRootMotionTranslation = glm::vec3(0.0f);
-        _hasPendingRootMotion = false;
     }
 }
 
