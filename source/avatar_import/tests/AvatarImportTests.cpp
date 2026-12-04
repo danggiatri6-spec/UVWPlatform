@@ -294,6 +294,13 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
 
+    const float animationTimes[2] = {0.0f, 1.0f};
+    const std::size_t timeOffset = bin.size();
+    appendBytes(animationTimes, sizeof(animationTimes));
+    const float headTranslations[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.2f, 0.0f};
+    const std::size_t translationOffset = bin.size();
+    appendBytes(headTranslations, sizeof(headTranslations));
+
     std::string json = R"({
       "asset": {"version": "2.0"},
       "extensions": {"VRM": {"exporterVersion": "unit-test"}},
@@ -302,13 +309,17 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48},
+        {"buffer": 0, "byteOffset": )" + std::to_string(timeOffset) + R"(, "byteLength": 8},
+        {"buffer": 0, "byteOffset": )" + std::to_string(translationOffset) + R"(, "byteLength": 24}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"},
+        {"bufferView": 4, "componentType": 5126, "count": 2, "type": "SCALAR"},
+        {"bufferView": 5, "componentType": 5126, "count": 2, "type": "VEC3"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
@@ -329,7 +340,12 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "RightLowerLeg", "translation": [0, -0.45, 0], "children": [14]},
         {"name": "RightFoot", "translation": [0, -0.45, 0]}
       ],
-      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]
+      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}],
+      "animations": [{
+        "name": "HeadLift",
+        "samplers": [{"input": 4, "output": 5, "interpolation": "LINEAR"}],
+        "channels": [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]
+      }]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
 
@@ -359,6 +375,14 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.animations.size() == 1);
+    REQUIRE(res.animations[0].displayName == "HeadLift");
+    REQUIRE_THAT(res.animations[0].durationSeconds, WithinAbs(1.0f, 1e-5f));
+    REQUIRE(res.animations[0].tracks.size() == 1);
+    REQUIRE(res.animations[0].tracks[0].targetBoneId == CanonicalBones::Head);
+    REQUIRE(res.animations[0].tracks[0].translations.size() == 2);
+    REQUIRE_THAT(res.animations[0].tracks[0].translations[1].value.y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE(validateAnimationClip(res.animations[0]));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
