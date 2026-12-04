@@ -59,6 +59,12 @@ void AnimationGraphPlayer::setTime(float timeSeconds) noexcept {
     }
 }
 
+void AnimationGraphPlayer::setLooping(bool looping) noexcept {
+    if (_looping == looping) return;
+    _looping = looping;
+    _rootMotionElapsed = static_cast<double>(_currentTime);
+}
+
 void AnimationGraphPlayer::setSpeed(float speed) noexcept {
     if (std::isfinite(speed)) {
         _playbackSpeed = speed;
