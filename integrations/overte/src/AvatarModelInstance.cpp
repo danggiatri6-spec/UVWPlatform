@@ -2,7 +2,10 @@
 
 #include <QThread>
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
+#include <vector>
 
 #include <uvw/overte/AvatarAssetToHFM.hpp>
 
@@ -15,9 +18,22 @@ void setError(std::string* errorOut, const char* message) {
     }
 }
 
+bool finite(const glm::vec3& value) {
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool finite(const glm::quat& value) {
+    return std::isfinite(value.x) && std::isfinite(value.y) &&
+           std::isfinite(value.z) && std::isfinite(value.w);
+}
+
 } // namespace
 
-AvatarModelInstance::AvatarModelInstance(ModelPointer model) : _model(std::move(model)) {
+AvatarModelInstance::AvatarModelInstance(
+    ModelPointer model,
+    std::vector<glm::vec3> jointBindScales)
+    : _model(std::move(model)),
+      _jointBindScales(std::move(jointBindScales)) {
 }
 
 bool AvatarModelInstance::addToScene(
@@ -81,6 +97,76 @@ bool AvatarModelInstance::removeFromScene(std::string* errorOut) {
     return true;
 }
 
+bool AvatarModelInstance::applyPose(
+    const uvw::runtime::avatar::RuntimePoseState& pose,
+    float priority,
+    std::string* errorOut) {
+
+    if (!_model || !_model->isLoaded() || !_model->isRenderable()) {
+        setError(errorOut, "Avatar Model is not loaded and renderable.");
+        return false;
+    }
+    if (QThread::currentThread() != _model->thread()) {
+        setError(errorOut, "Model::setJointState must run on the Model owning thread.");
+        return false;
+    }
+    if (!pose.isInitialized()) {
+        setError(errorOut, "RuntimePoseState is not initialized.");
+        return false;
+    }
+    if (!std::isfinite(priority)) {
+        setError(errorOut, "Pose priority must be finite.");
+        return false;
+    }
+
+    const std::size_t modelJointCount = static_cast<std::size_t>(_model->getHFMModel().joints.size());
+    if (_jointBindScales.empty() ||
+        pose.jointCount() != _jointBindScales.size() ||
+        modelJointCount != _jointBindScales.size()) {
+        setError(errorOut, "RuntimePoseState joint count does not match the installed HFM skeleton.");
+        return false;
+    }
+
+    struct JointUpdate {
+        glm::quat rotation;
+        glm::vec3 translation;
+    };
+    std::vector<JointUpdate> updates;
+    updates.reserve(pose.jointCount());
+
+    constexpr float kScaleTolerance = 1.0e-4f;
+    for (std::size_t i = 0; i < pose.jointCount(); ++i) {
+        const auto& transform = pose.poseBuffer().localTransform(static_cast<uvw::avatar::JointIndex>(i));
+        if (!finite(transform.translation) || !finite(transform.rotation) || !finite(transform.scale)) {
+            setError(errorOut, "RuntimePoseState contains a non-finite local transform.");
+            return false;
+        }
+        const float rotationLength = glm::length(transform.rotation);
+        if (!std::isfinite(rotationLength) || rotationLength < 1.0e-6f) {
+            setError(errorOut, "RuntimePoseState contains a zero-length joint rotation.");
+            return false;
+        }
+        if (glm::length(transform.scale - _jointBindScales[i]) > kScaleTolerance) {
+            setError(errorOut, "Runtime joint scale changes are not supported by Overte Model::setJointState.");
+            return false;
+        }
+        updates.push_back({
+            glm::normalize(transform.rotation),
+            transform.translation
+        });
+    }
+
+    for (std::size_t i = 0; i < updates.size(); ++i) {
+        _model->setJointState(
+            static_cast<int>(i),
+            true,
+            updates[i].rotation,
+            updates[i].translation,
+            priority);
+    }
+    return true;
+}
+
 AvatarModelInstanceResult createAvatarModelInstance(
     ModelCache& modelCache,
     const uvw::asset::AvatarAsset& asset) {
@@ -118,7 +204,16 @@ AvatarModelInstanceResult createAvatarModelInstance(
         return result;
     }
 
-    result.instance = std::make_shared<AvatarModelInstance>(std::move(model));
+    std::vector<glm::vec3> jointBindScales;
+    if (!asset.deformSkeleton.isEmpty()) {
+        jointBindScales.reserve(asset.deformSkeleton.jointCount());
+        for (const auto& joint : asset.deformSkeleton.joints()) {
+            jointBindScales.push_back(joint.localBindTransform.scale);
+        }
+    }
+    result.instance = std::make_shared<AvatarModelInstance>(
+        std::move(model),
+        std::move(jointBindScales));
     return result;
 }
 
