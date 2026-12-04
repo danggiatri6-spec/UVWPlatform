@@ -8,3 +8,8 @@ add_subdirectory(avatar_runtime)
 add_subdirectory(avatar_import)
 add_subdirectory(avatar_inspector)
 add_subdirectory(avatar_render_bridge)
+
+option(UVW_BUILD_OVERTE_POSE_BRIDGE "Build standalone C++20 Overte pose bridge and adapter tests" ON)
+if(UVW_BUILD_OVERTE_POSE_BRIDGE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../integrations/overte/CMakeLists.txt")
+    add_subdirectory(../integrations/overte overte_integration)
+endif()

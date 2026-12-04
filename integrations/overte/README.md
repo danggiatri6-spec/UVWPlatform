@@ -52,8 +52,12 @@ The new adapter is in:
 
 - `include/uvw/overte/AvatarAssetToHFM.hpp`
 - `src/AvatarAssetToHFM.cpp`
+- `include/uvw/overte/OvertePoseBridge.hpp`
+- `src/OvertePoseBridge.cpp`
 - `include/uvw/overte/AvatarModelInstance.hpp`
 - `src/AvatarModelInstance.cpp`
+- `CMakeLists.txt` (`uvw::overte_pose_bridge` and `uvw_overte_adapter_tests` standalone C++20 verification)
+- `tests/OvertePoseBridgeTests.cpp`
 
 Its entry point is:
 
@@ -103,9 +107,10 @@ The next implementation step is to add host-side automated tests around the full
 
 ## Verification boundary
 
-- The host patches and adapter source are versioned in UVW.
-- No local Overte build or scene test has been run for this adapter yet.
-- A successful C++ compile is not proof of a visible Avatar.
-- Do not report the first Avatar as rendered until a real Overte Scene screenshot and corresponding runtime log exist.
+- The host patches (`0001`, `0002` including `OvertePoseBridge.cpp`) and adapter source are versioned in UVW.
+- **Standalone C++20 pose bridge (`uvw::overte_pose_bridge` + `uvw_overte_adapter_tests`)**: Compiled and passed in both Debug and Release (`6/6` CTest suites passed) using `MockOverteJointSink` (validating reordered/missing skeletons, BoneID identity checks, BindPose restoration, invalid rotation/scale diagnostics, pause/resume/stop/loop, destruction lifecycle, model switching, and thread-affinity rejection).
+- **Overte host build (`uvw::overte_avatar_adapter` linked against `model-baker` / `model-networking` / `render-utils`) and live Overte Scene**: **Not executed** on this machine because local Overte dependencies (Qt5/Qt6, Conan/vcpkg Overte packages) are not installed and `K:\vr-audit-repos\overte` is a shallow clone at `306d7a9f1aeb2877fec531227adaaa9d0f828dd2` rather than the pinned `3b8f0feff1ef95a14d8d18030dee7601826138ba` commit.
+- A successful standalone C++ compile or mock-sink test is not proof of a visible animated Avatar in a live Overte Scene.
+- Do not report the live Avatar as rendered until a real Overte host build, Scene screenshot, and runtime log exist.
 
 The patch files in this directory are the version-controlled source of truth for the host overlay until a dedicated UVW Overte fork is established. Never edit ignored files under `reference/overte` without also updating the corresponding tracked patch here.
