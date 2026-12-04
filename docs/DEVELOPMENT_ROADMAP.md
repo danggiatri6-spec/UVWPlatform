@@ -234,3 +234,22 @@
 - Overte 的 `HFMModel/HFMMesh` 结构具备 mesh、cluster、blendshape、material、joint 等数据字段，可作为 UVW 转换目标。
 - 但现有 `GeometryResource::setGeometryDefinition` 是 protected，`ModelCache` 为 friend；Model 的 GeometryResourceWatcher 管理其资源生命周期。当前没有核验到公开的内存 HFMModel → Model Geometry 注入 API。
 - 因此下一个代码里程碑必须先在 Overte 宿主侧建立受控的 in-memory Geometry 初始化入口，或扩展正式 ModelLoader/Serializer 路径。此问题未解决前，不编写假设 Model 可直接接收 HFMModel 的后端实现。
+
+---
+
+## Milestone 2A-4：Overte In-Memory Avatar Integration（进行中）
+
+### Spike 1：受控内存 Geometry 入口（远程补丁已准备，宿主验证待完成）
+- **Overte 固定基线**：`overte-org/overte` commit `3b8f0feff1ef95a14d8d18030dee7601826138ba`。
+- **版本化 host overlay**：`integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch`；应用脚本：`integrations/overte/scripts/apply-inmemory-geometry-patch.ps1`。
+- **新增宿主接口**：`ModelCache::createGeometryFromProcessedHFMModel`（通过 `ModelCache` 的 friend 权限复用 `GeometryResource::setGeometryDefinition`，并返回独立 Geometry 所有权）与 `Model::setGeometryFromMemory`（在 Model 所属线程、Scene 注册前安装 Geometry，断开 URL watcher 并复制资源状态）。
+- **当前状态**：补丁已提交到 UVW GitHub；尚未在本地 Overte 工作树应用、编译或运行。它只解决 Geometry/Model 内存注入入口，不包含 UVW-to-HFM 转换器，不代表 Avatar 已显示。
+- **下一步**：Antigravity 在干净的固定版本 Overte 工作树应用补丁，编译 `model-networking` / `render-utils`（必要时完整宿主构建），并验证 Geometry 创建、Model 安装、Scene add/remove 与资源释放。通过后开发静态 Avatar 的 UVW-to-HFM 转换和真实场景显示。
+
+### Spike 1 验收状态
+- [ ] Overte 补丁可在指定 commit 上 `git apply --check` 并成功应用。
+- [ ] 受影响 Overte 目标编译通过。
+- [ ] 空 HFM、无 Mesh、无 Joint、跨线程调用均被安全拒绝。
+- [ ] 有效已处理 HFM 可创建 Geometry，并在 Model 销毁后正确释放。
+- [ ] Model 可加入并移出真实 Scene，未出现崩溃或资源泄漏。
+- [ ] 提供真实运行日志；只有完成后才进入 AvatarAsset-to-HFM 转换。
