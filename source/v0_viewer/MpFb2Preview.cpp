@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <vector>
 
@@ -17,14 +18,6 @@ using namespace uvw::asset;
 using namespace uvw::runtime::avatar;
 
 namespace {
-
-class ComApartment {
-public:
-    ComApartment() : _result(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)) {}
-    ~ComApartment() { if (SUCCEEDED(_result)) CoUninitialize(); }
-private:
-    HRESULT _result;
-};
 
 glm::vec4 fallbackColor(MaterialSemanticRole role) {
     switch (role) {
@@ -49,40 +42,67 @@ const std::vector<glm::vec2>* selectUv(const MeshData& mesh, std::uint32_t set) 
 
 } // namespace
 
-bool MpFb2Preview::initialize(const AvatarAsset& asset, std::string& message) {
-    ComApartment comApartment;
+bool MpFb2Preview::initialize(const AvatarAsset& asset, const AvatarInstance& avatar, std::string& message) {
     message.clear();
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    _ownsComApartment = SUCCEEDED(comResult);
+    if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE) {
+        message = "COM initialization failed; WIC image decoding is unavailable.";
+        return false;
+    }
+
     std::size_t uploaded = 0;
     for (const auto& resource : asset.resources) {
         if (resource.embeddedData.empty()) continue;
-        const GLuint texture = uploadEmbeddedImage(resource);
-        if (texture != 0) {
-            _textures.emplace(resource.resourceId, texture);
-            ++uploaded;
-        }
+        if (findOrUpload(resource) != 0) ++uploaded;
     }
-    message = "Embedded base-color image textures uploaded: " + std::to_string(uploaded);
+    for (const auto& [materialIndex, overrideState] : avatar.appearanceState().skinOverrides()) {
+        (void)materialIndex;
+        if (overrideState.baseColorTexture && findOrUpload(*overrideState.baseColorTexture) != 0) ++uploaded;
+    }
+    message = "Embedded and runtime skin image textures uploaded: " + std::to_string(uploaded);
     return true;
 }
 
-GLuint MpFb2Preview::uploadEmbeddedImage(const ResourceRef& resource) {
-    if (resource.embeddedData.empty() ||
-        resource.embeddedData.size() > static_cast<std::size_t>(std::numeric_limits<DWORD>::max())) {
-        return 0;
-    }
+GLuint MpFb2Preview::findOrUpload(const ResourceRef& resource) {
+    if (resource.resourceId.empty()) return 0;
+    const auto existing = _textures.find(resource.resourceId);
+    if (existing != _textures.end()) return existing->second;
+    const GLuint texture = uploadImageResource(resource);
+    if (texture != 0) _textures.emplace(resource.resourceId, texture);
+    return texture;
+}
+
+GLuint MpFb2Preview::uploadImageResource(const ResourceRef& resource) {
+    if (resource.embeddedData.empty() && resource.uri.empty()) return 0;
+    if (resource.embeddedData.size() > static_cast<std::size_t>(std::numeric_limits<DWORD>::max())) return 0;
 
     ComPtr<IWICImagingFactory> factory;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&factory)))) return 0;
 
-    ComPtr<IWICStream> stream;
-    if (FAILED(factory->CreateStream(&stream))) return 0;
-    if (FAILED(stream->InitializeFromMemory(
-            const_cast<BYTE*>(reinterpret_cast<const BYTE*>(resource.embeddedData.data())),
-            static_cast<DWORD>(resource.embeddedData.size())))) return 0;
-
     ComPtr<IWICBitmapDecoder> decoder;
-    if (FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder))) return 0;
+    if (!resource.embeddedData.empty()) {
+        ComPtr<IWICStream> stream;
+        if (FAILED(factory->CreateStream(&stream))) return 0;
+        if (FAILED(stream->InitializeFromMemory(
+                const_cast<BYTE*>(reinterpret_cast<const BYTE*>(resource.embeddedData.data())),
+                static_cast<DWORD>(resource.embeddedData.size())))) return 0;
+        if (FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder))) return 0;
+    } else {
+        std::string pathText = resource.uri;
+        if (pathText.rfind("file://", 0) == 0) {
+            pathText.erase(0, 7);
+            std::replace(pathText.begin(), pathText.end(), '/', '\\');
+            if (pathText.size() >= 3 && pathText[0] == '\\' &&
+                std::isalpha(static_cast<unsigned char>(pathText[1])) && pathText[2] == ':') {
+                pathText.erase(pathText.begin());
+            }
+        }
+        const std::filesystem::path imagePath = std::filesystem::u8path(pathText);
+        if (FAILED(factory->CreateDecoderFromFilename(imagePath.c_str(), nullptr, GENERIC_READ,
+                                                        WICDecodeMetadataCacheOnLoad, &decoder))) return 0;
+    }
     ComPtr<IWICBitmapFrameDecode> frame;
     if (FAILED(decoder->GetFrame(0, &frame))) return 0;
 
@@ -138,13 +158,19 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
                 ? &asset.materials[range.materialIndex] : nullptr;
             GLuint texture = 0;
             const std::vector<glm::vec2>* uv = nullptr;
-            if (material && !material->baseColorTexture.resourceId.empty()) {
-                const auto it = _textures.find(material->baseColorTexture.resourceId);
-                if (it != _textures.end()) {
-                    texture = it->second;
-                    uv = selectUv(mesh, material->baseColorTexture.texCoordSet);
-                    if (!uv || uv->size() != mesh.vertexCount()) texture = 0;
-                }
+            std::uint32_t texCoordSet = material ? material->baseColorTexture.texCoordSet : 0;
+            const RuntimeSkinOverride* skinOverride = avatar.appearanceState().findSkinOverride(range.materialIndex);
+            if (skinOverride && skinOverride->baseColorTexture) {
+                texture = findOrUpload(*skinOverride->baseColorTexture);
+                texCoordSet = 0; // SkinPackage v1 uses the target Head/Body material's primary UV layout.
+            } else if (material && !material->baseColorTexture.resourceId.empty()) {
+                const auto resourceIt = std::find_if(asset.resources.begin(), asset.resources.end(),
+                    [&](const ResourceRef& r) { return r.resourceId == material->baseColorTexture.resourceId; });
+                if (resourceIt != asset.resources.end()) texture = findOrUpload(*resourceIt);
+            }
+            if (texture != 0) {
+                uv = selectUv(mesh, texCoordSet);
+                if (!uv || uv->size() != mesh.vertexCount()) texture = 0;
             }
 
             if (texture != 0) {
@@ -190,6 +216,10 @@ void MpFb2Preview::shutdown() noexcept {
         if (texture != 0) glDeleteTextures(1, &texture);
     }
     _textures.clear();
+    if (_ownsComApartment) {
+        CoUninitialize();
+        _ownsComApartment = false;
+    }
 }
 
 } // namespace uvw::v0

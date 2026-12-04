@@ -16,6 +16,16 @@ The V0 Viewer keeps its original proxy-humanoid mode and adds a focused preview 
 
 The preview imports the GLB through `uvw::avatar_import`, creates an `AvatarInstance`, evaluates the current Morph + Skinning result through `AvatarInstance::evaluateDeformedMesh()`, and draws every imported mesh/submesh.
 
+## Apply a Head/Body SkinPackage
+
+A `uvw-skin-override-v1` package can be applied at launch. For this MPFB2 preview path, leave `targetTopology` empty until the imported asset has a formally assigned UVW topology identifier.
+
+```powershell
+.\\uvw_v0_viewer.exe --glb "K:\\UVW\\experiments\\makehuman_uv_poc\\glb\\uvw_female_head_body_mat.glb" --skin-package "K:\\UVW\\skins\\photo_skin\\skin.json"
+```
+
+The preview resolves local image paths from the package and replaces the corresponding HeadSkin / BodySkin base-color texture for this AvatarInstance only. The shared AvatarAsset remains unchanged.
+
 ## Controls
 
 - Left mouse drag: orbit the avatar.
@@ -42,7 +52,7 @@ The verification run writes `v0_tpose.bmp`, `v0_animated.bmp`, and `v0_viewer_ru
 - Base-color textures use the material's selected TEXCOORD_0, TEXCOORD_1, or TEXCOORD_2 channel.
 - Materials without a successfully decoded base-color image use semantic fallback colors.
 - Imported custom Morph targets can be selected and adjusted with the keyboard for preview; these are generic controls, not final body/face slider semantics.
-- Metallic/roughness, normal, occlusion, emissive maps, alpha blending/masking, and external image URI downloading are not rendered yet.
+- Metallic/roughness, normal, occlusion, emissive maps, alpha blending/masking, and remote HTTP image URI downloading are not rendered yet. Local SkinPackage image paths are supported.
 - The current GLB importer does not yet preserve arbitrary glTF mesh-node transforms or multiple independent glTF skin instances. Validate the MPFB2 source scene's node transforms before treating a preview as production-correct.
 - This is a focused import/runtime/render integration prototype, not the final Vulkan renderer or the final UVW Native Avatar packaging pipeline.
 - No Windows build or live Viewer result is implied by adding this source code; use the project validation worktree to compile and run it.

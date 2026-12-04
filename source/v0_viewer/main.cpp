@@ -23,6 +23,7 @@
 #include <uvw/runtime/avatar/AnimationGraphPlayer.hpp>
 #include <uvw/runtime/avatar/AvatarInstance.hpp>
 #include <uvw/import/GlbVrmImporter.hpp>
+#include <uvw/runtime/avatar/SkinPackage.hpp>
 
 #include "MpFb2Preview.hpp"
 
@@ -398,6 +399,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     };
     const std::string captureDir = readArgument("--verify-screenshots");
     const std::string glbPath = readArgument("--glb");
+    const std::string skinPackagePath = readArgument("--skin-package");
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
@@ -487,8 +489,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         avatar.poseState().computeSkinMatrices();
     }
     if (gState.importedAsset) {
+        if (!skinPackagePath.empty()) {
+            uvw::runtime::avatar::SkinPackageManifest skinPackage;
+            std::string skinError;
+            if (!uvw::runtime::avatar::loadSkinPackageFromFile(skinPackagePath, skinPackage, &skinError) ||
+                !uvw::runtime::avatar::applySkinPackage(skinPackage, avatar, &skinError)) {
+                if (logFile.is_open()) logFile << "SkinPackageApplyFailed: " << skinError << "\\n";
+                return 7;
+            }
+            logEvent(logFile, "SkinPackageApplied");
+        }
         std::string previewMessage;
-        if (!gMpFb2Preview.initialize(*viewerAsset, previewMessage)) {
+        if (!gMpFb2Preview.initialize(*viewerAsset, avatar, previewMessage)) {
             if (logFile.is_open()) logFile << "PreviewInitWarning: " << previewMessage << "\n";
         }
         if (logFile.is_open()) logFile << previewMessage << "\n";
