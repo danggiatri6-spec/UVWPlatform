@@ -1,0 +1,51 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <Model.h>
+#include <ModelCache.h>
+#include <render/Scene.h>
+
+#include <uvw/asset/AvatarAsset.hpp>
+
+namespace uvw::overte {
+
+/// Owns one Overte Model and, while attached, the Scene that contains its render items.
+/// Call removeFromScene() on the Model's owning thread before releasing the instance.
+class AvatarModelInstance final {
+public:
+    explicit AvatarModelInstance(ModelPointer model);
+
+    [[nodiscard]] const ModelPointer& model() const noexcept { return _model; }
+    [[nodiscard]] bool isInScene() const noexcept { return static_cast<bool>(_scene); }
+
+    /// Adds the model's render items and submits the transaction to the supplied Scene.
+    [[nodiscard]] bool addToScene(const render::ScenePointer& scene, std::string* errorOut = nullptr);
+
+    /// Removes the model's render items and submits the transaction to its current Scene.
+    [[nodiscard]] bool removeFromScene(std::string* errorOut = nullptr);
+
+private:
+    ModelPointer _model;
+    render::ScenePointer _scene;
+};
+
+struct AvatarModelInstanceResult {
+    std::shared_ptr<AvatarModelInstance> instance;
+    std::vector<std::string> warnings;
+    std::string error;
+
+    [[nodiscard]] bool succeeded() const noexcept {
+        return static_cast<bool>(instance) && error.empty();
+    }
+};
+
+/// Builds and installs a static/bind-pose AvatarAsset into a fresh Overte Model.
+/// The caller controls when the returned instance is added to a Scene.
+[[nodiscard]] AvatarModelInstanceResult createAvatarModelInstance(
+    ModelCache& modelCache,
+    const uvw::asset::AvatarAsset& asset);
+
+} // namespace uvw::overte
