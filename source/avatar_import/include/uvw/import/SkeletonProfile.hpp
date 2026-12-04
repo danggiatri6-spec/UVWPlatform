@@ -24,6 +24,7 @@ struct SkeletonProfileJoint {
     glm::mat4 inverseBindMatrix{1.0f};
     glm::quat sourceToCanonicalRotation{1.0f, 0.0f, 0.0f, 0.0f};
     bool hasExplicitRestRotation = false;
+    bool hasExplicitAxisCorrection = false;
 };
 struct SkeletonProfile {
     SourceSkeletonFormat sourceFormat = SourceSkeletonFormat::Unknown;
