@@ -624,6 +624,66 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
 
+                // glTF morph targets are primitive-local and preserve the primitive's vertex order.
+                // Import POSITION/NORMAL/TANGENT deltas into UVW's mesh-bound MorphTargetData.
+                if (const auto* targets = prim.get("targets"); targets && targets->isArray()) {
+                    const auto* meshWeights = m.get("weights");
+                    const auto* extras = m.get("extras");
+                    const auto* targetNames = extras ? extras->get("targetNames") : nullptr;
+                    const auto& targetArray = std::get<JsonArray>(targets->data);
+                    for (std::size_t targetIdx = 0; targetIdx < targetArray.size(); ++targetIdx) {
+                        const auto& targetNode = targetArray[targetIdx];
+                        if (!targetNode.isObject()) continue;
+
+                        uvw::asset::MorphTargetData morph;
+                        const std::string meshName = meshData.name.empty()
+                            ? ("GlbMesh_" + std::to_string(meshCounter))
+                            : meshData.name;
+                        std::string targetName = "Morph_" + std::to_string(targetIdx);
+                        if (targetNames && targetNames->isArray()) {
+                            const auto& names = std::get<JsonArray>(targetNames->data);
+                            if (targetIdx < names.size() && names[targetIdx].isString()) {
+                                targetName = names[targetIdx].asString(targetName);
+                            }
+                        }
+                        morph.name = targetName;
+                        morph.morphId = meshName + "::" + targetName + "::" + std::to_string(meshCounter);
+                        morph.category = uvw::asset::MorphCategory::Custom;
+                        morph.meshIndex = meshCounter;
+                        if (meshWeights && meshWeights->isArray()) {
+                            const auto& weights = std::get<JsonArray>(meshWeights->data);
+                            if (targetIdx < weights.size()) {
+                                morph.defaultWeight = static_cast<float>(weights[targetIdx].asNumber(0.0));
+                                morph.minWeight = std::min(0.0f, morph.defaultWeight);
+                                morph.maxWeight = std::max(1.0f, morph.defaultWeight);
+                            }
+                        }
+
+                        const auto readDelta = [&](const char* semantic, std::vector<glm::vec3>& output) {
+                            const auto* accessorNode = targetNode.get(semantic);
+                            if (!accessorNode) return;
+                            const auto slice = resolveAccessor(root, binChunk, accessorNode->asInt(-1));
+                            if (!slice || slice->count != posSlice->count ||
+                                slice->componentType != 5126 || slice->type != "VEC3") {
+                                return;
+                            }
+                            output.resize(slice->count);
+                            for (std::size_t vertex = 0; vertex < slice->count; ++vertex) {
+                                const auto* p = slice->ptr + vertex * slice->stride;
+                                output[vertex] = {readFloat(p), readFloat(p + 4), readFloat(p + 8)};
+                            }
+                        };
+                        readDelta("POSITION", morph.positionDeltas);
+                        readDelta("NORMAL", morph.normalDeltas);
+                        readDelta("TANGENT", morph.tangentDeltas);
+
+                        // POSITION is required by UVW's current MorphTargetData contract.
+                        if (morph.positionDeltas.size() == posSlice->count) {
+                            builder.addMorphTarget(std::move(morph));
+                        }
+                    }
+                }
+
                 builder.addMesh(std::move(meshData));
                 ++meshCounter;
             }
