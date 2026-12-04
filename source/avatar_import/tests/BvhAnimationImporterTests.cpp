@@ -200,3 +200,32 @@ Frame Time: 0.1
     REQUIRE(std::abs(glm::dot(profile.joints[1].sourceToCanonicalRotation, correction)) ==
             Catch::Approx(1.0f).margin(1e-5f));
 }
+
+TEST_CASE("BVH importer composes animation deltas on calibrated source rest rotations", "[import][bvh][retarget]") {
+    const std::string bvh = R"(HIERARCHY
+ROOT Hips {
+ OFFSET 0 0 0
+ CHANNELS 1 Zrotation
+}
+MOTION
+Frames: 2
+Frame Time: 0.1
+0
+30
+)";
+    BvhImportOptions options;
+    const glm::quat rest = glm::angleAxis(glm::radians(90.0f), glm::vec3{0, 0, 1});
+    options.restLocalRotations.emplace("hips", rest);
+    const auto imported = BvhAnimationImporter{}.importFromText(bvh, options);
+    REQUIRE(imported.success);
+    REQUIRE(imported.sourceSkeleton.front().hasExplicitRestRotation);
+    const auto profile = makeBvhSkeletonProfile(imported.sourceSkeleton);
+    REQUIRE(profile.validate());
+    REQUIRE(profile.joints.front().hasExplicitRestRotation);
+    const glm::quat expected = glm::angleAxis(glm::radians(120.0f), glm::vec3{0, 0, 1});
+    const glm::quat actual = imported.animations.front().tracks.front().rotations.back().value;
+    REQUIRE(std::abs(glm::dot(glm::normalize(actual), expected)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
+    REQUIRE(std::abs(glm::dot(profile.joints.front().restLocal.rotation, rest)) ==
+            Catch::Approx(1.0f).margin(1e-5f));
+}
