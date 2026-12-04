@@ -73,9 +73,19 @@ void validateMesh(
         }
     }
 
-    if (!mesh.tangents.empty() && mesh.tangents.size() != vCount) {
-        out.valid = false;
-        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " tangents count mismatch.");
+    if (!mesh.tangents.empty()) {
+        if (mesh.tangents.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " tangents count mismatch.");
+        } else {
+            for (const auto& tangent : mesh.tangents) {
+                if (!isFiniteVec4(tangent)) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite tangent.");
+                    break;
+                }
+            }
+        }
     }
 
     auto checkUv = [&](const std::vector<glm::vec2>& uvs, const char* name) {
