@@ -3,7 +3,7 @@
 ## Status
 
 The first standalone C++20 runtime slice is implemented under `modules/avatar-animation`.
-The module now includes clip sampling, local-pose blending, clip validation, and a deterministic transition state machine. It is not yet the complete production animation graph.
+It includes clip sampling, local-pose blending, clip validation, a deterministic transition state machine, and a minimal validated animation graph evaluator.
 
 ## Implemented
 
@@ -16,7 +16,18 @@ The module now includes clip sampling, local-pose blending, clip validation, and
 - Clip validation for finite duration/key values, strictly increasing key times, key times within clip duration, nonzero finite quaternions, and duplicate joint tracks.
 - Transactional sampling: a failed sample leaves the caller's output pose unchanged.
 - `AnimationStateMachine` with explicit state IDs, configured transitions, timed cross-fades, and blend-weight reporting.
+- `AnimationGraph` with Clip, Blend, and Output nodes, numeric node IDs, reference validation, cycle detection, memoized evaluation, and transactional output.
 - Standalone CMake target and dependency-free test executable.
+
+## Animation graph contract
+
+- A Clip node references a clip by index in the caller-owned clip array.
+- A Blend node evaluates two input nodes and performs a weighted override blend; weight 0 selects input A and weight 1 selects input B.
+- An Output node identifies the graph's single output source.
+- All graph nodes are validated, including disconnected nodes. Duplicate IDs, missing references, invalid clip indices, invalid blend weights, multiple/missing output nodes, and cycles are rejected.
+- One shared time value is supplied to all clip nodes in this increment. Per-node time scaling, offsets, parameters, and event-driven evaluation are not yet implemented.
+- Graph evaluation memoizes each node within one evaluation call. It does not persist pose caches between frames and does not own clips or bind-pose storage.
+- Graph evaluation is transactional: malformed graph data or a failed clip sample leaves the caller's output pose unchanged.
 
 ## State machine contract
 
@@ -29,8 +40,9 @@ The module now includes clip sampling, local-pose blending, clip validation, and
 
 ## Deliberately not implemented yet
 
-- Animation graph node evaluation and graph serialization.
+- Graph serialization, graph editing tools, and runtime graph hot-reload.
 - Conditional transition expressions, triggers, and parameter blackboard.
+- Per-node playback speed/time offset and independent clip clocks.
 - Additive animation layers (the current masked blend is a non-additive override blend).
 - Retargeting, IK, root-motion extraction, animation events, and compression.
 - Direct integration with the existing Avatar Runtime / Render Bridge.
