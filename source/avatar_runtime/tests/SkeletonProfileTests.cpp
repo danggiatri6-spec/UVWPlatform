@@ -185,3 +185,41 @@ TEST_CASE("Retargeter converts source axes and supports first-key translation re
     REQUIRE(std::abs(glm::dot(glm::normalize(output.rotations.front().value), expected)) ==
         Catch::Approx(1.0f).margin(1e-5f));
 }
+
+TEST_CASE("Translation policies retain root motion only or disable translations", "[retarget][translation]") {
+    SkeletonProfile sourceProfile;
+    SkeletonProfile targetProfile;
+    REQUIRE(makeProfile(false, sourceProfile));
+    REQUIRE(makeProfile(true, targetProfile));
+
+    AnimationClip source;
+    source.clipId = "translation-policy";
+    source.durationSeconds = 1.0f;
+    BoneTrack hips;
+    hips.targetBoneId = CanonicalBones::Hips;
+    hips.translations = {{0.0f, {0.0f, 1.0f, 0.0f}}, {1.0f, {0.2f, 1.0f, 0.0f}}};
+    hips.rotations = {{0.0f, glm::quat{1,0,0,0}}};
+    source.tracks.push_back(hips);
+    BoneTrack arm;
+    arm.targetBoneId = CanonicalBones::LeftUpperArm;
+    arm.translations = {{0.0f, {0.25f, 0.0f, 0.0f}}, {1.0f, {0.35f, 0.0f, 0.0f}}};
+    arm.rotations = {{0.0f, glm::quat{1,0,0,0}}};
+    source.tracks.push_back(arm);
+
+    AnimationRetargetOptions rootOnly;
+    rootOnly.translationReference = TranslationReferenceMode::RootMotionOnly;
+    const auto rootResult = AnimationRetargeter::retarget(source, sourceProfile, targetProfile, rootOnly);
+    REQUIRE(rootResult.success);
+    REQUIRE(rootResult.clip.tracks.size() == 2);
+    REQUIRE(rootResult.clip.tracks[0].translations.size() == 2);
+    REQUIRE(rootResult.clip.tracks[1].translations.empty());
+    REQUIRE(rootResult.clip.tracks[1].rotations.size() == 1);
+
+    AnimationRetargetOptions disabled;
+    disabled.translationReference = TranslationReferenceMode::Disabled;
+    const auto disabledResult = AnimationRetargeter::retarget(source, sourceProfile, targetProfile, disabled);
+    REQUIRE(disabledResult.success);
+    REQUIRE(disabledResult.clip.tracks[0].translations.empty());
+    REQUIRE(disabledResult.clip.tracks[1].translations.empty());
+    REQUIRE(disabledResult.clip.tracks[0].rotations.size() == 1);
+}
