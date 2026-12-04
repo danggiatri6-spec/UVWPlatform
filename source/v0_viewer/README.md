@@ -48,7 +48,7 @@ The verification run writes `v0_tpose.bmp`, `v0_animated.bmp`, and `v0_viewer_ru
 
 ## Current preview scope and limitations
 
-- Embedded PNG/JPEG image resources are decoded through Windows Imaging Component (WIC) and uploaded as OpenGL textures.
+- Embedded PNG/JPEG image resources and local SkinPackage images are decoded through Windows Imaging Component (WIC) and uploaded as OpenGL textures. The preview downsizes images so neither dimension exceeds 2048px.
 - Base-color textures use the material's selected TEXCOORD_0, TEXCOORD_1, or TEXCOORD_2 channel.
 - Materials without a successfully decoded base-color image use semantic fallback colors.
 - Imported custom Morph targets can be selected and adjusted with the keyboard for preview; these are generic controls, not final body/face slider semantics.
