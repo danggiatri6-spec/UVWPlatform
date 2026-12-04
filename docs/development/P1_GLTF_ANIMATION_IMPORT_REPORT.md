@@ -35,7 +35,7 @@ Base: `feature/avatar-animation-runtime-unification`
 
 ## Test status
 
-GitHub Actions run `47376500598` (commit `f6e92fd85f1e19d81855e11fa12a106d3c814e2f`) completed the Ubuntu workspace build and tests successfully: configure passed, full build passed, and all 5 CTest targets passed, including `uvw_avatar_import_tests`. The Windows job in the same run was still in progress when this report was updated. A separate earlier run exposed a missing test include; that was corrected before this run.
+GitHub Actions run `47377211316` (commit `34b3b72ce5db97cf80474e293604101d617fb761`, PR #9) completed the Ubuntu workspace build and tests successfully: configure passed, full build passed, and all 5 CTest targets passed, including `uvw_avatar_import_tests`. The Windows job in this run was still configuring when this report was updated. On the immediately preceding implementation commit `f6e92fd85f1e19d81855e11fa12a106d3c814e2f`, Windows and Ubuntu both built successfully and all 5 CTest targets passed on each platform; the latest fixture-only expansion (multiple clips and STEP diagnostics) is being revalidated on Windows.
 
 ## Known limitations
 
@@ -44,7 +44,7 @@ GitHub Actions run `47376500598` (commit `f6e92fd85f1e19d81855e11fa12a106d3c814e
 - External URI buffers are not supported in this increment.
 - Morph-weight animation is diagnosed and deferred.
 - Exact canonical node names are required; retargeting and fuzzy matching are intentionally excluded.
-- The current synthetic regression fixture covers LINEAR translation, rotation, and scale channels on the Head bone, checks glTF-to-GLM quaternion ordering, and verifies the imported clip through AnimationGraphPlayer into AvatarInstance. Multiple clips/bones, malformed-data matrix, and real-asset validation remain to be added.
+- The current synthetic regression fixture covers two valid clips (Head and Hips), LINEAR translation/rotation/scale channels, glTF-to-GLM quaternion ordering, explicit STEP interpolation diagnostics, and imported-clip playback through AnimationGraphPlayer into AvatarInstance. A broader malformed-accessor matrix and real-asset validation remain to be added.
 - Imported clip playback through AnimationGraphPlayer has not yet been demonstrated end-to-end.
 - No real external GLB/VRM asset has been used, and no Overte scene playback claim is made.
 
