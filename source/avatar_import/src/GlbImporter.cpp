@@ -1,3 +1,4 @@
+#define GLM_ENABLE_EXPERIMENTAL
 #include "uvw/import/GlbImporter.hpp"
 
 #include <algorithm>
