@@ -117,7 +117,7 @@ bool validQuatKeys(const std::vector<KeyframeQuat>& keys, float duration) noexce
 
 } // namespace
 
-bool validateAnimationClip(const AnimationClip& clip) noexcept {
+bool validateAnimationClip(const AnimationClip& clip) {
     if (!std::isfinite(clip.durationSeconds) || clip.durationSeconds < 0.0f) {
         return false;
     }
