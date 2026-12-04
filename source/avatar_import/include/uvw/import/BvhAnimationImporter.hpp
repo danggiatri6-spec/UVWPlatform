@@ -9,6 +9,7 @@
 #include "uvw/import/CanonicalBoneMapper.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <uvw/avatar/CanonicalBoneTable.generated.hpp>
 
 #include "ImportDiagnostics.hpp"
