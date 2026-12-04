@@ -18,7 +18,7 @@ Resolution order:
 
 The mapper does not use edit distance, substring matching, side inference, or fuzzy guesses. It reports the mapping kind and normalized source name. A manual override that references an unknown Canonical BoneID is rejected as unmapped.
 
-The initial alias set is intentionally conservative and covers common torso, limb, foot, and toe names. It is not a claim of exhaustive support for every vendor rig or every MPFB2 bone. Full 53-joint mapping coverage remains a separate acceptance task.
+The initial alias set covers common torso, limb, foot, toe, and MPFB2 finger-chain naming variants. It is still a curated alias table, not a claim of exhaustive support for every vendor rig or every MPFB2 naming revision. It is not a claim of exhaustive support for every vendor rig or every MPFB2 bone. Full 53-joint mapping coverage remains a separate acceptance task.
 
 ### Source skeleton metadata
 
