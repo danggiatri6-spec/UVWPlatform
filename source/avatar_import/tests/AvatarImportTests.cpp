@@ -14,7 +14,7 @@
 #include "uvw/avatar/MathTypes.hpp"
 #include "uvw/avatar/PoseBuffer.hpp"
 #include "uvw/import/AvatarAssetBuilder.hpp"
-#include "uvw/import/GlbVrmImporter.hpp"
+#include "uvw/import/GlbImporter.hpp"
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
@@ -107,7 +107,7 @@ TEST_CASE("Overte-migrated Transform::mirrorX mirrors X translation and rotation
 }
 
 TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", "[phase1][skeleton]") {
-    MockVrmImporter importer;
+    MockGltfImporter importer;
     const ImportResult res = importer.importFromMemory("fk_test");
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
@@ -139,38 +139,28 @@ TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", 
     }
 }
 
-TEST_CASE("Mock VRM, glTF, and SL Bento importers produce consistent valid AvatarAssets", "[phase1][import]") {
-    MockVrmImporter vrm;
+TEST_CASE("Mock glTF and SL Bento importers produce consistent valid AvatarAssets", "[phase1][import]") {
     MockGltfImporter gltf;
     MockSlBentoImporter sl;
 
-    const ImportResult vrmRes = vrm.importFromMemory("vrm_unit");
     const ImportResult gltfRes = gltf.importFromMemory("gltf_unit");
     const ImportResult slRes = sl.importFromMemory("sl_unit");
 
-    REQUIRE(vrmRes.success);
     REQUIRE(gltfRes.success);
     REQUIRE(slRes.success);
-
-    REQUIRE(vrmRes.asset != nullptr);
     REQUIRE(gltfRes.asset != nullptr);
     REQUIRE(slRes.asset != nullptr);
 
-    // Every mock builds a multi-joint humanoid rig with valid validator output
-    for (const auto& asset : {vrmRes.asset, gltfRes.asset, slRes.asset}) {
+    for (const auto& asset : {gltfRes.asset, slRes.asset}) {
         REQUIRE(asset->deformSkeleton.jointCount() >= 15);
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Hips));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Spine));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::Head));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::LeftUpperArm));
         REQUIRE(asset->canonicalRig.hasBone(CanonicalBones::RightUpperArm));
-
-        const auto validation = AvatarAssetValidator::validate(*asset);
-        REQUIRE(validation.valid);
+        REQUIRE(AvatarAssetValidator::validate(*asset).valid);
     }
 
-    // All three mocks produce identical canonical joint counts (15 core + Neck = 16)
-    REQUIRE(vrmRes.asset->deformSkeleton.jointCount() == 16);
     REQUIRE(gltfRes.asset->deformSkeleton.jointCount() == 16);
     REQUIRE(slRes.asset->deformSkeleton.jointCount() == 16);
 }
@@ -207,7 +197,7 @@ TEST_CASE("AvatarAssetBuilder rejects invalid asset with Error diagnostics", "[p
 }
 
 TEST_CASE("Multiple AvatarInstances share AvatarAsset while isolating Pose, Morph, and Appearance state", "[phase1][runtime]") {
-    MockVrmImporter importer;
+    MockGltfImporter importer;
     const ImportResult res = importer.importFromMemory("shared_rig");
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
@@ -272,7 +262,7 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
 }
 
-TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and skinning", "[import][glb]") {
+TEST_CASE("Real GlbImporter parses binary glTF 2.0 GLB with 15 canonical bones and skinning", "[import][glb]") {
     // Build a minimal valid GLB v2 binary with 15 canonical joints + 1 skinned triangle
     std::vector<std::uint8_t> bin;
     auto appendBytes = [&](const void* data, std::size_t sz) {
@@ -311,7 +301,6 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
 
     std::string json = R"({
       "asset": {"version": "2.0"},
-      "extensions": {"VRM": {"exporterVersion": "unit-test"}},
       "buffers": [{"byteLength": )" + std::to_string(bin.size()) + R"(}],
       "bufferViews": [
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
@@ -333,7 +322,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC4"},
         {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"}
       ],
-      "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
+      "materials": [{"name": "GlbBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
@@ -399,12 +388,12 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     pushU32(0x004E4942u); // "BIN"
     glb.insert(glb.end(), bin.begin(), bin.end());
 
-    GlbVrmImporter importer(AvatarSourceFormat::VrmBinary);
+    GlbImporter importer;
     const ImportResult res = importer.importFromBytes(glb);
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
-    REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
+    REQUIRE(res.asset->sourceProvenance.sourceFormat == "gltf");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
     REQUIRE(res.animations.size() == 2);

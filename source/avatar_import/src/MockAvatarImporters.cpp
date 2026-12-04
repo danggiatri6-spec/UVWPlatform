@@ -99,22 +99,6 @@ void addSkeletonWithBasis(
 
 } // namespace
 
-ImportResult MockVrmImporter::importFromMemory(std::string_view label) const {
-    AvatarAssetBuilder builder;
-    builder.setIdentity(AssetIdentity{"00000000-0000-4000-8000-000000000101", "1.0.0"});
-    builder.setMetadata(AssetMetadata{label.empty() ? "MockVRM_Avatar" : std::string(label), "UVW Mock", "", {"mock", "vrm"}});
-    builder.setSourceProvenance(SourceProvenance{"vrm0", "0.x-mock", {}});
-
-    // VRM 0.x (-Z forward) -> UVW (+Z forward): R_y(pi) = diag(-1, 1, -1)
-    const glm::mat3 cVrm0{
-        {-1.0f, 0.0f,  0.0f},
-        { 0.0f, 1.0f,  0.0f},
-        { 0.0f, 0.0f, -1.0f},
-    };
-    addSkeletonWithBasis(builder, cVrm0, true, "vrm_");
-    return builder.build();
-}
-
 ImportResult MockGltfImporter::importFromMemory(std::string_view label) const {
     AvatarAssetBuilder builder;
     builder.setIdentity(AssetIdentity{"00000000-0000-4000-8000-000000000102", "1.0.0"});

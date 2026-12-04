@@ -9,12 +9,10 @@
 namespace uvw::import {
 
 enum class AvatarSourceFormat : std::uint8_t {
-    MockVRM = 0,
-    MockGLTF,
+    MockGLTF = 0,
     MockSLBento,
     WavefrontOBJ,
     GltfBinary,
-    VrmBinary,
 };
 
 /// Unified importer interface for mock and real Avatar source-format importers.
