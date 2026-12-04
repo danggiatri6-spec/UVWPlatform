@@ -1,21 +1,48 @@
 #include <uvw/overte/AvatarAssetToHFM.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include <QHash>
 #include <QString>
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <graphics/Material.h>
+
+#include <uvw/avatar/SkeletonValidator.hpp>
 
 namespace uvw::overte {
 namespace {
 
 constexpr const char* kSyntheticRootName = "UVW_StaticRoot";
+constexpr std::size_t kInfluencesPerVertex = 4;
+
+struct WeightedInfluence {
+    uvw::avatar::JointIndex jointIndex = uvw::avatar::kInvalidJointIndex;
+    float weight = 0.0f;
+};
+
+struct PreparedSkinning {
+    bool enabled = false;
+    uvw::avatar::JointIndex rootJointIndex = 0;
+    std::vector<uvw::avatar::JointIndex> clusterJointIndices;
+    std::vector<std::array<std::uint16_t, kInfluencesPerVertex>> vertexClusterIndices;
+    std::vector<std::array<std::uint16_t, kInfluencesPerVertex>> vertexClusterWeights;
+};
+
+struct HfmSkeletonContext {
+    bool enabled = false;
+    uvw::avatar::JointIndex rootJointIndex = 0;
+    std::vector<glm::mat4> inverseBindMatrices;
+};
 
 bool finite(const glm::vec2& v) {
     return std::isfinite(v.x) && std::isfinite(v.y);
@@ -67,7 +94,8 @@ bool appendMaterial(
     ProcessedAvatarHfm& result) {
 
     if (!finite(source.baseColorFactor) || !finite(source.emissiveFactor) ||
-        !std::isfinite(source.metallicFactor) || !std::isfinite(source.roughnessFactor)) {
+        !std::isfinite(source.metallicFactor) || !std::isfinite(source.roughnessFactor) ||
+        !std::isfinite(source.alphaCutoff)) {
         setError(result, "Material " + std::to_string(index) + " contains a non-finite PBR factor.");
         return false;
     }
@@ -129,8 +157,298 @@ bool appendMaterial(
     if (hasTexture) {
         result.warnings.push_back(
             "Material '" + material.name.toStdString() +
-            "' has texture references; this static HFM adapter currently maps scalar PBR factors only.");
+            "' has texture references; this adapter currently maps scalar PBR factors only.");
     }
+    return true;
+}
+
+bool buildHfmSkeleton(
+    const uvw::asset::AvatarAsset& asset,
+    HFMModel& model,
+    HfmSkeletonContext& context,
+    ProcessedAvatarHfm& result) {
+
+    const auto& skeleton = asset.deformSkeleton;
+    if (skeleton.isEmpty()) {
+        if (!asset.skinning.empty()) {
+            setError(result, "AvatarAsset has SkinningData but no deformSkeleton.");
+            return false;
+        }
+
+        model.hasSkeletonJoints = false;
+        HFMJoint root{};
+        root.parentIndex = -1;
+        root.distanceToParent = 0.0f;
+        root.translation = glm::vec3(0.0f);
+        root.preTransform = glm::mat4(1.0f);
+        root.preRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        root.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        root.postRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        root.postTransform = glm::mat4(1.0f);
+        root.transform = glm::mat4(1.0f);
+        root.rotationMin = glm::vec3(0.0f);
+        root.rotationMax = glm::vec3(0.0f);
+        root.inverseDefaultRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        root.inverseBindRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        root.bindTransform = glm::mat4(1.0f);
+        root.name = QString::fromLatin1(kSyntheticRootName);
+        root.isSkeletonJoint = true;
+        model.joints.append(root);
+        model.jointIndices.insert(QString::fromLatin1(kSyntheticRootName), 1);
+        model.bindExtents.addPoint(glm::vec3(0.0f));
+        context.enabled = false;
+        context.rootJointIndex = 0;
+        context.inverseBindMatrices = { glm::mat4(1.0f) };
+        return true;
+    }
+
+    const auto validation = uvw::avatar::SkeletonValidator::validate(skeleton);
+    if (!validation.valid) {
+        std::string message = "DeformSkeleton is invalid:";
+        for (const auto& error : validation.errors) {
+            message += " " + error;
+        }
+        setError(result, message);
+        return false;
+    }
+
+    uvw::avatar::BindPose bindPose = asset.bindPose;
+    if (!bindPose.isValid() || bindPose.jointCount() != skeleton.jointCount()) {
+        if (!bindPose.buildFromSkeleton(skeleton)) {
+            setError(result, "Unable to build a valid BindPose from DeformSkeleton.");
+            return false;
+        }
+        result.warnings.emplace_back(
+            "AvatarAsset BindPose was missing or stale; a local bind-pose copy was rebuilt from DeformSkeleton.");
+    }
+
+    if (skeleton.jointCount() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        setError(result, "DeformSkeleton exceeds Overte joint index limits.");
+        return false;
+    }
+
+    uvw::avatar::JointIndex rootJointIndex = uvw::avatar::kInvalidJointIndex;
+    for (std::size_t i = 0; i < skeleton.jointCount(); ++i) {
+        if (skeleton.joints()[i].parentIndex == uvw::avatar::kInvalidJointIndex) {
+            if (rootJointIndex != uvw::avatar::kInvalidJointIndex) {
+                setError(result, "DeformSkeleton contains more than one root joint.");
+                return false;
+            }
+            rootJointIndex = static_cast<uvw::avatar::JointIndex>(i);
+        }
+    }
+    if (rootJointIndex == uvw::avatar::kInvalidJointIndex) {
+        setError(result, "DeformSkeleton has no root joint.");
+        return false;
+    }
+
+    model.hasSkeletonJoints = true;
+    model.joints.clear();
+    model.jointIndices.clear();
+    model.shapeVertices.resize(skeleton.jointCount());
+    context.enabled = true;
+    context.rootJointIndex = rootJointIndex;
+    context.inverseBindMatrices = bindPose.inverseBindMatrices();
+
+    for (std::size_t i = 0; i < skeleton.jointCount(); ++i) {
+        const auto& definition = skeleton.joints()[i];
+        const auto& local = definition.localBindTransform;
+        if (!local.isFinite() || !local.hasValidScale() || !local.isValidRotation()) {
+            setError(result, "DeformSkeleton joint '" + definition.name + "' has an invalid local bind transform.");
+            return false;
+        }
+
+        HFMJoint joint{};
+        joint.parentIndex = definition.parentIndex;
+        joint.distanceToParent = glm::length(local.translation);
+        joint.translation = local.translation;
+        joint.preTransform = glm::mat4(1.0f);
+        joint.preRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        joint.rotation = glm::normalize(local.rotation);
+        joint.postRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        joint.postTransform = glm::scale(glm::mat4(1.0f), local.scale);
+        joint.transform = local.toMatrix();
+        joint.rotationMin = glm::vec3(0.0f);
+        joint.rotationMax = glm::vec3(0.0f);
+        joint.inverseDefaultRotation = glm::inverse(joint.rotation);
+        joint.inverseBindRotation = glm::inverse(joint.rotation);
+        joint.bindTransform = bindPose.modelMatrix(static_cast<uvw::avatar::JointIndex>(i));
+        joint.name = QString::fromStdString(definition.name);
+        joint.isSkeletonJoint = true;
+
+        model.joints.append(joint);
+        model.jointIndices.insert(joint.name, static_cast<int>(i + 1));
+        model.bindExtents.addPoint(glm::vec3(joint.bindTransform[3]));
+    }
+
+    return true;
+}
+
+bool prepareSkinning(
+    const uvw::asset::MeshData& mesh,
+    std::size_t meshIndex,
+    const uvw::asset::SkinningData* sourceSkinning,
+    const HfmSkeletonContext& skeleton,
+    PreparedSkinning& prepared,
+    ProcessedAvatarHfm& result) {
+
+    prepared.enabled = skeleton.enabled;
+    prepared.rootJointIndex = skeleton.rootJointIndex;
+    if (!skeleton.enabled) {
+        if (sourceSkinning) {
+            setError(result, "Mesh " + std::to_string(meshIndex) + " has SkinningData but no deform skeleton.");
+            return false;
+        }
+        return true;
+    }
+
+    const std::size_t vertexCount = mesh.positions.size();
+    std::vector<std::array<WeightedInfluence, kInfluencesPerVertex>> selected(vertexCount);
+    std::unordered_set<uvw::avatar::JointIndex> usedNonRootJoints;
+
+    if (sourceSkinning) {
+        if (sourceSkinning->vertexInfluenceOffsets.size() != vertexCount + 1 ||
+            sourceSkinning->vertexInfluenceOffsets.empty() ||
+            sourceSkinning->vertexInfluenceOffsets.front() != 0 ||
+            sourceSkinning->vertexInfluenceOffsets.back() != sourceSkinning->influences.size()) {
+            setError(result, "SkinningData for mesh " + std::to_string(meshIndex) + " has malformed CSR offsets.");
+            return false;
+        }
+    }
+
+    bool truncatedInfluences = false;
+    for (std::size_t vertex = 0; vertex < vertexCount; ++vertex) {
+        if (!sourceSkinning) {
+            selected[vertex][0] = { skeleton.rootJointIndex, 1.0f };
+            continue;
+        }
+
+        const std::uint32_t begin = sourceSkinning->vertexInfluenceOffsets[vertex];
+        const std::uint32_t end = sourceSkinning->vertexInfluenceOffsets[vertex + 1];
+        if (begin > end || end > sourceSkinning->influences.size()) {
+            setError(result, "SkinningData for mesh " + std::to_string(meshIndex) + " has non-monotonic or out-of-range CSR offsets.");
+            return false;
+        }
+
+        std::unordered_map<uvw::avatar::JointIndex, float> aggregated;
+        float originalWeightSum = 0.0f;
+        for (std::uint32_t i = begin; i < end; ++i) {
+            const auto& influence = sourceSkinning->influences[i];
+            if (!std::isfinite(influence.weight) || influence.weight < 0.0f || influence.weight > 1.0f) {
+                setError(result, "SkinningData for mesh " + std::to_string(meshIndex) + " contains an invalid weight.");
+                return false;
+            }
+            if (influence.weight == 0.0f) {
+                continue;
+            }
+            if (influence.jointIndex < 0 ||
+                static_cast<std::size_t>(influence.jointIndex) >= skeleton.inverseBindMatrices.size()) {
+                setError(result, "SkinningData for mesh " + std::to_string(meshIndex) + " references an invalid joint.");
+                return false;
+            }
+            aggregated[influence.jointIndex] += influence.weight;
+            originalWeightSum += influence.weight;
+        }
+
+        if (std::abs(originalWeightSum - 1.0f) > 1.0e-3f || aggregated.empty()) {
+            setError(result, "SkinningData for mesh " + std::to_string(meshIndex) +
+                " contains a vertex whose influence weights do not sum to 1.0.");
+            return false;
+        }
+
+        std::vector<WeightedInfluence> influences;
+        influences.reserve(aggregated.size());
+        for (const auto& [jointIndex, weight] : aggregated) {
+            influences.push_back({ jointIndex, weight });
+        }
+        std::sort(influences.begin(), influences.end(), [](const auto& a, const auto& b) {
+            if (a.weight != b.weight) {
+                return a.weight > b.weight;
+            }
+            return a.jointIndex < b.jointIndex;
+        });
+
+        if (influences.size() > kInfluencesPerVertex) {
+            truncatedInfluences = true;
+            influences.resize(kInfluencesPerVertex);
+        }
+
+        for (std::size_t i = 0; i < influences.size(); ++i) {
+            selected[vertex][i] = influences[i];
+            if (influences[i].jointIndex != skeleton.rootJointIndex) {
+                usedNonRootJoints.insert(influences[i].jointIndex);
+            }
+        }
+    }
+
+    if (truncatedInfluences) {
+        result.warnings.push_back(
+            "Mesh '" + mesh.name + "' has vertices with more than four influences; the four strongest weights are retained and renormalized for Overte's four-influence vertex format.");
+    }
+    if (!sourceSkinning) {
+        result.warnings.push_back(
+            "Mesh '" + mesh.name + "' has no SkinningData; all vertices are bound to the deform skeleton root joint.");
+    }
+
+    prepared.clusterJointIndices.assign(usedNonRootJoints.begin(), usedNonRootJoints.end());
+    std::sort(prepared.clusterJointIndices.begin(), prepared.clusterJointIndices.end());
+    if (prepared.clusterJointIndices.size() > std::numeric_limits<std::uint16_t>::max()) {
+        setError(result, "Mesh " + std::to_string(meshIndex) + " uses too many distinct skinning joints for Overte's cluster index format.");
+        return false;
+    }
+
+    const std::uint16_t rootClusterIndex = static_cast<std::uint16_t>(prepared.clusterJointIndices.size());
+    prepared.clusterJointIndices.push_back(skeleton.rootJointIndex);
+
+    std::unordered_map<uvw::avatar::JointIndex, std::uint16_t> clusterIndexByJoint;
+    for (std::size_t i = 0; i < prepared.clusterJointIndices.size(); ++i) {
+        clusterIndexByJoint.emplace(prepared.clusterJointIndices[i], static_cast<std::uint16_t>(i));
+    }
+
+    prepared.vertexClusterIndices.resize(vertexCount);
+    prepared.vertexClusterWeights.resize(vertexCount);
+    for (std::size_t vertex = 0; vertex < vertexCount; ++vertex) {
+        auto& clusterIndices = prepared.vertexClusterIndices[vertex];
+        auto& clusterWeights = prepared.vertexClusterWeights[vertex];
+        clusterIndices.fill(rootClusterIndex);
+        clusterWeights.fill(0);
+
+        float totalWeight = 0.0f;
+        std::size_t influenceCount = 0;
+        for (const auto& influence : selected[vertex]) {
+            if (influence.jointIndex == uvw::avatar::kInvalidJointIndex || influence.weight <= 0.0f) {
+                continue;
+            }
+            totalWeight += influence.weight;
+            ++influenceCount;
+        }
+        if (influenceCount == 0 || !std::isfinite(totalWeight) || totalWeight <= 0.0f) {
+            setError(result, "SkinningData for mesh " + std::to_string(meshIndex) + " produced an empty influence set.");
+            return false;
+        }
+
+        std::uint32_t quantizedSum = 0;
+        for (std::size_t slot = 0; slot < influenceCount; ++slot) {
+            const auto& influence = selected[vertex][slot];
+            const auto found = clusterIndexByJoint.find(influence.jointIndex);
+            if (found == clusterIndexByJoint.end()) {
+                setError(result, "Internal skinning remap is missing a referenced joint.");
+                return false;
+            }
+            clusterIndices[slot] = found->second;
+            const auto quantized = static_cast<std::uint32_t>(
+                std::lround((influence.weight / totalWeight) * static_cast<float>(UINT16_MAX)));
+            clusterWeights[slot] = static_cast<std::uint16_t>(std::min<std::uint32_t>(quantized, UINT16_MAX));
+            quantizedSum += clusterWeights[slot];
+        }
+
+        const std::int32_t correction = static_cast<std::int32_t>(UINT16_MAX) -
+            static_cast<std::int32_t>(quantizedSum);
+        const std::int32_t correctedFirst = static_cast<std::int32_t>(clusterWeights[0]) + correction;
+        clusterWeights[0] = static_cast<std::uint16_t>(
+            std::clamp<std::int32_t>(correctedFirst, 0, UINT16_MAX));
+    }
+
     return true;
 }
 
@@ -138,6 +456,8 @@ bool appendMesh(
     const uvw::asset::MeshData& source,
     std::size_t meshIndex,
     std::size_t materialCount,
+    const HfmSkeletonContext& skeleton,
+    const PreparedSkinning& skinning,
     HFMModel& target,
     ProcessedAvatarHfm& result) {
 
@@ -250,27 +570,31 @@ bool appendMesh(
     mesh.modelTransform = glm::mat4(1.0f);
     mesh.meshExtents.reset();
 
-    HFMCluster rootCluster{};
-    rootCluster.jointIndex = 0;
-    rootCluster.inverseBindMatrix = glm::mat4(1.0f);
-    rootCluster.inverseBindTransform = Transform(rootCluster.inverseBindMatrix);
-    mesh.clusters.append(rootCluster);
+    if (skinning.enabled) {
+        for (const auto jointIndex : skinning.clusterJointIndices) {
+            if (jointIndex < 0 ||
+                static_cast<std::size_t>(jointIndex) >= skeleton.inverseBindMatrices.size()) {
+                setError(result, "Mesh " + std::to_string(meshIndex) + " cluster references an invalid skeleton joint.");
+                return false;
+            }
+            HFMCluster cluster{};
+            cluster.jointIndex = jointIndex;
+            cluster.inverseBindMatrix = skeleton.inverseBindMatrices[static_cast<std::size_t>(jointIndex)];
+            cluster.inverseBindTransform = Transform(cluster.inverseBindMatrix);
+            mesh.clusters.append(cluster);
+        }
+    } else {
+        HFMCluster rootCluster{};
+        rootCluster.jointIndex = 0;
+        rootCluster.inverseBindMatrix = glm::mat4(1.0f);
+        rootCluster.inverseBindTransform = Transform(rootCluster.inverseBindMatrix);
+        mesh.clusters.append(rootCluster);
+    }
 
     for (std::size_t rangeIndex = 0; rangeIndex < ranges.size(); ++rangeIndex) {
         const auto& range = ranges[rangeIndex];
         const std::size_t begin = range.indexOffset;
         const std::size_t count = range.indexCount;
-
-        if (count == 0 || (count % 3) != 0 || begin + count > source.indices.size()) {
-            setError(result, "Mesh " + std::to_string(meshIndex) +
-                " has an invalid triangle submesh range at index " + std::to_string(rangeIndex) + ".");
-            return false;
-        }
-        if (range.materialIndex >= materialCount) {
-            setError(result, "Mesh " + std::to_string(meshIndex) +
-                " submesh references an out-of-range material.");
-            return false;
-        }
 
         HFMMeshPart part;
         part.materialID = materialId(range.materialIndex);
@@ -289,7 +613,7 @@ bool appendMesh(
                 mesh.vertices.append(position);
 
                 glm::vec3 normal = faceNormal;
-                if (!source.normals.empty() && finite(source.normals[sourceIndex])) {
+                if (!source.normals.empty()) {
                     const glm::vec3 candidate = source.normals[sourceIndex];
                     const float normalLength = glm::length(candidate);
                     if (std::isfinite(normalLength) && normalLength > 1.0e-8f) {
@@ -307,25 +631,23 @@ bool appendMesh(
                 }
                 if (!source.tangents.empty()) {
                     const glm::vec4& tangent = source.tangents[sourceIndex];
-                    if (!finite(tangent)) {
-                        setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite tangent.");
-                        return false;
-                    }
                     mesh.tangents.append(glm::vec3(tangent));
                 }
                 if (!source.vertexColors.empty()) {
                     const glm::vec4& color = source.vertexColors[sourceIndex];
-                    if (!finite(color)) {
-                        setError(result, "Mesh " + std::to_string(meshIndex) + " contains a non-finite vertex color.");
-                        return false;
+                    mesh.colors.append(toSrgb(glm::vec3(color)));
+                }
+
+                if (skinning.enabled) {
+                    for (std::size_t slot = 0; slot < kInfluencesPerVertex; ++slot) {
+                        mesh.clusterIndices.append(skinning.vertexClusterIndices[sourceIndex][slot]);
+                        mesh.clusterWeights.append(skinning.vertexClusterWeights[sourceIndex][slot]);
                     }
-                    mesh.colors.append(glm::vec3(color));
                 }
 
                 mesh.originalIndices.append(static_cast<int32_t>(sourceIndex));
                 mesh.meshExtents.addPoint(position);
                 target.meshExtents.addPoint(position);
-                target.bindExtents.addPoint(position);
                 part.triangleIndices.append(destinationIndex);
             }
         }
@@ -357,31 +679,26 @@ HFMModel::Pointer makeRawModel(
     model->originalURL = QStringLiteral("uvw-memory://avatar");
     model->offset = glm::mat4(1.0f);
     model->neckPivot = glm::vec3(0.0f);
-    // Match Overte's static OBJ path: the synthetic root is present for Model setup,
-    // but the mesh is not advertised as a deform-skeleton skinned model.
-    model->hasSkeletonJoints = false;
     model->meshExtents.reset();
     model->bindExtents.reset();
 
-    HFMJoint root{};
-    root.parentIndex = -1;
-    root.distanceToParent = 0.0f;
-    root.translation = glm::vec3(0.0f);
-    root.preTransform = glm::mat4(1.0f);
-    root.preRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    root.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    root.postRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    root.postTransform = glm::mat4(1.0f);
-    root.transform = glm::mat4(1.0f);
-    root.rotationMin = glm::vec3(0.0f);
-    root.rotationMax = glm::vec3(0.0f);
-    root.inverseDefaultRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    root.inverseBindRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    root.bindTransform = glm::mat4(1.0f);
-    root.name = QString::fromLatin1(kSyntheticRootName);
-    root.isSkeletonJoint = true;
-    model->joints.append(root);
-    model->jointIndices.insert(QString::fromLatin1(kSyntheticRootName), 1);
+    HfmSkeletonContext skeletonContext;
+    if (!buildHfmSkeleton(asset, *model, skeletonContext, result)) {
+        return {};
+    }
+
+    std::vector<const uvw::asset::SkinningData*> skinningByMesh(asset.meshes.size(), nullptr);
+    for (const auto& skinning : asset.skinning) {
+        if (skinning.meshIndex >= asset.meshes.size()) {
+            setError(result, "SkinningData references an out-of-range meshIndex.");
+            return {};
+        }
+        if (skinningByMesh[skinning.meshIndex] != nullptr) {
+            setError(result, "AvatarAsset contains more than one SkinningData record for the same mesh.");
+            return {};
+        }
+        skinningByMesh[skinning.meshIndex] = &skinning;
+    }
 
     for (std::size_t i = 0; i < asset.materials.size(); ++i) {
         if (!appendMaterial(asset.materials[i], i, *model, result)) {
@@ -390,19 +707,28 @@ HFMModel::Pointer makeRawModel(
     }
 
     for (std::size_t i = 0; i < asset.meshes.size(); ++i) {
-        if (!appendMesh(asset.meshes[i], i, asset.materials.size(), *model, result)) {
+        PreparedSkinning prepared;
+        if (!prepareSkinning(
+                asset.meshes[i],
+                i,
+                skinningByMesh[i],
+                skeletonContext,
+                prepared,
+                result)) {
+            return {};
+        }
+        if (!appendMesh(
+                asset.meshes[i],
+                i,
+                asset.materials.size(),
+                skeletonContext,
+                prepared,
+                *model,
+                result)) {
             return {};
         }
     }
 
-    if (!asset.skinning.empty()) {
-        result.warnings.emplace_back(
-            "AvatarAsset skinning data is retained in the source asset but not applied by this bind-pose adapter; all vertices use UVW_StaticRoot.");
-    }
-    if (!asset.deformSkeleton.isEmpty()) {
-        result.warnings.emplace_back(
-            "AvatarAsset deform skeleton is not mapped in this milestone; a synthetic root joint is used for static display.");
-    }
     if (!asset.morphTargets.empty()) {
         result.warnings.emplace_back(
             "AvatarAsset morph targets are not converted in this milestone; the base mesh is displayed without morph deformation.");
