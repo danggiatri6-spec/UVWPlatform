@@ -1,0 +1,34 @@
+name: Avatar Workspace CI
+
+on:
+  push:
+    branches:
+      - feature/animation-runtime-core
+      - feature/avatar-render-bridge-core
+  pull_request:
+    branches:
+      - feature/avatar-render-bridge-core
+    paths:
+      - "source/**"
+      - ".github/workflows/avatar-workspace-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-workspace:
+    name: Configure, build, and test Avatar workspace (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build libglm-dev catch2
+      - name: Configure complete Avatar workspace
+        run: cmake -S source -B build/avatar-workspace -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build complete Avatar workspace
+        run: cmake --build build/avatar-workspace --parallel
+      - name: Run complete Avatar workspace tests
+        run: ctest --test-dir build/avatar-workspace --output-on-failure
