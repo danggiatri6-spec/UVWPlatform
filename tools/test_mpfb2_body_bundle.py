@@ -86,6 +86,41 @@ class BodyBundleIntegrationTests(unittest.TestCase):
                 self.assertTrue(pkg["zones"]["HeadSkin"]["sha256"])
             self.assertEqual(manifest["variants"][0]["skin_package_file"],"uvw_skin_female_base.json")
             self.assertTrue(out.is_file())
+
+    def test_builds_multiple_head_body_skin_packages_for_one_gender(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); input_path=self.make_input(root)
+            source=json.loads(input_path.read_text(encoding="utf-8"))
+            female=next(item for item in source["variants"] if item["id"]=="female")
+            female.pop("head_skin"); female.pop("body_skin")
+            (root/"female"/"head_warm.png").write_bytes(png_fixture())
+            (root/"female"/"body_warm.png").write_bytes(png_fixture(2048,1024))
+            female["skins"]=[
+                {"id":"base","display_name":"Base","head_skin":"female/head.png","body_skin":"female/body.png"},
+                {"id":"warm","display_name":"Warm","head_skin":"female/head_warm.png","body_skin":"female/body_warm.png"}]
+            input_path.write_text(json.dumps(source),encoding="utf-8")
+            manifest=build_manifest(input_path,root/"bundle.json")
+            female_record=manifest["variants"][0]
+            self.assertEqual([skin["id"] for skin in female_record["skins"]],["base","warm"])
+            self.assertEqual(female_record["validation"]["skin_package_count"],2)
+            self.assertTrue((root/"uvw_skin_female_base.json").is_file())
+            self.assertTrue((root/"uvw_skin_female_warm.json").is_file())
+            warm=json.loads((root/"uvw_skin_female_warm.json").read_text(encoding="utf-8"))
+            self.assertEqual(warm["zones"]["HeadSkin"]["baseColorUri"],"female/head_warm.png")
+
+    def test_rejects_duplicate_skin_ids(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); input_path=self.make_input(root)
+            source=json.loads(input_path.read_text(encoding="utf-8"))
+            female=next(item for item in source["variants"] if item["id"]=="female")
+            female.pop("head_skin"); female.pop("body_skin")
+            female["skins"]=[
+                {"id":"base","head_skin":"female/head.png","body_skin":"female/body.png"},
+                {"id":"base","head_skin":"female/head.png","body_skin":"female/body.png"}]
+            input_path.write_text(json.dumps(source),encoding="utf-8")
+            with self.assertRaisesRegex(GlbContractError,"duplicate skin id"):
+                build_manifest(input_path,root/"bundle.json")
+
     def test_rejects_missing_requested_uv_channel(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); inp=self.make_input(root,head_uv=1)
