@@ -61,6 +61,48 @@ std::string normalizedResourceUri(const std::filesystem::path& path) {
     return std::filesystem::absolute(path).lexically_normal().generic_string();
 }
 
+// Resolve a referenced asset only when it remains inside the directory that owns
+// the reference. canonical() also prevents a symlink inside the bundle from
+// redirecting an otherwise relative path outside that directory.
+bool resolveContainedRegularFile(
+    const std::filesystem::path& baseDirectory,
+    std::string reference,
+    std::filesystem::path& resolvedPath,
+    std::string* errorOut,
+    std::string_view referenceKind) {
+    std::replace(reference.begin(), reference.end(), '\\', '/');
+    const std::filesystem::path relativePath(reference);
+    if (reference.empty() || relativePath.is_absolute() ||
+        relativePath.has_root_name() || relativePath.has_root_directory()) {
+        if (errorOut) *errorOut = std::string(referenceKind) + " must be a relative path inside its owning directory.";
+        return false;
+    }
+
+    std::error_code ec;
+    const auto canonicalBase = std::filesystem::canonical(baseDirectory, ec);
+    if (ec) {
+        if (errorOut) *errorOut = "Failed to resolve " + std::string(referenceKind) + " base directory: " + baseDirectory.string();
+        return false;
+    }
+    const auto candidate = std::filesystem::canonical(canonicalBase / relativePath, ec);
+    if (ec) {
+        if (errorOut) *errorOut = "Failed to resolve " + std::string(referenceKind) + ": " + (canonicalBase / relativePath).string();
+        return false;
+    }
+    const auto relativeToBase = candidate.lexically_relative(canonicalBase);
+    if (relativeToBase.empty() || relativeToBase.is_absolute() ||
+        *relativeToBase.begin() == std::filesystem::path("..")) {
+        if (errorOut) *errorOut = std::string(referenceKind) + " escapes its owning directory: " + reference;
+        return false;
+    }
+    if (!std::filesystem::is_regular_file(candidate, ec) || ec) {
+        if (errorOut) *errorOut = std::string(referenceKind) + " is not a readable regular file: " + candidate.string();
+        return false;
+    }
+    resolvedPath = candidate;
+    return true;
+}
+
 std::string textureMediaType(const std::filesystem::path& path) {
     std::string ext = path.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(),
@@ -139,11 +181,9 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
                 canonical == "displacementmapTexture" || canonical == "transparencymapTexture" ||
                 canonical == "subsurfaceColorMapTexture") {
                 if (!(words >> a)) continue;
-                std::replace(a.begin(), a.end(), '\\', '/');
-                const auto texturePath = (path.parent_path() / std::filesystem::path(a)).lexically_normal();
-                std::error_code fileError;
-                if (!std::filesystem::is_regular_file(texturePath, fileError) || fileError) {
-                    if (errorOut) *errorOut = "MHMAT references a missing or unreadable texture: " + texturePath.string();
+                std::filesystem::path texturePath;
+                if (!resolveContainedRegularFile(
+                        path.parent_path(), a, texturePath, errorOut, "MHMAT texture reference")) {
                     return false;
                 }
                 uvw::asset::ResourceRef resource;
@@ -339,7 +379,11 @@ bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
         if (errorOut) *errorOut = "MHCLO file is missing required obj_file.";
         return false;
     }
-    const auto objPath = (mhcloPath.parent_path() / std::filesystem::path(objName)).lexically_normal();
+    std::filesystem::path objPath;
+    if (!resolveContainedRegularFile(
+            mhcloPath.parent_path(), objName, objPath, errorOut, "MHCLO obj_file")) {
+        return false;
+    }
     ObjImporter objImporter;
     const ImportResult objResult = objImporter.importFromFile(objPath);
     if (!objResult.success || !objResult.asset || objResult.asset->meshes.size() != 1) {
@@ -363,7 +407,11 @@ bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
     if (!materialName.empty()) {
         uvw::asset::MaterialData material;
         std::vector<uvw::asset::ResourceRef> materialResources;
-        const auto materialPath = (mhcloPath.parent_path() / std::filesystem::path(materialName)).lexically_normal();
+        std::filesystem::path materialPath;
+        if (!resolveContainedRegularFile(
+                mhcloPath.parent_path(), materialName, materialPath, errorOut, "MHCLO material")) {
+            return false;
+        }
         if (!loadMhmat(materialPath, material, materialResources, errorOut)) return false;
         const auto materialIndex = static_cast<std::uint32_t>(_asset->materials.size());
         for (auto& submesh : garment.submeshes) submesh.materialIndex = materialIndex;
