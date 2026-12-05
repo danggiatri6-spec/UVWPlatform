@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
+#include <system_error>
 #include <memory>
 #include <string>
 #include <vector>
@@ -411,7 +412,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
+        std::error_code directoryError;
+        std::filesystem::create_directories(captureDir, directoryError);
+        if (directoryError) return 10;
         logFile.open(captureDir + "\\v0_viewer_run.log", std::ios::trunc);
+        if (!logFile.is_open()) return 10;
     }
 
     WNDCLASSA wc{};
