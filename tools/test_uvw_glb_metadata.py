@@ -133,25 +133,31 @@ class ExportMetadataTests(unittest.TestCase):
                 "POSITION": 1, "JOINTS_0": 2, "WEIGHTS_0": 3
             }}]}],
             "bufferViews": [
-                {"buffer": 0, "byteOffset": 0, "byteLength": 24},
-                {"buffer": 0, "byteOffset": 24, "byteLength": 48},
+                {"buffer": 0, "byteOffset": 0, "byteLength": 64},
+                {"buffer": 0, "byteOffset": 64, "byteLength": 24},
+                {"buffer": 0, "byteOffset": 88, "byteLength": 48},
             ],
             "accessors": [
-                {"componentType": 5126, "type": "MAT4", "count": 1},
+                {"bufferView": 0, "componentType": 5126, "type": "MAT4", "count": 1},
                 {"componentType": 5126, "type": "VEC3", "count": 3},
                 {"bufferView": 0, "componentType": 5123, "type": "VEC4", "count": 3},
                 {"bufferView": 1, "componentType": 5126, "type": "VEC4", "count": 3},
             ],
         }
+        ibm_data = struct.pack("<16f", *([1.0, 0.0, 0.0, 0.0,
+                                          0.0, 1.0, 0.0, 0.0,
+                                          0.0, 0.0, 1.0, 0.0,
+                                          0.0, 0.0, 0.0, 1.0]))
         joint_data = struct.pack("<12H", *([0] * 12))
         weight_data = struct.pack("<12f", *([1.0, 0.0, 0.0, 0.0] * 3))
-        self.assertEqual(validate_skin_contract(doc, joint_data + weight_data), 1)
+        payload = ibm_data + joint_data + weight_data
+        self.assertEqual(validate_skin_contract(doc, payload), 1)
         invalid_joint_data = struct.pack("<12H", *([1] + [0] * 11))
         with self.assertRaisesRegex(GlbContractError, "outside the skin"):
-            validate_skin_contract(doc, invalid_joint_data + weight_data)
+            validate_skin_contract(doc, ibm_data + invalid_joint_data + weight_data)
         invalid_weight_data = struct.pack("<12f", *([-0.1, 0.0, 0.0, 1.1] + [1.0, 0.0, 0.0, 0.0] * 2))
         with self.assertRaisesRegex(GlbContractError, "invalid weights"):
-            validate_skin_contract(doc, joint_data + invalid_weight_data)
+            validate_skin_contract(doc, ibm_data + joint_data + invalid_weight_data)
 
     def test_skin_contract_rejects_missing_skin(self):
         doc = {"nodes": [{"mesh": 0}], "meshes": [{"primitives": []}]}
@@ -163,14 +169,19 @@ class ExportMetadataTests(unittest.TestCase):
             "skins": [{"joints": [1], "inverseBindMatrices": 0}],
             "nodes": [{"mesh": 0, "skin": 0}, {"name": "root"}],
             "meshes": [{"primitives": [{"attributes": {"POSITION": 1, "JOINTS_0": 2}}]}],
+            "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 64}],
             "accessors": [
-                {"componentType": 5126, "type": "MAT4", "count": 1},
+                {"bufferView": 0, "componentType": 5126, "type": "MAT4", "count": 1},
                 {"componentType": 5126, "type": "VEC3", "count": 3},
                 {"componentType": 5123, "type": "VEC4", "count": 3},
             ],
         }
+        ibm_data = struct.pack("<16f", *([1.0, 0.0, 0.0, 0.0,
+                                          0.0, 1.0, 0.0, 0.0,
+                                          0.0, 0.0, 1.0, 0.0,
+                                          0.0, 0.0, 0.0, 1.0]))
         with self.assertRaisesRegex(GlbContractError, "JOINTS_0/WEIGHTS_0"):
-            validate_skin_contract(doc, b"")
+            validate_skin_contract(doc, ibm_data)
 
     def test_rejects_float_topology_above_exact_integer_range(self):
         with tempfile.TemporaryDirectory() as d:
