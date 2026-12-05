@@ -64,10 +64,6 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
         const float baseNormalLength = glm::length(baseCross);
         if (vf.hasSurfaceFrameOffset) {
             if (baseEdgeLength <= 1e-8f || baseNormalLength <= 1e-8f) return false;
-            const glm::vec3 baseTangent = baseEdge / baseEdgeLength;
-            const glm::vec3 baseNormal = baseCross / baseNormalLength;
-            const glm::vec3 baseBitangent = glm::cross(baseNormal, baseTangent);
-
             const glm::vec3 deformedEdge = trianglePositions[1] - trianglePositions[0];
             const glm::vec3 deformedCross = glm::cross(
                 deformedEdge, trianglePositions[2] - trianglePositions[0]);
