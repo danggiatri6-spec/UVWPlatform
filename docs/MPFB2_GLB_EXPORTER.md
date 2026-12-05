@@ -17,6 +17,6 @@ the GLB, and repeats validation. Missing or float attributes fail closed.
 
 Run pure-Python tests with:
 
-    python -m unittest tools.test_uvw_glb_metadata -v
+    python -m unittest discover -s tools -p "test_uvw_glb_metadata.py" -v
 
 These tests do not replace a real Blender export or UVW C++ importer validation.
