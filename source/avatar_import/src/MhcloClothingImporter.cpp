@@ -1,6 +1,8 @@
 #include "uvw/import/MhcloClothingImporter.hpp"
 
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <charconv>
 #include <cmath>
 #include <sstream>
@@ -45,6 +47,18 @@ std::vector<std::string_view> splitWords(const std::string& line) {
 bool isZeroOffset(const glm::vec3& value) {
     return glm::dot(value, value) <= 1e-16f;
 }
+
+using SourceTriangleKey = std::array<std::uint32_t, 3>;
+
+struct SourceTriangleKeyHash {
+    std::size_t operator()(const SourceTriangleKey& key) const noexcept {
+        std::size_t seed = 0;
+        for (const std::uint32_t value : key) {
+            seed ^= std::hash<std::uint32_t>{}(value) + 0x9e3779b9u + (seed << 6u) + (seed >> 2u);
+        }
+        return seed;
+    }
+};
 
 bool encodeSurfaceFrameOffset(
     const uvw::asset::MeshData& body,
@@ -134,6 +148,28 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         }
     }
 
+    // Index source-topology triangles once. The former per-clothing-vertex scan of
+    // every body triangle was O(clothingVertices * bodyTriangles), which became
+    // expensive for production MPFB2 meshes and multiple garment layers.
+    std::unordered_map<SourceTriangleKey, std::array<std::uint32_t, 3>, SourceTriangleKeyHash>
+        bodyTriangleBySourceKey;
+    std::unordered_set<SourceTriangleKey, SourceTriangleKeyHash> ambiguousSourceTriangles;
+    if (hasSourceMap) {
+        bodyTriangleBySourceKey.reserve(bodyMesh.indices.size() / 3u);
+        for (std::size_t t = 0; t + 2 < bodyMesh.indices.size(); t += 3) {
+            const std::array<std::uint32_t, 3> triangle{
+                bodyMesh.indices[t], bodyMesh.indices[t + 1], bodyMesh.indices[t + 2]};
+            SourceTriangleKey key{
+                bodyMesh.sourceVertexIndices[triangle[0]],
+                bodyMesh.sourceVertexIndices[triangle[1]],
+                bodyMesh.sourceVertexIndices[triangle[2]]};
+            std::sort(key.begin(), key.end());
+            if (!bodyTriangleBySourceKey.emplace(key, triangle).second) {
+                ambiguousSourceTriangles.insert(key);
+            }
+        }
+    }
+
     const auto resolveSourceVertex = [&](std::uint32_t srcIdx, std::uint32_t& outBodyIdx) -> bool {
         if (!hasSourceMap) {
             if (srcIdx >= bodyMesh.vertexCount()) return false;
@@ -156,49 +192,34 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             }
             return true;
         }
-        const auto it0 = sourceToBodyVertices.find(srcIdx[0]);
-        const auto it1 = sourceToBodyVertices.find(srcIdx[1]);
-        const auto it2 = sourceToBodyVertices.find(srcIdx[2]);
-        if (it0 == sourceToBodyVertices.end() || it1 == sourceToBodyVertices.end() || it2 == sourceToBodyVertices.end()) {
-            return false;
-        }
-        // UV/normal seam duplicates must be resolved as one actual body triangle.
-        // Never combine arbitrary first duplicates from unrelated triangles.
-        std::size_t matchingTriangles = 0;
-        std::uint32_t selected[3]{};
-        for (std::size_t t = 0; t + 2 < bodyMesh.indices.size(); t += 3) {
-            const std::uint32_t tri[3] = {
-                bodyMesh.indices[t], bodyMesh.indices[t + 1], bodyMesh.indices[t + 2]};
-            const std::uint32_t source[3] = {
-                bodyMesh.sourceVertexIndices[tri[0]],
-                bodyMesh.sourceVertexIndices[tri[1]],
-                bodyMesh.sourceVertexIndices[tri[2]]};
-            bool matched = false;
-            do {
-                for (int a = 0; a < 3 && !matched; ++a) {
-                    for (int b = 0; b < 3 && !matched; ++b) {
-                        if (b == a) continue;
-                        const int c = 3 - a - b;
-                        if (c == a || c == b) continue;
-                        if (source[a] == srcIdx[0] && source[b] == srcIdx[1] &&
-                            source[c] == srcIdx[2]) {
-                            selected[0] = tri[a];
-                            selected[1] = tri[b];
-                            selected[2] = tri[c];
-                            matched = true;
-                        }
-                    }
+        SourceTriangleKey key = srcIdx;
+        std::sort(key.begin(), key.end());
+        if (ambiguousSourceTriangles.contains(key)) return false;
+        const auto triangleIt = bodyTriangleBySourceKey.find(key);
+        if (triangleIt == bodyTriangleBySourceKey.end()) return false;
+
+        const auto& triangle = triangleIt->second;
+        const std::uint32_t source[3] = {
+            bodyMesh.sourceVertexIndices[triangle[0]],
+            bodyMesh.sourceVertexIndices[triangle[1]],
+            bodyMesh.sourceVertexIndices[triangle[2]]};
+        // Preserve the MHCLO source order while resolving UV/normal seam duplicates
+        // to the one authoritative body triangle found by the precomputed index.
+        for (int a = 0; a < 3; ++a) {
+            for (int b = 0; b < 3; ++b) {
+                if (b == a) continue;
+                const int c = 3 - a - b;
+                if (c == a || c == b) continue;
+                if (source[a] == srcIdx[0] && source[b] == srcIdx[1] &&
+                    source[c] == srcIdx[2]) {
+                    outBodyIdx[0] = triangle[a];
+                    outBodyIdx[1] = triangle[b];
+                    outBodyIdx[2] = triangle[c];
+                    return true;
                 }
-            } while (false);
-            if (matched) {
-                ++matchingTriangles;
-                if (matchingTriangles > 1) return false;
             }
         }
-        if (matchingTriangles != 1) return false;
-        outBodyIdx[0] = selected[0];
-        outBodyIdx[1] = selected[1];
-        outBodyIdx[2] = selected[2];
+        return false;
         return true;
     };
 
