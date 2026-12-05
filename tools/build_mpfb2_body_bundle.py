@@ -1,7 +1,7 @@
 """Build a deterministic MPFB2 male/female body bundle manifest."""
 from __future__ import annotations
 import argparse, hashlib, json, os, re, struct, sys, tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 try:
     from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract, count_semantic_morph_sliders, validate_skin_uv_contract, collect_semantic_morphs
 except ImportError:
@@ -13,9 +13,12 @@ VARIANTS = ("female", "male")
 MAX_TEXTURE_DIMENSION = 2048
 
 def safe_file(root, relative, label):
-    if not isinstance(relative, str) or not relative.strip() or Path(relative).is_absolute():
+    if not isinstance(relative, str) or not relative.strip():
         raise GlbContractError(f"{label} path must be a non-empty relative path")
-    base, path = root.resolve(), (root.resolve() / relative).resolve()
+    native_path, windows_path = Path(relative), PureWindowsPath(relative)
+    if native_path.is_absolute() or windows_path.is_absolute() or windows_path.drive or ".." in native_path.parts or ".." in windows_path.parts:
+        raise GlbContractError(f"{label} path must remain inside the bundle directory")
+    base, path = root.resolve(), (root.resolve() / native_path).resolve()
     try: stored = path.relative_to(base).as_posix()
     except ValueError as exc: raise GlbContractError(f"{label} path escapes bundle directory") from exc
     if not path.is_file(): raise GlbContractError(f"{label} file does not exist: {relative}")
@@ -120,6 +123,7 @@ def build_manifest(input_path, output_path):
         semantic_morph_sliders = count_semantic_morph_sliders(doc)
         morph_definitions_by_gender[variant_id] = collect_semantic_morphs(doc)
         raw_skins = item.get("skins")
+        legacy_skin_mode = raw_skins is None
         if raw_skins is None:
             raw_skins = [{"id":"base","head_skin":item.get("head_skin"),"body_skin":item.get("body_skin"),
                 "head_tex_coord_set":item.get("head_tex_coord_set",0),"body_tex_coord_set":item.get("body_tex_coord_set",0),
@@ -128,7 +132,7 @@ def build_manifest(input_path, output_path):
             raise GlbContractError(f"{variant_id} must use either skins[] or legacy head_skin/body_skin fields, not both")
         if not isinstance(raw_skins,list) or not raw_skins:
             raise GlbContractError(f"{variant_id} skins must be a non-empty array")
-        skin_records, seen_skin_ids = [], set()
+        skin_records, seen_skin_ids, seen_package_ids = [], set(), set()
         for skin_index, skin_item in enumerate(raw_skins):
             if not isinstance(skin_item,dict):
                 raise GlbContractError(f"{variant_id} skin {skin_index} must be an object")
@@ -149,8 +153,8 @@ def build_manifest(input_path, output_path):
                 skin[zone]=record
             package={
                 "format":"uvw-skin-override-v1","layout":"two-part",
-                "skinId":str(skin_item.get("skin_id") or item.get("skin_id") or f"mpfb2_{variant_id}_{skin_key}"),
-                "displayName":str(skin_item.get("display_name") or item.get("skin_display_name") or f"MPFB2 {variant_id.title()} {skin_key.title()} Skin"),
+                "skinId":str(skin_item.get("skin_id") or (item.get("skin_id") if legacy_skin_mode else None) or f"mpfb2_{variant_id}_{skin_key}"),
+                "displayName":str(skin_item.get("display_name") or (item.get("skin_display_name") if legacy_skin_mode else None) or f"MPFB2 {variant_id.title()} {skin_key.title()} Skin"),
                 "author":str(skin_item.get("author") or item.get("skin_author") or "UVW MPFB2 Pipeline"),
                 "targetSourceTopology":topology_id,"targetSourceTopologyVersion":topology_version,
                 "zones":{
@@ -160,8 +164,14 @@ def build_manifest(input_path, output_path):
                         "mediaType":skin["body_skin"]["mime_type"],"texCoordSet":body_uv},
                 },
             }
+            package_id = package["skinId"]
+            if not package_id.strip() or package_id in seen_package_ids:
+                raise GlbContractError(f"{variant_id} has an empty or duplicate SkinPackage skinId {package_id!r}")
+            seen_package_ids.add(package_id)
+            package_digest = hashlib.sha256(json.dumps(package, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
+            package_file = f"uvw_skin_{variant_id}_{skin_key}_{package_digest}.json"
             skin_records.append({"id":skin_key,"display_name":package["displayName"],"skin":skin,
-                "skin_package":package,"skin_package_file":f"uvw_skin_{variant_id}_{skin_key}.json","uv_contract":uv_contract})
+                "skin_package":package,"skin_package_file":package_file,"uv_contract":uv_contract})
         records.append({
             "id": variant_id, "display_name": str(item.get("display_name") or variant_id.title()),
             "topology": {"id": topology_id, "version": topology_version, "source_vertex_count": count},

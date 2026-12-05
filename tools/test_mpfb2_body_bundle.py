@@ -84,7 +84,9 @@ class BodyBundleIntegrationTests(unittest.TestCase):
                 self.assertEqual(pkg["zones"]["BodySkin"]["texCoordSet"],0)
                 self.assertEqual(pkg["zones"]["HeadSkin"]["mediaType"],"image/png")
                 self.assertTrue(pkg["zones"]["HeadSkin"]["sha256"])
-            self.assertEqual(manifest["variants"][0]["skin_package_file"],"uvw_skin_female_base.json")
+            first_package = manifest["variants"][0]["skin_package_file"]
+            self.assertTrue(first_package.startswith("uvw_skin_female_base_"))
+            self.assertTrue((root / first_package).is_file())
             self.assertTrue(out.is_file())
 
     def test_builds_multiple_head_body_skin_packages_for_one_gender(self):
@@ -103,9 +105,11 @@ class BodyBundleIntegrationTests(unittest.TestCase):
             female_record=manifest["variants"][0]
             self.assertEqual([skin["id"] for skin in female_record["skins"]],["base","warm"])
             self.assertEqual(female_record["validation"]["skin_package_count"],2)
-            self.assertTrue((root/"uvw_skin_female_base.json").is_file())
-            self.assertTrue((root/"uvw_skin_female_warm.json").is_file())
-            warm=json.loads((root/"uvw_skin_female_warm.json").read_text(encoding="utf-8"))
+            base_file = female_record["skins"][0]["skin_package_file"]
+            warm_file = female_record["skins"][1]["skin_package_file"]
+            self.assertTrue((root/base_file).is_file())
+            self.assertTrue((root/warm_file).is_file())
+            warm=json.loads((root/warm_file).read_text(encoding="utf-8"))
             self.assertEqual(warm["zones"]["HeadSkin"]["baseColorUri"],"female/head_warm.png")
 
     def test_rejects_duplicate_skin_ids(self):

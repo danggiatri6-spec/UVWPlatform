@@ -116,7 +116,7 @@ different working directory. For example:
 The skin package's source-topology binding is checked against the imported GLB
 mesh before the runtime appearance override is accepted.
 
-The bundle command writes one standalone package file per skin beside the input
+The bundle command writes one content-addressed standalone package file per skin beside the input
 manifest. Each gender record contains a `skins` array with the skin ID, display
 name, source images, package object and `skin_package_file`. The first skin is
 also exposed through the legacy `skin_package_file` field. Keep skin images,
