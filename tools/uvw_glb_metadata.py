@@ -97,8 +97,8 @@ def normalize_float_source_accessors(doc, binary, source_count):
     """
     if source_count <= 0:
         raise GlbContractError("source vertex count must be positive")
-    if source_count > 0x100000000:
-        raise GlbContractError("source vertex count exceeds UINT32 source-ID capacity")
+    if source_count > 0x1000000:
+        raise GlbContractError("Blender FLOAT source-ID export is only lossless below 2^24; use an integer-preserving exporter for larger topologies")
 
     meshes = doc.get("meshes", [])
     accessors = doc.get("accessors", [])
@@ -163,6 +163,75 @@ def normalize_float_source_accessors(doc, binary, source_count):
             accessor["min"] = [min(converted)]
             accessor["max"] = [max(converted)]
     return binary
+
+
+def validate_skin_contract(doc, binary):
+    """Require exported mesh nodes to retain glTF skinning and bind matrices."""
+    skins = doc.get("skins", [])
+    if not skins:
+        raise GlbContractError("Exported GLB contains no glTF skins")
+    nodes = doc.get("nodes", [])
+    meshes = doc.get("meshes", [])
+    accessors = doc.get("accessors", [])
+    skinned_mesh_nodes = []
+    for node_index, node in enumerate(nodes):
+        if "mesh" not in node:
+            continue
+        mesh_index = int(node["mesh"])
+        if mesh_index < 0 or mesh_index >= len(meshes):
+            raise GlbContractError(f"Node {node_index} references an invalid mesh")
+        if "skin" not in node:
+            continue
+        skin_index = int(node["skin"])
+        if skin_index < 0 or skin_index >= len(skins):
+            raise GlbContractError(f"Node {node_index} references an invalid skin")
+        skin = skins[skin_index]
+        joints = skin.get("joints", [])
+        if not joints:
+            raise GlbContractError(f"Skin {skin_index} has no joints")
+        if "inverseBindMatrices" not in skin:
+            raise GlbContractError(f"Skin {skin_index} has no inverseBindMatrices")
+        ibm_index = int(skin["inverseBindMatrices"])
+        if ibm_index < 0 or ibm_index >= len(accessors):
+            raise GlbContractError(f"Skin {skin_index} has invalid inverseBindMatrices accessor")
+        ibm = accessors[ibm_index]
+        if ibm.get("type") != "MAT4" or ibm.get("componentType") != 5126:
+            raise GlbContractError(f"Skin {skin_index} inverseBindMatrices must be FLOAT MAT4")
+        if int(ibm.get("count", 0)) != len(joints):
+            raise GlbContractError(f"Skin {skin_index} inverseBindMatrices count != joint count")
+        for joint_index in joints:
+            joint_index = int(joint_index)
+            if joint_index < 0 or joint_index >= len(nodes):
+                raise GlbContractError(f"Skin {skin_index} references invalid joint node")
+        primitives = meshes[mesh_index].get("primitives", [])
+        if not primitives:
+            raise GlbContractError(f"Skinned mesh {mesh_index} has no primitives")
+        for primitive_index, primitive in enumerate(primitives):
+            attrs = primitive.get("attributes", {})
+            if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                raise GlbContractError(f"Skinned mesh {mesh_index} primitive {primitive_index} lacks JOINTS_0/WEIGHTS_0")
+            joints_accessor = int(attrs["JOINTS_0"])
+            weights_accessor = int(attrs["WEIGHTS_0"])
+            if (joints_accessor < 0 or joints_accessor >= len(accessors)
+                    or weights_accessor < 0 or weights_accessor >= len(accessors)):
+                raise GlbContractError("Skinning attribute references invalid accessor")
+            ja, wa = accessors[joints_accessor], accessors[weights_accessor]
+            if ja.get("type") != "VEC4" or ja.get("componentType") not in (5121, 5123):
+                raise GlbContractError("JOINTS_0 must be unsigned-byte/short VEC4")
+            if wa.get("type") != "VEC4" or wa.get("componentType") not in (5121, 5126):
+                raise GlbContractError("WEIGHTS_0 must be unsigned-byte or FLOAT VEC4")
+            if int(ja.get("count", 0)) != int(wa.get("count", -1)):
+                raise GlbContractError("JOINTS_0 and WEIGHTS_0 accessor counts differ")
+            position_index = int(primitive.get("attributes", {}).get("POSITION", -1))
+            if position_index < 0 or position_index >= len(accessors):
+                raise GlbContractError("Skinned primitive has invalid POSITION accessor")
+            if int(ja.get("count", 0)) != int(accessors[position_index].get("count", -1)):
+                raise GlbContractError("Skinning attribute count != POSITION count")
+        skinned_mesh_nodes.append(node_index)
+    if not skinned_mesh_nodes:
+        raise GlbContractError("No mesh node references a glTF skin")
+    return len(skinned_mesh_nodes)
+
 
 def validate(doc, binary, source_count):
     if source_count <= 0:
