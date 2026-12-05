@@ -965,6 +965,7 @@ verts 0
     REQUIRE(result.asset->meshes[1].indices.size() == 6);
     REQUIRE(result.asset->materials.size() == 2);
     REQUIRE(result.asset->materials[1].name == "JacketMaterial");
+    REQUIRE(result.asset->materials[1].semanticRole == MaterialSemanticRole::Clothing);
     REQUIRE_THAT(result.asset->materials[1].baseColorFactor.r, WithinAbs(0.7f, 1e-5f));
     REQUIRE_THAT(result.asset->materials[1].roughnessFactor, WithinAbs(0.65f, 1e-5f));
     REQUIRE(result.asset->materials[1].doubleSided);
