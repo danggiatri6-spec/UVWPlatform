@@ -16,6 +16,8 @@ struct SkinZoneSpec {
     std::string normalSha256;
     std::string metallicRoughnessUri;
     std::string metallicRoughnessSha256;
+    // Absent in legacy packages; v1 compatibility defaults to UV0.
+    std::optional<std::uint32_t> texCoordSet;
 };
 
 /// Standalone, marketplace-tradable skin package (analogous to Second Life Skin assets),

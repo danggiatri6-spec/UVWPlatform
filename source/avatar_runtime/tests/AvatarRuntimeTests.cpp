@@ -1024,3 +1024,56 @@ TEST_CASE("ImportedExternal custom morph targets remain editable without native 
     REQUIRE_THAT(*restored.morphState().morphWeight("head.smile"), WithinAbs(0.5f, 1e-5f));
 }
 
+
+
+TEST_CASE("Body masks are topology-bound and merge independently across visible garments", "[runtime][appearance][body_mask]") {
+    auto asset = makeSharedTestAsset();
+    asset->nativeManifest.topologyStandard = "uvw-mpfb2-base-v1";
+    HiddenFaceGroup mask;
+    mask.targetMeshIndex = 0;
+    mask.firstIndex = 0;
+    mask.indexCount = 3;
+    mask.maskTag = "torso-under-garment";
+    mask.targetTopologyId = asset->nativeManifest.topologyStandard;
+    mask.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    mask.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    mask.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].hiddenFaceGroups.push_back(mask);
+    AppearanceEntry second;
+    second.itemId = "shirt_01";
+    second.slot = AppearanceSlot::Clothing;
+    second.meshIndices = {1};
+    second.hiddenFaceGroups.push_back(mask);
+    asset->appearance.entries.push_back(second);
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0).size() == 1);
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().isMeshVisible(1));
+    REQUIRE(instance.appearanceState().setItemVisible("shirt_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 0u);
+    REQUIRE_FALSE(instance.appearanceState().isMeshVisible(1));
+}
+
+TEST_CASE("SkinPackage preserves explicit UV channel while legacy packages retain UV0", "[runtime][skin_package][uv]") {
+    SkinPackageManifest package;
+    package.skinId = "uv_channel_test";
+    package.headSkin = SkinZoneSpec{};
+    package.headSkin->baseColorUri = "head.png";
+    package.headSkin->texCoordSet = 1;
+    package.bodySkin = SkinZoneSpec{};
+    package.bodySkin->baseColorUri = "body.png";
+    package.bodySkin->texCoordSet = 2;
+    SkinPackageManifest decoded;
+    std::string error;
+    REQUIRE(parseSkinPackageJson(serializeSkinPackageJson(package), decoded, &error));
+    REQUIRE(decoded.headSkin->texCoordSet == 1u);
+    REQUIRE(decoded.bodySkin->texCoordSet == 2u);
+    const std::string legacy = R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"legacy.png"}}})";
+    SkinPackageManifest legacyPackage;
+    REQUIRE(parseSkinPackageJson(legacy, legacyPackage, &error));
+    REQUIRE_FALSE(legacyPackage.headSkin->texCoordSet.has_value());
+}

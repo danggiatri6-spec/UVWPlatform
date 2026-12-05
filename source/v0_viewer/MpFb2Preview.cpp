@@ -162,6 +162,7 @@ GLuint MpFb2Preview::uploadImageResource(const ResourceRef& resource) {
 
 void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) {
     for (std::size_t meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex) {
+        if (!avatar.appearanceState().isMeshVisible(meshIndex)) continue;
         const auto& mesh = asset.meshes[meshIndex];
         if (mesh.indices.size() < 3) continue;
 
@@ -183,7 +184,7 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
             const RuntimeSkinOverride* skinOverride = avatar.appearanceState().findSkinOverride(range.materialIndex);
             if (skinOverride && skinOverride->baseColorTexture) {
                 texture = findOrUpload(*skinOverride->baseColorTexture);
-                texCoordSet = 0; // SkinPackage v1 uses the target Head/Body material's primary UV layout.
+                if (skinOverride->texCoordSet) texCoordSet = *skinOverride->texCoordSet;
             } else if (material && !material->baseColorTexture.resourceId.empty()) {
                 const auto resourceIt = std::find_if(asset.resources.begin(), asset.resources.end(),
                     [&](const ResourceRef& r) { return r.resourceId == material->baseColorTexture.resourceId; });
@@ -208,8 +209,11 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
             if (texture == 0 && material) color *= fallbackColor(material->semanticRole);
             glColor4f(color.r, color.g, color.b, color.a);
 
+            const auto& bodyMask = avatar.appearanceState().bodyTriangleMask(meshIndex);
             glBegin(GL_TRIANGLES);
             for (std::size_t i = begin; i + 2 < end; i += 3) {
+                const std::size_t triangleIndex = i / 3u;
+                if (triangleIndex < bodyMask.size() && bodyMask[triangleIndex] != 0u) continue;
                 for (std::size_t k = 0; k < 3; ++k) {
                     const std::uint32_t index = mesh.indices[i + k];
                     if (index >= deformed.positions.size()) continue;

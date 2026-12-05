@@ -31,19 +31,29 @@ struct HiddenFaceGroup {
     std::uint32_t firstIndex = 0;
     std::uint32_t indexCount = 0;
     std::string maskTag;
+    std::string targetTopologyId;
+    std::uint32_t targetVertexCount = 0;
+    std::uint32_t targetIndexCount = 0;
+    std::uint64_t targetTopologyFingerprint = 0;
 };
 
 /// Per-vertex barycentric surface-fitting reference to a base body mesh (MakeHuman .mhclo style).
 struct ClothingVertexFit {
     std::uint32_t bodyVertexIndices[3] = {0, 0, 0};
     float weights[3] = {1.0f, 0.0f, 0.0f};
+    // Legacy fixed vector offset; new .mhclo bindings use normalOffsetDistance.
     glm::vec3 normalOffset{0.0f, 0.0f, 0.0f};
+    float normalOffsetDistance = 0.0f;
 };
 
 struct ClothingFitBinding {
     std::uint32_t clothingMeshIndex = 0;
     std::uint32_t bodyMeshIndex = 0;
     std::vector<ClothingVertexFit> vertexFits;
+    std::string targetTopologyId;
+    std::uint32_t targetVertexCount = 0;
+    std::uint32_t targetIndexCount = 0;
+    std::uint64_t targetTopologyFingerprint = 0;
 };
 
 struct AppearanceEntry {

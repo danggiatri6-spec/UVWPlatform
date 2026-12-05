@@ -1,6 +1,8 @@
 #include "uvw/runtime/avatar/SkinPackage.hpp"
 
 #include <cctype>
+#include <charconv>
+#include <cstdint>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -33,6 +35,18 @@ public:
         return _pos < _text.size() && _text[_pos] == expected;
     }
 
+    bool parseUInt32(std::uint32_t& out) {
+        skipWs();
+        if (_pos >= _text.size()) return false;
+        const char* begin = _text.data() + _pos;
+        const char* end = _text.data() + _text.size();
+        std::uint32_t value = 0;
+        const auto result = std::from_chars(begin, end, value);
+        if (result.ec != std::errc{} || result.ptr == begin) return false;
+        _pos = static_cast<std::size_t>(result.ptr - _text.data());
+        out = value;
+        return true;
+    }
     bool parseString(std::string& out) {
         skipWs();
         if (_pos >= _text.size() || _text[_pos] != '"') {
@@ -120,6 +134,10 @@ public:
                 if (!parseString(out.metallicRoughnessUri)) return false;
             } else if (k == "metallicRoughnessSha256") {
                 if (!parseString(out.metallicRoughnessSha256)) return false;
+            } else if (k == "texCoordSet") {
+                std::uint32_t uvSet = 0;
+                if (!parseUInt32(uvSet) || uvSet > 2u) return false;
+                out.texCoordSet = uvSet;
             } else {
                 if (!skipValue()) return false;
             }
@@ -144,6 +162,26 @@ std::optional<std::uint32_t> findMaterialByRole(
     return std::nullopt;
 }
 
+bool materialHasUvSet(
+    const uvw::asset::AvatarAsset& asset, std::uint32_t materialIndex, std::uint32_t uvSet) noexcept {
+    if (uvSet > 2u) return false;
+    bool found = false;
+    for (const auto& mesh : asset.meshes) {
+        const auto supports = [&]() {
+            const std::size_t n = mesh.vertexCount();
+            return uvSet == 0u ? mesh.texCoords0.size() == n :
+                   uvSet == 1u ? mesh.texCoords1.size() == n : mesh.texCoords2.size() == n;
+        };
+        if (mesh.submeshes.empty()) {
+            if (materialIndex == 0u) { found = true; if (!supports()) return false; }
+        } else {
+            for (const auto& range : mesh.submeshes)
+                if (range.materialIndex == materialIndex) { found = true; if (!supports()) return false; }
+        }
+    }
+    return found;
+}
+
 RuntimeSkinOverride buildOverride(
     std::uint32_t materialIdx,
     SkinZone zone,
@@ -152,6 +190,7 @@ RuntimeSkinOverride buildOverride(
     RuntimeSkinOverride ov;
     ov.targetMaterialIndex = materialIdx;
     ov.zone = zone;
+    ov.texCoordSet = spec.texCoordSet.value_or(0u); // legacy v1 default
     ov.baseColorTexture = uvw::asset::ResourceRef{
         prefixId + "_albedo",
         spec.baseColorUri,
@@ -282,6 +321,7 @@ std::string escapeSkinJson(std::string_view s) {
 
 void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
     oss << "{ \"baseColorUri\": \"" << escapeSkinJson(z.baseColorUri) << "\"";
+    if (z.texCoordSet) oss << ", \"texCoordSet\": " << *z.texCoordSet;
     if (!z.sha256.empty()) {
         oss << ", \"sha256\": \"" << escapeSkinJson(z.sha256) << "\"";
     }
@@ -302,6 +342,7 @@ void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
 
 SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov) {
     SkinZoneSpec spec;
+    spec.texCoordSet = ov.texCoordSet;
     if (ov.baseColorTexture) {
         spec.baseColorUri = ov.baseColorTexture->uri;
         spec.sha256 = ov.baseColorTexture->sha256;
@@ -454,6 +495,11 @@ bool applySkinPackage(
             if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::HeadSkin slot.";
             return false;
         }
+        if (skin.headSkin->texCoordSet &&
+            !materialHasUvSet(asset, *headMat, *skin.headSkin->texCoordSet)) {
+            if (errorOut) *errorOut = "HeadSkin requests a UV channel not present on its target mesh.";
+            return false;
+        }
         if (!target.appearanceState().setSkinOverride(
                 buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
             if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
@@ -464,6 +510,11 @@ bool applySkinPackage(
         const auto bodyMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
         if (!bodyMat.has_value()) {
             if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
+            return false;
+        }
+        if (skin.bodySkin->texCoordSet &&
+            !materialHasUvSet(asset, *bodyMat, *skin.bodySkin->texCoordSet)) {
+            if (errorOut) *errorOut = "BodySkin requests a UV channel not present on its target mesh.";
             return false;
         }
         if (!target.appearanceState().setSkinOverride(

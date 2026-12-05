@@ -74,6 +74,20 @@ struct MeshData {
     AssetExtensions extensions;
 
     [[nodiscard]] std::size_t vertexCount() const noexcept { return positions.size(); }
+    /// Stable FNV-1a fingerprint of vertex count and ordered index topology.
+    [[nodiscard]] std::uint64_t topologyFingerprint() const noexcept {
+        std::uint64_t hash = 14695981039346656037ull;
+        const auto mix = [&hash](std::uint64_t value) {
+            for (unsigned int byte = 0; byte < 8; ++byte) {
+                hash ^= (value >> (byte * 8u)) & 0xffu;
+                hash *= 1099511628211ull;
+            }
+        };
+        mix(static_cast<std::uint64_t>(positions.size()));
+        mix(static_cast<std::uint64_t>(indices.size()));
+        for (const std::uint32_t index : indices) mix(index);
+        return hash;
+    }
     [[nodiscard]] VertexAttributeLayout computeAttributeLayout() const noexcept;
     void recomputeBoundingBox() noexcept;
 };
