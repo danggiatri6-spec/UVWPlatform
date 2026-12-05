@@ -2,6 +2,8 @@
 #include "uvw/import/MhcloClothingImporter.hpp"
 #include "uvw/import/MhwWeightsImporter.hpp"
 
+#include <array>
+
 #include <uvw/avatar/CanonicalReferencePose.hpp>
 
 namespace uvw::import {
@@ -96,6 +98,24 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
     std::string itemId,
     std::string* errorOut,
     std::string_view mhwJson) {
+    if (mhwJson.empty()) {
+        return addMhcloClothingBinding(
+            mhcloText, clothingMeshIndex, bodyMeshIndex, std::move(itemId),
+            std::span<const std::string_view>{}, errorOut);
+    }
+    const std::array<std::string_view, 1> layers{{mhwJson}};
+    return addMhcloClothingBinding(
+        mhcloText, clothingMeshIndex, bodyMeshIndex, std::move(itemId),
+        std::span<const std::string_view>(layers), errorOut);
+}
+
+bool AvatarAssetBuilder::addMhcloClothingBinding(
+    std::string_view mhcloText,
+    std::uint32_t clothingMeshIndex,
+    std::uint32_t bodyMeshIndex,
+    std::string itemId,
+    std::span<const std::string_view> mhwJsonLayers,
+    std::string* errorOut) {
     uvw::asset::AppearanceEntry entry;
     uvw::asset::SkinningData clothingSkinning;
     if (!MhcloClothingImporter::buildAppearanceEntry(
@@ -103,17 +123,20 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
             std::move(itemId), entry, errorOut, &clothingSkinning)) {
         return false;
     }
-    if (!mhwJson.empty()) {
+
+    for (const auto layer : mhwJsonLayers) {
+        if (layer.empty()) continue;
         if (clothingSkinning.vertexCount() == 0) {
             if (errorOut) *errorOut = "MHW overrides require body SkinningData for interpolated garment weights.";
             return false;
         }
         if (!MhwWeightsImporter::applyOverrides(
-                mhwJson, _asset->meshes[clothingMeshIndex].vertexCount(),
+                layer, _asset->meshes[clothingMeshIndex].vertexCount(),
                 _asset->deformSkeleton, _asset->canonicalRig, clothingSkinning, nullptr, errorOut)) {
             return false;
         }
     }
+
     _asset->appearance.entries.push_back(std::move(entry));
     if (clothingSkinning.vertexCount() > 0) {
         _asset->skinning.push_back(std::move(clothingSkinning));

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,6 +49,15 @@ public:
         std::string itemId,
         std::string* errorOut = nullptr,
         std::string_view mhwJson = {});
+
+    /// Applies multiple MPFB2 sidecar weight files in order (base, force, then rig-specific).
+    [[nodiscard]] bool addMhcloClothingBinding(
+        std::string_view mhcloText,
+        std::uint32_t clothingMeshIndex,
+        std::uint32_t bodyMeshIndex,
+        std::string itemId,
+        std::span<const std::string_view> mhwJsonLayers,
+        std::string* errorOut = nullptr);
 
     [[nodiscard]] ImportResult build();
 
