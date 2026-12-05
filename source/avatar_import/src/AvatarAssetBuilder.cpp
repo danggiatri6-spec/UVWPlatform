@@ -92,23 +92,29 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
         } else if (key == "diffuseColor" && (words >> a >> b >> c)) {
             if (!parseFloatToken(a, material.baseColorFactor.r) ||
                 !parseFloatToken(b, material.baseColorFactor.g) ||
-                !parseFloatToken(c, material.baseColorFactor.b)) {
+                !parseFloatToken(c, material.baseColorFactor.b) ||
+                material.baseColorFactor.r < 0.0f || material.baseColorFactor.r > 1.0f ||
+                material.baseColorFactor.g < 0.0f || material.baseColorFactor.g > 1.0f ||
+                material.baseColorFactor.b < 0.0f || material.baseColorFactor.b > 1.0f) {
                 if (errorOut) *errorOut = "MHMAT diffuseColor contains an invalid number.";
                 return false;
             }
             material.extensions["mpfb2.explicitDiffuseColor"] = true;
         } else if (key == "metallic" && (words >> a)) {
-            if (!parseFloatToken(a, material.metallicFactor)) {
+            if (!parseFloatToken(a, material.metallicFactor) ||
+                material.metallicFactor < 0.0f || material.metallicFactor > 1.0f) {
                 if (errorOut) *errorOut = "MHMAT metallic contains an invalid number.";
                 return false;
             }
         } else if (key == "roughness" && (words >> a)) {
-            if (!parseFloatToken(a, material.roughnessFactor)) {
+            if (!parseFloatToken(a, material.roughnessFactor) ||
+                material.roughnessFactor < 0.0f || material.roughnessFactor > 1.0f) {
                 if (errorOut) *errorOut = "MHMAT roughness contains an invalid number.";
                 return false;
             }
         } else if (key == "opacity" && (words >> a)) {
-            if (!parseFloatToken(a, material.baseColorFactor.a)) {
+            if (!parseFloatToken(a, material.baseColorFactor.a) ||
+                material.baseColorFactor.a < 0.0f || material.baseColorFactor.a > 1.0f) {
                 if (errorOut) *errorOut = "MHMAT opacity contains an invalid number.";
                 return false;
             }
@@ -127,10 +133,18 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
             if (canonical == "sssTexture" || canonical == "sssMapTexture") canonical = "subsurfaceColorMapTexture";
             if (canonical == "diffuseTexture" || canonical == "normalmapTexture" ||
                 canonical == "roughnessmapTexture" || canonical == "metallicmapTexture" ||
-                canonical == "aomapTexture" || canonical == "emissionColorMapTexture") {
+                canonical == "aomapTexture" || canonical == "emissionColorMapTexture" ||
+                canonical == "bumpmapTexture" || canonical == "specularmapTexture" ||
+                canonical == "displacementmapTexture" || canonical == "transparencymapTexture" ||
+                canonical == "subsurfaceColorMapTexture") {
                 if (!(words >> a)) continue;
                 std::replace(a.begin(), a.end(), '\\', '/');
                 const auto texturePath = (path.parent_path() / std::filesystem::path(a)).lexically_normal();
+                std::error_code fileError;
+                if (!std::filesystem::is_regular_file(texturePath, fileError) || fileError) {
+                    if (errorOut) *errorOut = "MHMAT references a missing or unreadable texture: " + texturePath.string();
+                    return false;
+                }
                 uvw::asset::ResourceRef resource;
                 resource.uri = normalizedResourceUri(texturePath);
                 resource.resourceId = resource.uri;
@@ -143,7 +157,7 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
                 else if (canonical == "normalmapTexture") material.normalTexture = texture;
                 else if (canonical == "aomapTexture") material.occlusionTexture = texture;
                 else if (canonical == "emissionColorMapTexture") material.emissiveTexture = texture;
-                else if (canonical == "roughnessmapTexture" || canonical == "metallicmapTexture")
+                else
                     material.extensions["mpfb2." + canonical] = resource.uri;
             }
         }
