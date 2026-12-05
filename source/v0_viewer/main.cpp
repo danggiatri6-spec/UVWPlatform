@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,6 +25,7 @@
 #include <uvw/runtime/avatar/AnimationGraphPlayer.hpp>
 #include <uvw/runtime/avatar/AvatarInstance.hpp>
 #include <uvw/import/GlbVrmImporter.hpp>
+#include <uvw/import/AvatarAssetBuilder.hpp>
 #include <uvw/runtime/avatar/SkinPackage.hpp>
 
 #include "MpFb2Preview.hpp"
@@ -400,6 +403,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     const std::string captureDir = readArgument("--verify-screenshots");
     const std::string glbPath = readArgument("--glb");
     const std::string skinPackagePath = readArgument("--skin-package");
+    const std::string mhcloPath = readArgument("--mhclo");
+    const std::string clothingRigType = readArgument("--rig-type");
+    const std::string bodyMeshIndexText = readArgument("--body-mesh-index");
+    const std::string clothingItemIdArg = readArgument("--clothing-item-id");
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
@@ -467,6 +474,55 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             return 6;
         }
         viewerAsset = imported.asset;
+        if (!mhcloPath.empty()) {
+            if (clothingRigType.empty() || bodyMeshIndexText.empty()) {
+                if (logFile.is_open()) logFile << "MHCLO requires --rig-type and --body-mesh-index.\\n";
+                return 8;
+            }
+            std::uint32_t bodyMeshIndex = 0;
+            try {
+                std::size_t consumed = 0;
+                const unsigned long parsed = std::stoul(bodyMeshIndexText, &consumed);
+                if (consumed != bodyMeshIndexText.size() ||
+                    parsed > static_cast<unsigned long>(std::numeric_limits<std::uint32_t>::max())) {
+                    throw std::out_of_range("body mesh index");
+                }
+                bodyMeshIndex = static_cast<std::uint32_t>(parsed);
+            } catch (...) {
+                if (logFile.is_open()) logFile << "Invalid --body-mesh-index value.\\n";
+                return 8;
+            }
+
+            const std::string itemId = clothingItemIdArg.empty()
+                ? std::filesystem::path(mhcloPath).stem().string()
+                : clothingItemIdArg;
+            uvw::import::AvatarAssetBuilder builder(*imported.asset);
+            std::uint32_t clothingMeshIndex = 0;
+            std::string clothingError;
+            if (!builder.addMhcloClothingAssetFromFiles(
+                    mhcloPath, clothingRigType, bodyMeshIndex, itemId,
+                    &clothingMeshIndex, &clothingError)) {
+                if (logFile.is_open()) logFile << "MHCLOImportFailed: " << clothingError << "\\n";
+                logEvent(logFile, "MHCLOImportFailed");
+                return 8;
+            }
+            const auto extended = builder.build();
+            if (!extended.success || !extended.asset) {
+                if (logFile.is_open()) {
+                    for (const auto& diagnostic : extended.diagnostics)
+                        logFile << diagnostic.code << ": " << diagnostic.message << "\\n";
+                }
+                logEvent(logFile, "MHCLOAssetBuildFailed");
+                return 9;
+            }
+            viewerAsset = extended.asset;
+            if (logFile.is_open()) {
+                logFile << "MHCLO mesh loaded: item=" << itemId
+                        << " meshIndex=" << clothingMeshIndex
+                        << " bodyMeshIndex=" << bodyMeshIndex << "\\n";
+            }
+            logEvent(logFile, "MHCLOClothingLoaded");
+        }
         gState.importedAsset = true;
         gState.motionMode = false;
         logEvent(logFile, "MpFb2GlbImportSucceeded");
