@@ -112,9 +112,9 @@ SkinPackage sidecar:
     uvw_v0_viewer.exe --glb <release/female/body.glb> --skin-package <release/uvw_skin_female_base_<hash>.json> --capture-dir <capture/female>
     uvw_v0_viewer.exe --glb <release/male/body.glb> --skin-package <release/uvw_skin_male_base_<hash>.json> --capture-dir <capture/male>
 
-Then load a real MHCLO garment:
+Then load one or more real MHCLO garments. Repeat --mhclo for each layer; repeat --clothing-item-id once per garment if explicit IDs are needed. Rig type and body mesh index are shared by all garments in this Viewer invocation:
 
-    uvw_v0_viewer.exe --glb <release/female/body.glb> --skin-package <release/uvw_skin_female_base_<hash>.json> --mhclo <clothing/item.mhclo> --rig-type <rig-type> --body-mesh-index <body-mesh-index> --clothing-item-id <item-id> --capture-dir <capture/female-clothed>
+    uvw_v0_viewer.exe --glb <release/female/body.glb> --skin-package <release/uvw_skin_female_base_<hash>.json> --mhclo <clothing/shirt.mhclo> --mhclo <clothing/pants.mhclo> --rig-type <rig-type> --body-mesh-index <body-mesh-index> --clothing-item-id shirt --clothing-item-id pants --capture-dir <capture/female-clothed>
 
 Verify in the actual Viewer:
 - HeadSkin and BodySkin decode and render on their intended material zones.
