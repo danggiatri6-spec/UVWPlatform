@@ -207,6 +207,38 @@ def _read_vec4_accessor(doc, binary, accessor_index, allowed_components, semanti
 
 
 
+
+def _read_float_mat4_accessor(doc, binary, accessor_index):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    if accessor_index < 0 or accessor_index >= len(accessors):
+        raise GlbContractError("inverseBindMatrices references an invalid accessor")
+    accessor = accessors[accessor_index]
+    if (accessor.get("componentType") != 5126 or accessor.get("type") != "MAT4"
+            or accessor.get("normalized", False) or "bufferView" not in accessor
+            or "sparse" in accessor):
+        raise GlbContractError("inverseBindMatrices must be a dense FLOAT MAT4 accessor")
+    view_index = int(accessor["bufferView"])
+    if view_index < 0 or view_index >= len(views):
+        raise GlbContractError("inverseBindMatrices references an invalid bufferView")
+    view = views[view_index]
+    if int(view.get("buffer", 0)) != 0:
+        raise GlbContractError("inverseBindMatrices must use embedded buffer 0")
+    view_start = int(view.get("byteOffset", 0))
+    start = view_start + int(accessor.get("byteOffset", 0))
+    count = int(accessor.get("count", 0))
+    stride = int(view.get("byteStride", 64))
+    end = start + (count - 1) * stride + 64
+    view_end = view_start + int(view.get("byteLength", 0))
+    if (count <= 0 or stride < 64 or stride % 4 or start % 4
+            or start < view_start or end > view_end or end > len(binary)):
+        raise GlbContractError("inverseBindMatrices exceeds bufferView or has invalid stride/count")
+    for matrix_index in range(count):
+        values = struct.unpack_from("<16f", binary, start + matrix_index * stride)
+        if any(not math.isfinite(value) for value in values):
+            raise GlbContractError(f"inverseBindMatrices matrix {matrix_index} contains non-finite values")
+
+
+
 def validate_skin_contract(doc, binary):
     """Require exported mesh nodes to retain glTF skinning and bind matrices."""
     skins = doc.get("skins", [])
@@ -251,6 +283,7 @@ def validate_skin_contract(doc, binary):
             raise GlbContractError(f"Skin {skin_index} inverseBindMatrices must be FLOAT MAT4")
         if int(ibm.get("count", 0)) != len(joints):
             raise GlbContractError(f"Skin {skin_index} inverseBindMatrices count != joint count")
+        _read_float_mat4_accessor(doc, binary, ibm_index)
         for joint_index in joints:
             joint_index = int(joint_index)
             if joint_index < 0 or joint_index >= len(nodes):
@@ -286,8 +319,17 @@ def validate_skin_contract(doc, binary):
                     raise GlbContractError(f"JOINTS_0 vertex {vertex_index} references a joint outside the skin")
                 if any(not math.isfinite(float(value)) or float(value) < 0 for value in weight_tuple):
                     raise GlbContractError(f"WEIGHTS_0 vertex {vertex_index} contains invalid weights")
-                if sum(float(value) for value in weight_tuple) <= 0:
+                weight_sum = sum(float(value) for value in weight_tuple)
+                if weight_sum <= 0:
                     raise GlbContractError(f"WEIGHTS_0 vertex {vertex_index} has zero total weight")
+                if wa.get("componentType") == 5126:
+                    normalized_sum = weight_sum
+                else:
+                    normalized_sum = weight_sum / (255.0 if wa.get("componentType") == 5121 else 65535.0)
+                if abs(normalized_sum - 1.0) > 0.02:
+                    raise GlbContractError(
+                        f"WEIGHTS_0 vertex {vertex_index} weights do not normalize to 1: {normalized_sum}"
+                    )
         skinned_mesh_nodes.append(node_index)
         skinned_mesh_indices.add(mesh_index)
     if not skinned_mesh_nodes:
