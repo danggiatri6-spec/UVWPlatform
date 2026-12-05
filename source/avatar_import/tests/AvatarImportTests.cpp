@@ -1114,7 +1114,7 @@ f 1/4 3/3 2/2
     const auto& mesh = result.asset->meshes[0];
     REQUIRE(mesh.vertexCount() == 4);
     REQUIRE(mesh.sourceVertexCount == 3);
-    REQUIRE(mesh.sourceVertexIndices == std::vector<std::uint32_t>{0, 1, 2, 0});
+    REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{0, 1, 2, 0}));
 }
 
 TEST_CASE("MHCLO expands source-order fit records to every split clothing vertex", "[mhclo][clothing][topology]") {
@@ -1240,5 +1240,5 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(mesh.sourceTopologyId == "hm08");
     REQUIRE(mesh.sourceTopologyVersion == "1.0");
     REQUIRE(mesh.sourceVertexCount == 13);
-    REQUIRE(mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12});
+    REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12}));
 }
