@@ -1243,3 +1243,24 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(mesh.sourceVertexCount == 13);
     REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12}));
 }
+
+
+TEST_CASE("AvatarAssetBuilder clones an imported asset before appending native resources", "[import][builder][clone]") {
+    MockVrmImporter importer;
+    const ImportResult imported = importer.importFromMemory("builder_clone");
+    REQUIRE(imported.success);
+    REQUIRE(imported.asset != nullptr);
+
+    AvatarAssetBuilder builder(*imported.asset);
+    const ImportResult cloned = builder.build();
+    REQUIRE(cloned.success);
+    REQUIRE(cloned.asset != nullptr);
+    REQUIRE(cloned.asset->identity.avatarUuid == imported.asset->identity.avatarUuid);
+    REQUIRE(cloned.asset->meshes.size() == imported.asset->meshes.size());
+    REQUIRE(cloned.asset->materials.size() == imported.asset->materials.size());
+    REQUIRE(cloned.asset->deformSkeleton.jointCount() == imported.asset->deformSkeleton.jointCount());
+    REQUIRE(cloned.asset->canonicalRig.computeCapabilities().hasCoreComplete ==
+            imported.asset->canonicalRig.computeCapabilities().hasCoreComplete);
+    REQUIRE(cloned.asset->bindPose.inverseBindMatrices().size() ==
+            imported.asset->bindPose.inverseBindMatrices().size());
+}
