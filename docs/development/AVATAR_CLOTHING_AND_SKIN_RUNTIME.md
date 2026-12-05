@@ -70,7 +70,8 @@ The Builder accepts either one MHW JSON document or an ordered span of documents
 File-backed MHCLO references are constrained to their owning asset directory.
 The MHCLO `obj_file` and `material` entries must be relative paths contained
 inside the MHCLO directory; MHMAT texture references must be relative paths
-contained inside the MHMAT directory. Resolution uses canonical filesystem
+contained inside the MHMAT directory. Absolute paths and Windows drive-qualified
+references are rejected on every platform. Resolution uses canonical filesystem
 paths, so both lexical traversal (for example `../outside.obj`) and symlink
 redirection outside the bundle are rejected. The same canonical containment
 check is applied to discovered MHW sidecars, preventing an adjacent symlink
