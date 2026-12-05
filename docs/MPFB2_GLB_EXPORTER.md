@@ -8,11 +8,13 @@ For one selected mesh without topology-changing modifiers, the script initialize
 the POINT-domain integer attribute _UVW_SOURCE_VERTEX_ID from the authoritative
 mesh vertex indices. Multiple selected objects must already carry the same
 source-ID namespace. The exporter never assumes independent local indices match.
-It rejects topology-generating or vertex-reordering modifiers (including
-Geometry Nodes, Array, Mirror, Solidify, Subdivision, Remesh, Decimate, Boolean,
-and Weld), even when IDs were manually authored. Armature deformation and the
-deletion-only MASK modifier are allowed because they do not synthesize new
-source vertices; the exported GLB is still checked for per-vertex ID coverage.
+The initial audited allowlist is intentionally narrow: only ARMATURE and
+deletion-only MASK modifiers are accepted. Every other modifier is rejected
+until its topology-preservation behavior has been explicitly reviewed and
+admitted. This prevents an unreviewed modifier from silently changing source
+vertex identity. The exporter also removes any pre-existing destination file
+before invoking Blender, so a cancelled export cannot be mistaken for a fresh
+successful output.
 
 Blender 4.2's glTF exporter writes POINT/INT custom attributes as FLOAT.
 The postprocessor accepts that representation only when every value is finite,
