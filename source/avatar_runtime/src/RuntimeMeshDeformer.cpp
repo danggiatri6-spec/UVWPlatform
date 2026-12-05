@@ -73,6 +73,9 @@ bool RuntimeMeshDeformer::evaluate(
                 tangent.y += morphDeltas.tangentDeltas[vertex].y;
                 tangent.z += morphDeltas.tangentDeltas[vertex].z;
             }
+            if (!morphDeltas.tangentHandedness.empty()) {
+                tangent.w = morphDeltas.tangentHandedness[vertex];
+            }
         }
 
         if (!skin) {
