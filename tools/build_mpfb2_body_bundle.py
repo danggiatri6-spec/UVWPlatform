@@ -62,6 +62,24 @@ def asset_record(root, relative, label):
     data = path.read_bytes()
     return {"path": stored, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
 
+def write_json_atomic(path, value):
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(value, ensure_ascii=False, indent=2) + "\\n"
+    fd, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        json.loads(Path(temporary).read_text(encoding="utf-8"))
+        os.replace(temporary, path)
+    except Exception:
+        try: os.unlink(temporary)
+        except OSError: pass
+        raise
+
+
 def build_manifest(input_path, output_path):
     input_path = input_path.resolve()
     root = input_path.parent
@@ -134,18 +152,14 @@ def build_manifest(input_path, output_path):
     manifest = {"format": OUTPUT_FORMAT, "version": 1, "texture_max_dimension": MAX_TEXTURE_DIMENSION,
                 "texture_layout": "separate-head-and-body", "variants": records}
     output_path = output_path.resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-    fd, temporary = tempfile.mkstemp(prefix=output_path.name + ".", suffix=".tmp", dir=str(output_path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(payload); stream.flush(); os.fsync(stream.fileno())
-        json.loads(Path(temporary).read_text(encoding="utf-8"))
-        os.replace(temporary, output_path)
-    except Exception:
-        try: os.unlink(temporary)
-        except OSError: pass
-        raise
+    if output_path.parent != root.resolve():
+        raise GlbContractError("Manifest output must be in the bundle input directory so SkinPackage relative paths remain portable")
+    # Sidecars are written first; the bundle manifest is the release marker.
+    for record in records:
+        package_file = f"uvw_skin_{record['id']}_base.json"
+        write_json_atomic(root / package_file, record["skin_package"])
+        record["skin_package_file"] = package_file
+    write_json_atomic(output_path, manifest)
     return manifest
 
 def main():

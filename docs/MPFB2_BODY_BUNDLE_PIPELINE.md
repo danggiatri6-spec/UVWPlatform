@@ -101,3 +101,9 @@ different working directory. For example:
 
 The skin package's source-topology binding is checked against the imported GLB
 mesh before the runtime appearance override is accepted.
+
+The bundle command also writes two standalone package files beside the input
+manifest: `uvw_skin_female_base.json` and `uvw_skin_male_base.json`. The
+bundle manifest records each filename in `skin_package_file`. Keep skin
+images, GLBs, sidecars, and the bundle manifest together in one release folder;
+the Viewer resolves each package's relative texture paths from that folder.
