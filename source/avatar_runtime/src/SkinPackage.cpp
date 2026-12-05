@@ -402,6 +402,7 @@ std::string serializeSkinPackageJson(const SkinPackageManifest& skin) {
         << "  \"author\": \"" << escapeSkinJson(skin.author) << "\",\n"
         << "  \"targetTopology\": \"" << escapeSkinJson(skin.targetTopology) << "\",\n"
         << "  \"targetSourceTopology\": \"" << escapeSkinJson(skin.targetSourceTopology) << "\",\n"
+        << "  \"targetSourceTopologyVersion\": \"" << escapeSkinJson(skin.targetSourceTopologyVersion) << "\",\n"
         << "  \"zones\": {\n";
     bool firstZone = true;
     if (skin.headSkin.has_value()) {
