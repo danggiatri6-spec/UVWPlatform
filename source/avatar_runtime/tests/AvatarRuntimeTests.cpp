@@ -681,6 +681,7 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
       "displayName": "Natural Female 01",
       "targetTopology": "makehuman-hm08-v1",
       "targetSourceTopology": "hm08",
+      "targetSourceTopologyVersion": "1.0",
       "zones": {
         "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa", "texCoordSet": 1 },
         "BodySkin": { "baseColorUri": "skins/f01/skin_body_2048.png", "sha256": "bbbb", "texCoordSet": 2 }
@@ -694,11 +695,13 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(skin.headSkin.has_value());
     REQUIRE(skin.bodySkin.has_value());
     REQUIRE(skin.targetSourceTopology == "hm08");
+    REQUIRE(skin.targetSourceTopologyVersion == "1.0");
     REQUIRE(skin.headSkin->texCoordSet == 1u);
     REQUIRE(skin.bodySkin->texCoordSet == 2u);
     SkinPackageManifest skinRoundTrip;
     REQUIRE(parseSkinPackageJson(serializeSkinPackageJson(skin), skinRoundTrip, &err));
     REQUIRE(skinRoundTrip.targetSourceTopology == "hm08");
+    REQUIRE(skinRoundTrip.targetSourceTopologyVersion == "1.0");
     REQUIRE(skinRoundTrip.headSkin->texCoordSet == 1u);
     REQUIRE(skinRoundTrip.bodySkin->texCoordSet == 2u);
 
@@ -713,9 +716,11 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     bodyAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
     bodyAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
     bodyAsset->meshes[0].sourceTopologyId = "hm08";
+    bodyAsset->meshes[0].sourceTopologyVersion = "1.0";
     bodyAsset->meshes[0].texCoords1 = {{0,0},{1,0},{0,1}};
     bodyAsset->meshes[0].submeshes[0].materialIndex = 0;
     bodyAsset->meshes[1].sourceTopologyId = "hm08";
+    bodyAsset->meshes[1].sourceTopologyVersion = "1.0";
     bodyAsset->meshes[1].texCoords2 = {{0,0},{1,0},{0,1}};
     bodyAsset->meshes[1].submeshes[0].materialIndex = 1;
     MaterialData teethMat;

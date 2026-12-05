@@ -165,13 +165,15 @@ std::optional<std::uint32_t> findMaterialByRole(
 bool materialHasSourceTopology(
     const uvw::asset::AvatarAsset& asset,
     std::uint32_t materialIndex,
-    std::string_view expectedTopology) noexcept {
+    std::string_view expectedTopology,
+    std::string_view expectedVersion) noexcept {
     if (expectedTopology.empty()) return true;
     bool found = false;
     for (const auto& mesh : asset.meshes) {
         const auto check = [&]() {
             found = true;
-            return mesh.sourceTopologyId == expectedTopology;
+            return mesh.sourceTopologyId == expectedTopology &&
+                   (expectedVersion.empty() || mesh.sourceTopologyVersion == expectedVersion);
         };
         if (mesh.submeshes.empty()) {
             if (materialIndex == 0u && !check()) return false;
@@ -275,6 +277,8 @@ bool parseSkinPackageJson(
                 if (!cur.parseString(parsed.targetTopology)) return false;
             } else if (key == "targetSourceTopology") {
                 if (!cur.parseString(parsed.targetSourceTopology)) return false;
+            } else if (key == "targetSourceTopologyVersion") {
+                if (!cur.parseString(parsed.targetSourceTopologyVersion)) return false;
             } else if (key == "zones") {
                 if (!cur.consume('{')) {
                     if (errorOut) *errorOut = "Expected '{' for zones.";
@@ -445,11 +449,20 @@ bool exportSkinPackageFromInstance(
         };
         const bool isSkinMesh = (headRole && usesMaterial(*headRole)) || (bodyRole && usesMaterial(*bodyRole));
         if (!isSkinMesh) continue;
-        if (mesh.sourceTopologyId.empty()) { sourceTopologyMismatch = true; break; }
-        if (pkg.targetSourceTopology.empty()) pkg.targetSourceTopology = mesh.sourceTopologyId;
-        else if (pkg.targetSourceTopology != mesh.sourceTopologyId) { sourceTopologyMismatch = true; break; }
+        if (mesh.sourceTopologyId.empty() || mesh.sourceTopologyVersion.empty()) { sourceTopologyMismatch = true; break; }
+        if (pkg.targetSourceTopology.empty()) {
+            pkg.targetSourceTopology = mesh.sourceTopologyId;
+            pkg.targetSourceTopologyVersion = mesh.sourceTopologyVersion;
+        } else if (pkg.targetSourceTopology != mesh.sourceTopologyId ||
+                   pkg.targetSourceTopologyVersion != mesh.sourceTopologyVersion) {
+            sourceTopologyMismatch = true;
+            break;
+        }
     }
-    if (sourceTopologyMismatch) pkg.targetSourceTopology.clear();
+    if (sourceTopologyMismatch) {
+        pkg.targetSourceTopology.clear();
+        pkg.targetSourceTopologyVersion.clear();
+    }
 
     if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {
@@ -538,8 +551,8 @@ bool applySkinPackage(
     const auto bodyMat = skin.bodySkin
         ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
     if (!skin.targetSourceTopology.empty()) {
-        if ((headMat && !materialHasSourceTopology(asset, *headMat, skin.targetSourceTopology)) ||
-            (bodyMat && !materialHasSourceTopology(asset, *bodyMat, skin.targetSourceTopology))) {
+        if ((headMat && !materialHasSourceTopology(asset, *headMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion)) ||
+            (bodyMat && !materialHasSourceTopology(asset, *bodyMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion))) {
             if (errorOut) *errorOut = "SkinPackage targetSourceTopology '" + skin.targetSourceTopology +
                 "' does not match the source topology of its target HeadSkin/BodySkin material meshes.";
             return false;

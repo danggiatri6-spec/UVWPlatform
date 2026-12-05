@@ -134,6 +134,7 @@ def build_manifest(input_path, output_path):
             "displayName": str(item.get("skin_display_name") or f"MPFB2 {variant_id.title()} Base Skin"),
             "author": str(item.get("skin_author") or "UVW MPFB2 Pipeline"),
             "targetSourceTopology": topology_id,
+            "targetSourceTopologyVersion": topology_version,
             "zones": {
                 "HeadSkin": {"baseColorUri": skin["head_skin"]["path"],
                              "sha256": skin["head_skin"]["sha256"], "texCoordSet": head_uv},

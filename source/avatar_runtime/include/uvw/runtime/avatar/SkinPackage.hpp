@@ -32,6 +32,8 @@ struct SkinPackageManifest {
     std::string targetTopology;
     /// External source topology family (e.g. hm08), independent of UVW runtime topology.
     std::string targetSourceTopology;
+    /// Optional exact source topology version; empty preserves ID-only legacy compatibility.
+    std::string targetSourceTopologyVersion;
 
     std::optional<SkinZoneSpec> headSkin;
     std::optional<SkinZoneSpec> bodySkin;

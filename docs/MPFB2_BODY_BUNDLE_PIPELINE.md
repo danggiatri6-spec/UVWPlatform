@@ -107,3 +107,8 @@ manifest: `uvw_skin_female_base.json` and `uvw_skin_male_base.json`. The
 bundle manifest records each filename in `skin_package_file`. Keep skin
 images, GLBs, sidecars, and the bundle manifest together in one release folder;
 the Viewer resolves each package's relative texture paths from that folder.
+
+Skin packages also record `targetSourceTopologyVersion`. The runtime checks
+both source topology ID and version against every mesh used by the HeadSkin and
+BodySkin material slots, so a package cannot silently cross an incompatible
+revision that happens to reuse the same topology family ID.
