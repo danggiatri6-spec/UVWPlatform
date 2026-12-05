@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -57,6 +58,15 @@ public:
         std::uint32_t bodyMeshIndex,
         std::string itemId,
         std::span<const std::string_view> mhwJsonLayers,
+        std::string* errorOut = nullptr);
+
+    /// Loads an MHCLO file and its MPFB2-ordered MHW sidecars from disk, then builds the garment binding.
+    [[nodiscard]] bool addMhcloClothingBindingFromFiles(
+        const std::filesystem::path& mhcloPath,
+        std::string_view rigType,
+        std::uint32_t clothingMeshIndex,
+        std::uint32_t bodyMeshIndex,
+        std::string itemId,
         std::string* errorOut = nullptr);
 
     [[nodiscard]] ImportResult build();

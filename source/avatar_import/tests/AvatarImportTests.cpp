@@ -800,5 +800,12 @@ TEST_CASE("MHW sidecar resolver follows MPFB2 precedence and rig fallbacks", "[m
 
     resolved = MhwSidecarResolver::resolveExisting(mhclo, "unknown");
     REQUIRE(resolved.size() == 2);
+
+    fs::remove(fallback, ec);
+    const auto defaultWeights = root / "jacket.default.mhw";
+    touch(defaultWeights);
+    resolved = MhwSidecarResolver::resolveExisting(mhclo, "default_no_toes");
+    REQUIRE(resolved.size() == 3);
+    REQUIRE(resolved.back().filename() == "jacket.default.mhw");
     fs::remove_all(root, ec);
 }

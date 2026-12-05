@@ -56,3 +56,8 @@ The Builder accepts either one MHW JSON document or an ordered span of documents
 ### MHW sidecar discovery
 
 `MhwSidecarResolver::resolveExisting(mhcloPath, rigType)` discovers existing sidecars adjacent to the MHCLO file in MPFB2 order: `<stem>.mhw`, `<stem>.force.mhw`, then the first existing rig-specific file. `rigify_generated` is normalized to `rigify`; fallback pairs match MPFB2 (`default_no_toes` → `default`, `rigify.human` ↔ `rigify.human_toes`). Unknown rig types do not load a rig-specific sidecar. The resolver returns paths only; the asset-loading caller remains responsible for reading their contents and passing the ordered JSON layers to `AvatarAssetBuilder`.
+
+
+### File-backed MHCLO import entry
+
+`AvatarAssetBuilder::addMhcloClothingBindingFromFiles()` is the file-backed integration entry: it reads the MHCLO text, resolves adjacent MHW sidecars with `MhwSidecarResolver`, reads them in MPFB2 order, and forwards the ordered JSON layers to the existing transactional builder path. The caller supplies the rig type and already-imported garment/body mesh indices. It does not discover or import the companion OBJ; mesh import remains a separate preceding step.

@@ -1,6 +1,12 @@
 #include "uvw/import/AvatarAssetBuilder.hpp"
 #include "uvw/import/MhcloClothingImporter.hpp"
 #include "uvw/import/MhwWeightsImporter.hpp"
+#include "uvw/import/MhwSidecarResolver.hpp"
+
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 
 #include <array>
 
@@ -142,6 +148,47 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
         _asset->skinning.push_back(std::move(clothingSkinning));
     }
     return true;
+}
+
+bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
+    const std::filesystem::path& mhcloPath,
+    std::string_view rigType,
+    std::uint32_t clothingMeshIndex,
+    std::uint32_t bodyMeshIndex,
+    std::string itemId,
+    std::string* errorOut) {
+    const auto readTextFile = [](const std::filesystem::path& path, std::string& out) {
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream) return false;
+        out.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        return stream.good() || stream.eof();
+    };
+
+    std::string mhcloText;
+    if (!readTextFile(mhcloPath, mhcloText)) {
+        if (errorOut) *errorOut = "Failed to read MHCLO file: " + mhcloPath.string();
+        return false;
+    }
+
+    const auto sidecarPaths = MhwSidecarResolver::resolveExisting(mhcloPath, rigType);
+    std::vector<std::string> sidecarContents;
+    sidecarContents.reserve(sidecarPaths.size());
+    for (const auto& path : sidecarPaths) {
+        std::string contents;
+        if (!readTextFile(path, contents)) {
+            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + path.string();
+            return false;
+        }
+        sidecarContents.push_back(std::move(contents));
+    }
+
+    std::vector<std::string_view> layers;
+    layers.reserve(sidecarContents.size());
+    for (const auto& contents : sidecarContents) layers.emplace_back(contents);
+
+    return addMhcloClothingBinding(
+        mhcloText, clothingMeshIndex, bodyMeshIndex, std::move(itemId),
+        std::span<const std::string_view>(layers), errorOut);
 }
 
 ImportResult AvatarAssetBuilder::build() {
