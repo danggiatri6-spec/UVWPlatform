@@ -1,8 +1,0 @@
-HTTP/1.1 403 Forbidden
-Server: AmazonS3
-x-amz-request-id: YD8W0WVT6DNZNTMG
-x-amz-id-2: scxq5DpY8FfQ0V/g4I/iPXwJS0U74kRxVSGezPwfZGhgXQwNo/ZU/fj6lPijWS8kwrPTn6/RHl3UCOujshlqC/DOCTjEhvyX
-Content-Type: application/xml
-Transfer-Encoding: chunked
-Date: Tue, 01 Dec 2026 23:59:47 GMT
-

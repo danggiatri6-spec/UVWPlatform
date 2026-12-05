@@ -1,6 +1,0 @@
-# Verified Python 3.12.8 environment for UVW Avatar Validator (Milestone 1C-0.1)
-jsonschema==4.26.0
-jsonschema-specifications==2025.9.1
-referencing==0.37.0
-attrs==26.1.0
-rpds-py==2026.9.1

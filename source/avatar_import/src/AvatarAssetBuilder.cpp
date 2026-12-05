@@ -338,7 +338,11 @@ bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
         const auto materialIndex = static_cast<std::uint32_t>(_asset->materials.size());
         for (auto& submesh : garment.submeshes) submesh.materialIndex = materialIndex;
         _asset->materials.push_back(std::move(material));
-        for (auto& resource : materialResources) _asset->resources.push_back(std::move(resource));
+        for (auto& resource : materialResources) {
+            const auto existing = std::find_if(_asset->resources.begin(), _asset->resources.end(),
+                [&](const uvw::asset::ResourceRef& item) { return item.resourceId == resource.resourceId; });
+            if (existing == _asset->resources.end()) _asset->resources.push_back(std::move(resource));
+        }
     } else {
         const auto materialBase = static_cast<std::uint32_t>(_asset->materials.size());
         for (const auto& material : objResult.asset->materials) _asset->materials.push_back(material);

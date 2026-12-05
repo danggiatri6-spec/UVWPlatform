@@ -1,8 +1,0 @@
-digraph "Catch2::Catch2WithMain" {
-node [
-  fontsize = "12"
-];
-    "node8" [ label = "Catch2::Catch2WithMain", shape = octagon ];
-    "node9" [ label = "Catch2::Catch2", shape = octagon ];
-    "node8" -> "node9" [ style = dashed ] // Catch2::Catch2WithMain -> Catch2::Catch2
-}

@@ -1,8 +1,0 @@
-digraph "Catch2::Catch2WithMain" {
-node [
-  fontsize = "12"
-];
-    "node8" [ label = "Catch2::Catch2WithMain", shape = octagon ];
-    "node11" [ label = "uvw_avatar_import_tests", shape = egg ];
-    "node11" -> "node8" [ style = dotted ] // uvw_avatar_import_tests -> Catch2::Catch2WithMain
-}

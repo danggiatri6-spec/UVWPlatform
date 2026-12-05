@@ -1,7 +1,0 @@
-digraph "avatar-inspector" {
-node [
-  fontsize = "12"
-];
-    "node0" [ label = "avatar-inspector", shape = egg ];
-    "node0" -> "node0"  // avatar-inspector -> avatar-inspector
-}
