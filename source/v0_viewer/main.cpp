@@ -465,7 +465,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
 
     std::shared_ptr<const AvatarAsset> viewerAsset;
     if (!mhcloPath.empty() && glbPath.empty()) {
-        if (logFile.is_open()) logFile << "MHCLO loading requires a base --glb avatar.\\n";
+        if (logFile.is_open()) logFile << "MHCLO loading requires a base --glb avatar.\n";
         return 8;
     }
     if (!glbPath.empty()) {
@@ -481,7 +481,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         viewerAsset = imported.asset;
         if (!mhcloPath.empty()) {
             if (clothingRigType.empty() || bodyMeshIndexText.empty()) {
-                if (logFile.is_open()) logFile << "MHCLO requires --rig-type and --body-mesh-index.\\n";
+                if (logFile.is_open()) logFile << "MHCLO requires --rig-type and --body-mesh-index.\n";
                 return 8;
             }
             std::uint32_t bodyMeshIndex = 0;
@@ -494,7 +494,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 }
                 bodyMeshIndex = static_cast<std::uint32_t>(parsed);
             } catch (...) {
-                if (logFile.is_open()) logFile << "Invalid --body-mesh-index value.\\n";
+                if (logFile.is_open()) logFile << "Invalid --body-mesh-index value.\n";
                 return 8;
             }
 
@@ -507,7 +507,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             if (!builder.addMhcloClothingAssetFromFiles(
                     mhcloPath, clothingRigType, bodyMeshIndex, itemId,
                     &clothingMeshIndex, &clothingError)) {
-                if (logFile.is_open()) logFile << "MHCLOImportFailed: " << clothingError << "\\n";
+                if (logFile.is_open()) logFile << "MHCLOImportFailed: " << clothingError << "\n";
                 logEvent(logFile, "MHCLOImportFailed");
                 return 8;
             }
@@ -515,7 +515,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             if (!extended.success || !extended.asset) {
                 if (logFile.is_open()) {
                     for (const auto& diagnostic : extended.diagnostics)
-                        logFile << diagnostic.code << ": " << diagnostic.message << "\\n";
+                        logFile << diagnostic.code << ": " << diagnostic.message << "\n";
                 }
                 logEvent(logFile, "MHCLOAssetBuildFailed");
                 return 9;
@@ -524,7 +524,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             if (logFile.is_open()) {
                 logFile << "MHCLO mesh loaded: item=" << itemId
                         << " meshIndex=" << clothingMeshIndex
-                        << " bodyMeshIndex=" << bodyMeshIndex << "\\n";
+                        << " bodyMeshIndex=" << bodyMeshIndex << "\n";
             }
             logEvent(logFile, "MHCLOClothingLoaded");
         }
