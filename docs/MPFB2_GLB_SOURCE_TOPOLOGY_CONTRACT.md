@@ -52,3 +52,10 @@ If the attribute is absent, UVW does not infer correspondence from vertex counts
 ## Exporter implementation note
 
 The current repository contains the UVW GLB importer contract, not an MPFB2/Blender exporter implementation. The exporter must add a point-domain integer attribute before GLB export and ensure the exporter preserves it as _UVW_SOURCE_VERTEX_ID; the three extras values above must be written into the GLB JSON. Exporter completion must be verified separately using an exported GLB fixture and the UVW importer tests.
+
+
+## Signed MHCLO skinning weights
+
+MHCLO barycentric coordinates may be signed because they can extrapolate beyond a source triangle. Interpolating the source vertices' joint weights with those coordinates is an affine operation; the resulting per-joint coefficients can also be negative or exceed 1 while their algebraic sum remains 1.
+
+UVW marks only these derived clothing SkinningData records with allowSignedWeights. The CPU RuntimeMeshDeformer applies the signed coefficients without clamping and normalizes by their algebraic sum. Ordinary imported skinning remains subject to the default non-negative [0, 1] weight policy. Renderer backends that consume allowSignedWeights data must preserve signed coefficients and must not clamp them to zero or renormalize only the positive subset.

@@ -222,12 +222,13 @@ void validateSkinning(
         float sum = 0.0f;
         for (std::uint32_t k = begin; k < end; ++k) {
             const SkinInfluence& inf = skin.influences[k];
-            if (!std::isfinite(inf.weight) || inf.weight < 0.0f || inf.weight > 1.0f) {
+            if (!std::isfinite(inf.weight) ||
+                (!skin.allowSignedWeights && (inf.weight < 0.0f || inf.weight > 1.0f))) {
                 out.valid = false;
-                out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has invalid weight.");
+                out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has invalid weight for its signed-weight policy.");
                 return;
             }
-            if (inf.weight > 0.0f &&
+            if (std::abs(inf.weight) > 0.0f &&
                 (inf.jointIndex < 0 || static_cast<std::size_t>(inf.jointIndex) >= jointCount)) {
                 out.valid = false;
                 out.errors.push_back("Skinning " + std::to_string(skinIdx) + " has out-of-range JointIndex.");

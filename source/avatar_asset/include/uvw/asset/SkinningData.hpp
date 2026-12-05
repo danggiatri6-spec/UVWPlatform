@@ -29,6 +29,8 @@ struct SkinningData {
     /// CSR offsets of size (vertexCount + 1): vertex v uses influences[offsets[v] .. offsets[v+1]).
     std::vector<std::uint32_t> vertexInfluenceOffsets;
     std::vector<SkinInfluence> influences;
+    /// True only for affine source interpolation (e.g. MHCLO extrapolation) that can yield negative LBS weights.
+    bool allowSignedWeights = false;
     /// Skin-specific inverse bind matrices in UVW JointIndex order; empty means use skeleton bind pose.
     std::vector<glm::mat4> inverseBindMatrices;
     AssetExtensions extensions;

@@ -989,16 +989,24 @@ TEST_CASE("MHCLO supports signed extrapolated barycentric weights from better_so
     REQUIRE_THAT(fit.vertexFits[0].weights[1], WithinAbs(-0.0192f, 1e-6f));
     REQUIRE_THAT(fit.vertexFits[1].weights[2], WithinAbs(1.0072f, 1e-6f));
 
-    // Skinning weights remain strictly positive and normalized
+    // Signed barycentric extrapolation must remain an affine signed LBS combination.
     REQUIRE(res.asset->skinning.size() == 2);
-    for (std::size_t v = 0; v < 3; ++v) {
-        float sum = 0.0f;
-        for (const auto& inf : res.asset->skinning[1].vertexInfluences(v)) {
-            REQUIRE(inf.weight > 0.0f);
-            sum += inf.weight;
-        }
-        REQUIRE_THAT(sum, WithinAbs(1.0f, 1e-4f));
+    const auto& garmentSkin = res.asset->skinning[1];
+    REQUIRE(garmentSkin.allowSignedWeights);
+    const auto firstVertexInfluences = garmentSkin.vertexInfluences(0);
+    REQUIRE(firstVertexInfluences.size() == 2);
+    float firstWeightSum = 0.0f;
+    bool sawNegative = false;
+    bool sawAboveOne = false;
+    for (const auto& inf : firstVertexInfluences) {
+        firstWeightSum += inf.weight;
+        sawNegative = sawNegative || inf.weight < 0.0f;
+        sawAboveOne = sawAboveOne || inf.weight > 1.0f;
     }
+    REQUIRE(sawNegative);
+    REQUIRE(sawAboveOne);
+    REQUIRE_THAT(firstWeightSum, WithinAbs(1.0f, 1e-4f));
+    REQUIRE(AvatarAssetValidator::validate(*res.asset).valid);
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());

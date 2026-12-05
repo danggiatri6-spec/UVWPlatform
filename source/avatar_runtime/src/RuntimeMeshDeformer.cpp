@@ -100,10 +100,11 @@ bool RuntimeMeshDeformer::evaluate(
         for (const auto& influence : influences) {
             if (influence.jointIndex < 0 ||
                 static_cast<std::size_t>(influence.jointIndex) >= skinMatrices.size() ||
-                !std::isfinite(influence.weight) || influence.weight < 0.0f) {
+                !std::isfinite(influence.weight) ||
+                (!skin->allowSignedWeights && influence.weight < 0.0f)) {
                 return false;
             }
-            if (influence.weight <= 1.0e-8f) continue;
+            if (std::abs(influence.weight) <= 1.0e-8f) continue;
 
             const glm::mat4& matrix = skinMatrices[static_cast<std::size_t>(influence.jointIndex)];
             const glm::mat3 linear(matrix);
@@ -121,7 +122,7 @@ bool RuntimeMeshDeformer::evaluate(
             weightSum += influence.weight;
         }
 
-        if (!std::isfinite(weightSum) || weightSum <= 1.0e-8f) return false;
+        if (!std::isfinite(weightSum) || std::abs(weightSum) <= 1.0e-8f) return false;
         const float inverseWeight = 1.0f / weightSum;
         outBuffers.positions[vertex] = skinnedPosition * inverseWeight;
         if (!mesh.normals.empty()) {

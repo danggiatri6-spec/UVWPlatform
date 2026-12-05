@@ -416,23 +416,27 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                     }
                 }
                 float totalWeight = 0.0f;
+                bool hasNegativeInfluence = false;
                 for (const auto& [joint, weight] : accumulated) {
                     (void)joint;
                     if (!std::isfinite(weight)) {
                         return fail("MHCLO signed skinning interpolation produced a non-finite joint weight.");
                     }
-                    if (weight < -1e-8f) {
-                        return fail("MHCLO signed barycentric interpolation produces a negative joint influence that the current UVW SkinningData contract cannot represent; refusing lossy clamping.");
-                    }
-                    if (weight > 1e-8f) totalWeight += weight;
+                    totalWeight += weight;
+                    hasNegativeInfluence = hasNegativeInfluence || weight < -1e-8f;
                 }
-                if (!std::isfinite(totalWeight) || totalWeight <= 1e-8f) {
-                    return fail("MHCLO skinning interpolation produced an empty influence set.");
+                if (!std::isfinite(totalWeight) || std::abs(totalWeight) <= 1e-8f ||
+                    std::abs(totalWeight - 1.0f) > 1e-3f) {
+                    return fail("MHCLO affine skinning interpolation does not preserve a normalized total influence.");
                 }
+                clothingSkinning.allowSignedWeights =
+                    clothingSkinning.allowSignedWeights || hasNegativeInfluence;
                 std::vector<uvw::asset::SkinInfluence> interpolated;
                 interpolated.reserve(accumulated.size());
                 for (const auto& [joint, weight] : accumulated) {
-                    if (weight > 1e-8f) interpolated.push_back({joint, weight / totalWeight});
+                    if (std::abs(weight) > 1e-8f) {
+                        interpolated.push_back({joint, weight / totalWeight});
+                    }
                 }
                 std::sort(interpolated.begin(), interpolated.end(),
                     [](const auto& lhs, const auto& rhs) { return lhs.jointIndex < rhs.jointIndex; });
