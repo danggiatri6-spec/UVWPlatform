@@ -578,3 +578,59 @@ TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric wei
     const std::string badWeights = "verts 0\n0 1 2 0.8 0.8 0.0 0 0 0\n0\n0\n";
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(badWeights, asset, 1, 0, "bad", entry, &error));
 }
+
+
+TEST_CASE("AvatarAssetBuilder integrates MHCLO fit, interpolated weights and Body Mask", "[mhclo][builder]") {
+    AvatarAssetBuilder builder;
+    AssetIdentity identity;
+    identity.avatarUuid = "00000000-0000-4000-8000-0000000000c3";
+    identity.schemaVersion = "1.0.0";
+    builder.setIdentity(identity);
+    NativeAvatarManifest manifest;
+    manifest.topologyStandard = "makehuman-hm08-v1";
+    builder.setNativeManifest(manifest);
+
+    MaterialData material;
+    material.name = "Default";
+    builder.addMaterial(material);
+
+    MeshData body;
+    body.name = "BaseBody";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(body);
+
+    MeshData clothing;
+    clothing.name = "Jacket";
+    clothing.positions = {{0,0,0}, {0.5f,0.25f,0}, {1,0,0}};
+    clothing.indices = {0,1,2};
+    clothing.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(clothing);
+
+    const std::string mhclo = R"(name jacket
+verts 0
+0
+0 1 2 0.5 0.25 0.25 0.01 0.02 0.03
+1
+
+delete_verts
+0 - 2
+)";
+    std::string error;
+    REQUIRE(builder.addMhcloClothingBinding(mhclo, 1, 0, "builder_jacket", &error));
+
+    const ImportResult result = builder.build();
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->appearance.entries.size() == 1);
+    REQUIRE(result.asset->appearance.entries[0].clothingFits.size() == 1);
+    REQUIRE(result.asset->appearance.entries[0].hiddenFaceGroups.size() == 1);
+
+    const AvatarInstance instance = AvatarInstance::create(result.asset, &error);
+    REQUIRE(instance.isReady());
+    DeformedMeshBuffers garment;
+    REQUIRE(instance.evaluateClothingDeformedMesh("builder_jacket", 0, garment));
+    REQUIRE(garment.positions.size() == 3);
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+}

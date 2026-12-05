@@ -1,4 +1,5 @@
 #include "uvw/import/AvatarAssetBuilder.hpp"
+#include "uvw/import/MhcloClothingImporter.hpp"
 
 #include <uvw/avatar/CanonicalReferencePose.hpp>
 
@@ -21,6 +22,10 @@ void AvatarAssetBuilder::setMetadata(uvw::asset::AssetMetadata metadata) {
 
 void AvatarAssetBuilder::setSourceProvenance(uvw::asset::SourceProvenance provenance) {
     _asset->sourceProvenance = std::move(provenance);
+}
+
+void AvatarAssetBuilder::setNativeManifest(uvw::asset::NativeAvatarManifest manifest) {
+    _asset->nativeManifest = std::move(manifest);
 }
 
 void AvatarAssetBuilder::setInverseBindMatrices(std::vector<glm::mat4> inverseBindMatrices) {
@@ -81,6 +86,26 @@ void AvatarAssetBuilder::addLogicalExpression(uvw::asset::LogicalExpression expr
 
 void AvatarAssetBuilder::addResource(uvw::asset::ResourceRef resource) {
     _asset->resources.push_back(std::move(resource));
+}
+
+bool AvatarAssetBuilder::addMhcloClothingBinding(
+    std::string_view mhcloText,
+    std::uint32_t clothingMeshIndex,
+    std::uint32_t bodyMeshIndex,
+    std::string itemId,
+    std::string* errorOut) {
+    uvw::asset::AppearanceEntry entry;
+    uvw::asset::SkinningData clothingSkinning;
+    if (!MhcloClothingImporter::buildAppearanceEntry(
+            mhcloText, *_asset, clothingMeshIndex, bodyMeshIndex,
+            std::move(itemId), entry, errorOut, &clothingSkinning)) {
+        return false;
+    }
+    _asset->appearance.entries.push_back(std::move(entry));
+    if (clothingSkinning.vertexCount() > 0) {
+        _asset->skinning.push_back(std::move(clothingSkinning));
+    }
+    return true;
 }
 
 ImportResult AvatarAssetBuilder::build() {
