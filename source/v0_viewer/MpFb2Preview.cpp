@@ -41,6 +41,28 @@ const std::vector<glm::vec2>* selectUv(const MeshData& mesh, std::uint32_t set) 
     }
 }
 
+std::string textureCacheKey(const ResourceRef& resource) {
+    // Resource IDs identify logical slots, not immutable image contents. A SkinPackage
+    // may keep the same skinId while replacing a texture, so include its content identity.
+    std::string key = resource.resourceId;
+    key.push_back('\n');
+    key += resource.uri;
+    key.push_back('\n');
+    key += resource.sha256;
+    key.push_back('\n');
+    key += std::to_string(resource.byteLength);
+    if (resource.sha256.empty() && !resource.embeddedData.empty()) {
+        std::uint64_t hash = 14695981039346656037ull;
+        for (const std::uint8_t byte : resource.embeddedData) {
+            hash ^= byte;
+            hash *= 1099511628211ull;
+        }
+        key.push_back('\n');
+        key += std::to_string(hash);
+    }
+    return key;
+}
+
 } // namespace
 
 bool MpFb2Preview::initialize(const AvatarAsset& asset, const AvatarInstance& avatar, std::string& message) {
@@ -67,10 +89,11 @@ bool MpFb2Preview::initialize(const AvatarAsset& asset, const AvatarInstance& av
 
 GLuint MpFb2Preview::findOrUpload(const ResourceRef& resource) {
     if (resource.resourceId.empty()) return 0;
-    const auto existing = _textures.find(resource.resourceId);
+    const std::string cacheKey = textureCacheKey(resource);
+    const auto existing = _textures.find(cacheKey);
     if (existing != _textures.end()) return existing->second;
     const GLuint texture = uploadImageResource(resource);
-    if (texture != 0) _textures.emplace(resource.resourceId, texture);
+    if (texture != 0) _textures.emplace(cacheKey, texture);
     return texture;
 }
 
