@@ -744,6 +744,10 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     wrongSourceTopo.targetTopology.clear();
     wrongSourceTopo.targetSourceTopology = "hm09";
     REQUIRE_FALSE(applySkinPackage(wrongSourceTopo, inst, &err));
+    SkinPackageManifest wrongSourceVersion = skin;
+    wrongSourceVersion.targetTopology.clear();
+    wrongSourceVersion.targetSourceTopologyVersion = "2.0";
+    REQUIRE_FALSE(applySkinPackage(wrongSourceVersion, inst, &err));
 
     // SaveData preserves activeSkinId
     AvatarSaveData save = inst.exportSaveData();
