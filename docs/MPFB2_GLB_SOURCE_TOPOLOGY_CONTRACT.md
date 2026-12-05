@@ -43,6 +43,12 @@ When HeadMat and BodyMat are exported as separate meshes/primitives, each primit
 
 If Blender/MPFB2 creates multiple primitive vertices from one source vertex, copy the source ID to every duplicate. The attribute must be generated from the source mesh vertex identity before any exporter-side vertex splitting; it must not be reconstructed from position, UV coordinates, or nearest-neighbor matching.
 
+## MHCLO clothing OBJ vertex order
+
+MakeHuman MHCLO vertex-fit records are consumed in the companion clothing OBJ's original source-vertex order. OBJ import may expand that source vertex into multiple UV/normal seam vertices. UVW records both the raw OBJ source vertex count and, for every imported clothing vertex, its original OBJ v index. The importer requires the MHCLO record count to equal the exact source vertex count, then expands each record by the imported clothing mesh's source ID. For example, 489 MHCLO records can correctly populate 572 imported clothing vertices when the additional 83 vertices are seam duplicates. No positional matching or vertex-order guessing is used.
+
+For body fitting, the MHCLO basemesh identifier must match the body's explicit sourceTopologyId. A body source map also requires an exact sourceVertexCount. A weighted three-vertex MHCLO reference must match exactly one actual triangle in the imported body primitive; disconnected vertices, missing source IDs, or ambiguous duplicate triangles are rejected.
+
 ## UVW import behavior
 
 UVW validates accessor type, component type, normalization state, and count against POSITION. It preserves duplicate source IDs. MHCLO fitting uses the source IDs to map source references to imported body vertices and requires all three weighted references to resolve to one actual body triangle. Ambiguous or missing mappings fail closed.
