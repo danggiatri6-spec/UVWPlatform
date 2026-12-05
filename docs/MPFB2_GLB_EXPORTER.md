@@ -68,6 +68,14 @@ MHW sidecar resolver. If clothing is requested without a base GLB, or without
 rig type/body mesh index, the viewer exits with an error rather than silently
 ignoring the garment.
 
+The MHMAT loader validates diffuse RGB, metallic, roughness, and opacity
+factors as finite values in [0, 1]. Referenced texture files must exist; missing
+files fail the garment import instead of producing a silently incomplete
+material. Base color, normal, occlusion, and emission maps populate native
+material slots. Roughness, metallic, bump, specular, displacement, transparency,
+and subsurface map references are retained as MPFB2 material extensions when
+the current preview renderer has no matching native slot.
+
 AvatarAssetBuilder now supports cloning an existing validated AvatarAsset,
 preserving its skeleton, canonical rig, inverse bind matrices, skinning,
 materials, resources, morphs, and metadata before appending clothing. The
