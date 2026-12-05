@@ -189,6 +189,19 @@ class ExportMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(GlbContractError, "JOINTS_0/WEIGHTS_0"):
             validate_skin_contract(doc, ibm_data)
 
+    def test_integer_accessor_supports_topology_above_float_exact_range(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "integer_ids.glb"
+            fixture(p, ids=(0, 1, 2, 0), component=5125)
+            self.assertEqual(inject(p, p, "hm08", "1.0", 0x1000001), 1)
+
+    def test_rejects_source_count_above_uint32_capacity(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "integer_ids.glb"
+            fixture(p, ids=(0, 1, 2, 0), component=5125)
+            with self.assertRaisesRegex(GlbContractError, "UINT32 source-ID capacity"):
+                inject(p, p, "hm08", "1.0", 0x100000001)
+
     def test_rejects_float_topology_above_exact_integer_range(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "test.glb"
