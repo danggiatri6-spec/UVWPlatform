@@ -340,9 +340,9 @@ void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
     oss << " }";
 }
 
-SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov) {
+SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov, std::uint32_t materialUvSet) {
     SkinZoneSpec spec;
-    spec.texCoordSet = ov.texCoordSet;
+    spec.texCoordSet = ov.texCoordSet.value_or(materialUvSet);
     if (ov.baseColorTexture) {
         spec.baseColorUri = ov.baseColorTexture->uri;
         spec.sha256 = ov.baseColorTexture->sha256;
@@ -409,14 +409,14 @@ bool exportSkinPackageFromInstance(
     if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {
             if (ov->baseColorTexture) {
-                pkg.headSkin = zoneFromOverride(*ov);
+                pkg.headSkin = zoneFromOverride(*ov, asset.materials[*headIdx].baseColorTexture.texCoordSet);
             }
         }
     }
     if (const auto bodyIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*bodyIdx)) {
             if (ov->baseColorTexture) {
-                pkg.bodySkin = zoneFromOverride(*ov);
+                pkg.bodySkin = zoneFromOverride(*ov, asset.materials[*bodyIdx].baseColorTexture.texCoordSet);
             }
         }
     }
@@ -488,11 +488,19 @@ bool applySkinPackage(
         return false;
     }
 
-    const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
-    if (skin.headSkin.has_value()) {
-        const auto headMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
-        if (!headMat.has_value()) {
+    const auto headMat = skin.headSkin
+        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin) : std::nullopt;
+    const auto bodyMat = skin.bodySkin
+        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
+
+    // Preflight every zone before mutating instance appearance, so a two-zone package is atomic.
+    if (skin.headSkin) {
+        if (!headMat) {
             if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::HeadSkin slot.";
+            return false;
+        }
+        if (skin.headSkin->baseColorUri.empty()) {
+            if (errorOut) *errorOut = "HeadSkin baseColorUri must not be empty.";
             return false;
         }
         if (skin.headSkin->texCoordSet &&
@@ -500,16 +508,14 @@ bool applySkinPackage(
             if (errorOut) *errorOut = "HeadSkin requests a UV channel not present on its target mesh.";
             return false;
         }
-        if (!target.appearanceState().setSkinOverride(
-                buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
-            if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
+    }
+    if (skin.bodySkin) {
+        if (!bodyMat) {
+            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
             return false;
         }
-    }
-    if (skin.bodySkin.has_value()) {
-        const auto bodyMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
-        if (!bodyMat.has_value()) {
-            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
+        if (skin.bodySkin->baseColorUri.empty()) {
+            if (errorOut) *errorOut = "BodySkin baseColorUri must not be empty.";
             return false;
         }
         if (skin.bodySkin->texCoordSet &&
@@ -517,13 +523,21 @@ bool applySkinPackage(
             if (errorOut) *errorOut = "BodySkin requests a UV channel not present on its target mesh.";
             return false;
         }
-        if (!target.appearanceState().setSkinOverride(
-                buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
-            if (errorOut) *errorOut = "Failed to apply BodySkin override.";
-            return false;
-        }
     }
 
+    const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
+    if (skin.headSkin &&
+        !target.appearanceState().setSkinOverride(
+            buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
+        if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
+        return false;
+    }
+    if (skin.bodySkin &&
+        !target.appearanceState().setSkinOverride(
+            buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
+        if (errorOut) *errorOut = "Failed to apply BodySkin override.";
+        return false;
+    }
     return true;
 }
 
