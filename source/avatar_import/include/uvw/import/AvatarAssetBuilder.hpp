@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <uvw/asset/AvatarAsset.hpp>
@@ -20,6 +21,7 @@ public:
     void setIdentity(uvw::asset::AssetIdentity identity);
     void setMetadata(uvw::asset::AssetMetadata metadata);
     void setSourceProvenance(uvw::asset::SourceProvenance provenance);
+    void setNativeManifest(uvw::asset::NativeAvatarManifest manifest);
     void setInverseBindMatrices(std::vector<glm::mat4> inverseBindMatrices);
 
     uvw::avatar::JointIndex addJoint(
@@ -36,6 +38,15 @@ public:
     void addMorphTarget(uvw::asset::MorphTargetData morphTarget);
     void addLogicalExpression(uvw::asset::LogicalExpression expr);
     void addResource(uvw::asset::ResourceRef resource);
+
+    /// Adds an MHCLO garment fit binding after its clothing/body meshes are present.
+    /// If body SkinningData exists, interpolated clothing SkinningData is attached automatically.
+    [[nodiscard]] bool addMhcloClothingBinding(
+        std::string_view mhcloText,
+        std::uint32_t clothingMeshIndex,
+        std::uint32_t bodyMeshIndex,
+        std::string itemId,
+        std::string* errorOut = nullptr);
 
     [[nodiscard]] ImportResult build();
 
