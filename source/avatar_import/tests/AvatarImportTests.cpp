@@ -998,11 +998,17 @@ TEST_CASE("MHCLO companion resource paths cannot escape their owning directories
         const auto outsideName = "uvw_mhclo_escape_" + suffix;
         {
             std::ofstream outside(temp / outsideName, std::ios::binary);
-            outside << "outside";
+            if (suffix == "obj") {
+                outside << "o Outside\\nv 0 0 0\\nv 1 0 0\\nv 1 1 0\\nv 0 1 0\\nf 1 2 3 4\\n";
+            } else if (suffix == "material") {
+                outside << "name OutsideMaterial\\ndiffuseColor 0.5 0.5 0.5\\n";
+            } else {
+                outside << "placeholder image bytes";
+            }
         }
         {
             std::ofstream obj(root / "garment.obj");
-            obj << "o Garment\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+            obj << "o Garment\\nv 0 0 0\\nv 1 0 0\\nv 1 1 0\\nv 0 1 0\\nf 1 2 3 4\\n";
         }
         if (!materialReference.empty() && materialReference == "garment.mhmat") {
             std::ofstream mhmat(root / "garment.mhmat");
