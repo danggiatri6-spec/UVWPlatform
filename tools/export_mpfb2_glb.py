@@ -127,6 +127,7 @@ def main():
             if not mid: raise GlbContractError(f"{obj.name}.{name} empty morph ID")
             records.append({"name":name,"morphId":mid,"category":category,"defaultWeight":default,"minWeight":minimum,"maxWeight":maximum,"expressionTags":list(tags)})
         morph_metadata[obj.name]=records
+        morph_metadata[obj.data.name]=records
     if morph_metadata: inject_morph_metadata(output,morph_metadata)
     print(f"UVW_EXPORT_OK objects={len(objects)} skinned_nodes={skinned_mesh_nodes} "
           f"primitives={primitive_count} "

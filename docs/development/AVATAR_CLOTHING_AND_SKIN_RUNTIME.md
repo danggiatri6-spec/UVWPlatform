@@ -75,3 +75,12 @@ The import entry rolls back newly appended garment mesh/material/resource/skinni
 ### Current Viewer material coverage
 
 The current Windows MPFB2 preview resolves external file-backed ResourceRefs lazily when a submesh is drawn. Its fixed-function OpenGL path samples only MaterialData base-color textures and applies baseColorFactor. Explicit MHMAT diffuseColor values bypass the semantic-role fallback tint. The current preview does not yet shade normal maps, roughness/metallic maps, AO, emission, or transparent/alpha-blended materials; these values may be imported/preserved in the asset model but must not be described as visually supported until the renderer is upgraded and verified.
+
+### MPFB2 UV0 baseline
+
+Separate HeadSkin and BodySkin images do not require separate UV sets when a
+GLB uses HeadMat/BodyMat material partitions: both materials may address the
+same MakeHuman UV0 layout while sampling different images. The MPFB2 body-bundle
+builder therefore defaults both SkinPackage zones to UV0. UV1/UV2 remain
+supported for assets that explicitly author those channels; applying a package
+with a missing requested channel fails before appearance state changes.

@@ -504,16 +504,25 @@ def validate_morph_contract(doc, binary):
     return total
 
 def inject_morph_metadata(glb_path, metadata_by_mesh):
+    """Attach ordered UVW morph semantics, matching object or mesh datablock names."""
     doc,chunks=read_glb(glb_path); matched=set()
-    for mesh in doc.get("meshes",[]):
-        name=mesh.get("name","")
-        if name not in metadata_by_mesh: continue
-        records=metadata_by_mesh[name]; extras=mesh.setdefault("extras",{}); names=extras.get("targetNames")
+    for mesh_index,mesh in enumerate(doc.get("meshes",[])):
+        candidates={mesh.get("name","")}
+        for node in doc.get("nodes",[]):
+            if node.get("mesh")==mesh_index and isinstance(node.get("name"),str):
+                candidates.add(node["name"])
+        keys=candidates.intersection(metadata_by_mesh)
+        if not keys: continue
+        records=metadata_by_mesh[next(iter(keys))]
+        if any(metadata_by_mesh[key]!=records for key in keys):
+            raise GlbContractError(f"Conflicting Shape Key metadata aliases for mesh {mesh_index}")
+        extras=mesh.setdefault("extras",{}); names=extras.get("targetNames")
         if names is None: names=[r.get("name") for r in records]; extras["targetNames"]=names
-        if not isinstance(names,list) or len(names)!=len(records): raise GlbContractError(f"{name} targetNames count mismatch")
-        if any(r.get("name")!=names[i] for i,r in enumerate(records)): raise GlbContractError(f"{name} shape-key order mismatch")
-        if "uvwMorphTargets" in extras and extras["uvwMorphTargets"]!=records: raise GlbContractError(f"{name} conflicting morph metadata")
-        extras["uvwMorphTargets"]=records; matched.add(name)
+        if not isinstance(names,list) or len(names)!=len(records): raise GlbContractError(f"Mesh {mesh_index} targetNames count mismatch")
+        if any(r.get("name")!=names[i] for i,r in enumerate(records)): raise GlbContractError(f"Mesh {mesh_index} shape-key order mismatch")
+        if "uvwMorphTargets" in extras and extras["uvwMorphTargets"]!=records: raise GlbContractError(f"Mesh {mesh_index} conflicting morph metadata")
+        extras["uvwMorphTargets"]=records
+        matched.update(key for key in keys if metadata_by_mesh[key]==records)
     missing=set(metadata_by_mesh)-matched
     if missing: raise GlbContractError("Exported meshes missing: "+", ".join(sorted(missing)))
     payload=json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode(); payload+=b" "*((-len(payload))%4)

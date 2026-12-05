@@ -93,7 +93,7 @@ def build_manifest(input_path, output_path):
             raise GlbContractError(f"{variant_id} GLB missing uvwSourceTopology metadata")
         if not isinstance(topology_version, str) or not topology_version.strip():
             raise GlbContractError(f"{variant_id} GLB missing uvwSourceTopologyVersion metadata")
-        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0 or count > 0x100000000:
             raise GlbContractError(f"{variant_id} GLB has invalid uvwSourceVertexCount")
         primitive_count = validate(doc, binary, count)
         skinned_nodes = validate_skin_contract(doc, binary)

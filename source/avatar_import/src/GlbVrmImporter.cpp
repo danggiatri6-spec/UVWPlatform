@@ -1069,6 +1069,24 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     const auto* targetNames = extras ? extras->get("targetNames") : nullptr;
                     const auto* targetMetadata = extras ? extras->get("uvwMorphTargets") : nullptr;
                     const auto& targetArray = std::get<JsonArray>(targets->data);
+                    if (targetNames && (!targetNames->isArray() ||
+                        std::get<JsonArray>(targetNames->data).size() != targetArray.size())) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-11",
+                            "targetNames count must match glTF morph target count."});
+                        return fail;
+                    }
+                    if (meshWeights && (!meshWeights->isArray() ||
+                        std::get<JsonArray>(meshWeights->data).size() != targetArray.size())) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-12",
+                            "Mesh default morph weights count must match morph target count."});
+                        return fail;
+                    }
+                    if (nodeWeightsOverride && (!nodeWeightsOverride->isArray() ||
+                        std::get<JsonArray>(nodeWeightsOverride->data).size() != targetArray.size())) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-13",
+                            "Node morph weight override count must match morph target count."});
+                        return fail;
+                    }
                     if (targetMetadata && (!targetMetadata->isArray() ||
                         std::get<JsonArray>(targetMetadata->data).size() != targetArray.size())) {
                         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-01","uvwMorphTargets count must match glTF morph target count."});
