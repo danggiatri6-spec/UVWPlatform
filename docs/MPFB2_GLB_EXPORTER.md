@@ -8,6 +8,9 @@ For one selected mesh without unsupported modifiers, the script initializes
 the POINT-domain integer attribute _UVW_SOURCE_VERTEX_ID from the authoritative
 pre-modifier mesh vertex indices. Multiple selected objects must already carry the same
 source-ID namespace. The exporter never assumes independent local indices match.
+When IDs are initialized automatically, the selected authoritative mesh vertex
+count must exactly equal --source-vertex-count; an existing pre-authored ID map
+may represent a surviving subset after the approved MASK modifier.
 The initial audited allowlist is intentionally narrow: only ARMATURE and
 deletion-only MASK modifiers are accepted. Every other modifier is rejected
 until its topology-preservation behavior has been explicitly reviewed and
