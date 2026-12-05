@@ -7,6 +7,7 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <unordered_set>
 
 namespace uvw::runtime::avatar {
 
@@ -125,9 +126,10 @@ public:
     bool parseZone(SkinZoneSpec& out) {
         if (!consume('{')) return false;
         if (consume('}')) return true;
+        std::unordered_set<std::string> keys;
         while (true) {
             std::string k;
-            if (!parseString(k) || !consume(':')) return false;
+            if (!parseString(k) || !keys.insert(k).second || !consume(':')) return false;
             if (k == "baseColorUri") {
                 if (!parseString(out.baseColorUri)) return false;
             } else if (k == "mediaType") {
@@ -265,10 +267,11 @@ bool parseSkinPackageJson(
     }
 
     bool zonesSeen = false;
+    std::unordered_set<std::string> rootKeys;
     if (!cur.peek('}')) {
         while (true) {
             std::string key;
-            if (!cur.parseString(key) || !cur.consume(':')) {
+            if (!cur.parseString(key) || !rootKeys.insert(key).second || !cur.consume(':')) {
                 if (errorOut) *errorOut = "Malformed key/colon in SkinPackage JSON.";
                 return false;
             }
@@ -300,10 +303,14 @@ bool parseSkinPackageJson(
                 }
                 bool headSeen = false;
                 bool bodySeen = false;
+                std::unordered_set<std::string> zoneKeys;
                 if (!cur.peek('}')) {
                     while (true) {
                         std::string zoneName;
-                        if (!cur.parseString(zoneName) || !cur.consume(':')) return false;
+                        if (!cur.parseString(zoneName) || !zoneKeys.insert(zoneName).second || !cur.consume(':')) {
+                            if (errorOut) *errorOut = "SkinPackage contains a duplicate or malformed zone key.";
+                            return false;
+                        }
                         if (zoneName == "HeadSkin") {
                             if (headSeen) {
                                 if (errorOut) *errorOut = "SkinPackage contains duplicate HeadSkin zones.";
