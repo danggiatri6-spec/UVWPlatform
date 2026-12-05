@@ -467,7 +467,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         const auto values = readArguments(key);
         return values.empty() ? std::string{} : values.front();
     };
-    const std::string captureDir = readArgument("--verify-screenshots");
+    const std::string captureDirArg = readArgument("--capture-dir");
+    const std::string captureDir = captureDirArg.empty() ? readArgument("--verify-screenshots") : captureDirArg;
     const std::string glbPath = readArgument("--glb");
     const std::string skinPackagePath = readArgument("--skin-package");
     const std::vector<std::string> mhcloPaths = readArguments("--mhclo");
