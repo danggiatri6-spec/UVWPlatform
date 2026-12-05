@@ -80,7 +80,7 @@ def resolve_source_accessor(doc, binary, index):
     stride = int(view.get("byteStride", width))
     start = int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
     end = start + (count - 1) * stride + width
-    if count <= 0 or stride < width or stride % width or end > len(binary) or end > int(view.get("byteOffset", 0)) + int(view.get("byteLength", 0)):
+    if count <= 0 or stride < width or stride % width or start < int(view.get("byteOffset", 0)) or end > len(binary) or end > int(view.get("byteOffset", 0)) + int(view.get("byteLength", 0)):
         raise GlbContractError("Source-ID accessor exceeds bufferView or has invalid stride/count")
     return component, count, stride, start
 
