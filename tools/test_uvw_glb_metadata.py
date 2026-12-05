@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from uvw_glb_metadata import (
-    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate, read_glb, get_binary, resolve_source_accessor
+    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate, read_glb, get_binary, resolve_source_accessor, validate_skin_contract
 )
 
 
@@ -123,6 +123,50 @@ class ExportMetadataTests(unittest.TestCase):
                "bufferViews": [{"byteOffset": 0, "byteLength": 4}]}
         with self.assertRaisesRegex(GlbContractError, "count"):
             validate(doc, bytes(4), 3)
+
+
+    def test_skin_contract_accepts_complete_skinned_mesh(self):
+        doc = {
+            "skins": [{"joints": [1], "inverseBindMatrices": 0}],
+            "nodes": [{"mesh": 0, "skin": 0}, {"name": "root"}],
+            "meshes": [{"primitives": [{"attributes": {
+                "POSITION": 1, "JOINTS_0": 2, "WEIGHTS_0": 3
+            }}]}],
+            "accessors": [
+                {"componentType": 5126, "type": "MAT4", "count": 1},
+                {"componentType": 5126, "type": "VEC3", "count": 3},
+                {"componentType": 5123, "type": "VEC4", "count": 3},
+                {"componentType": 5126, "type": "VEC4", "count": 3},
+            ],
+        }
+        self.assertEqual(validate_skin_contract(doc, b""), 1)
+
+    def test_skin_contract_rejects_missing_skin(self):
+        doc = {"nodes": [{"mesh": 0}], "meshes": [{"primitives": []}]}
+        with self.assertRaisesRegex(GlbContractError, "no glTF skins"):
+            validate_skin_contract(doc, b"")
+
+    def test_skin_contract_rejects_missing_joint_weights(self):
+        doc = {
+            "skins": [{"joints": [1], "inverseBindMatrices": 0}],
+            "nodes": [{"mesh": 0, "skin": 0}, {"name": "root"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 1, "JOINTS_0": 2}}]}],
+            "accessors": [
+                {"componentType": 5126, "type": "MAT4", "count": 1},
+                {"componentType": 5126, "type": "VEC3", "count": 3},
+                {"componentType": 5123, "type": "VEC4", "count": 3},
+            ],
+        }
+        with self.assertRaisesRegex(GlbContractError, "JOINTS_0/WEIGHTS_0"):
+            validate_skin_contract(doc, b"")
+
+    def test_rejects_float_topology_above_exact_integer_range(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, ids=(0, 1, 2, 0), component=5126)
+            with self.assertRaisesRegex(GlbContractError, "below 2\^24"):
+                inject(p, p, "hm08", "1.0", 0x1000001)
+
 
 
 if __name__ == "__main__":
