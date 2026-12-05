@@ -513,7 +513,8 @@ def validate_morph_contract(doc, binary):
                     if lo>hi or d<lo or d>hi: raise GlbContractError("Morph metadata has invalid weight range")
                     tags=item.get("expressionTags",[])
                     if not isinstance(tags,list) or any(not isinstance(t,str) or not t for t in tags): raise GlbContractError("Morph expressionTags invalid")
-                    signature=(item.get("name"),cat,d,lo,hi,tuple(tags))
+                    effective_name=item.get("name", names[target_index] if names is not None else None)
+                    signature=(effective_name,cat,d,lo,hi,tuple(tags))
                     if mid in seen:
                         previous_signature, mesh_indices = seen[mid]
                         if mi in mesh_indices or previous_signature != signature:
