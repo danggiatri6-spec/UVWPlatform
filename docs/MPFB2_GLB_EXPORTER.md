@@ -36,8 +36,9 @@ metadata, it validates that the GLB contains skins, joint nodes, FLOAT MAT4
 inverse-bind matrices with matching counts, and JOINTS_0 / WEIGHTS_0 VEC4
 attributes matching each skinned primitive's POSITION count. The validator
 also reads the binary JOINTS_0 / WEIGHTS_0 payloads, checks joint indices against
-the skin's joint table, and rejects negative, non-finite, or zero-total vertex
-weights. Every node using a source-topology mesh must reference a skin. A
+the skin's joint table, verifies finite inverse-bind matrices, and rejects
+negative, non-finite, zero-total, or materially non-normalized vertex weights.
+Every node using a source-topology mesh must reference a skin. A
 structurally valid GLB without real skinning is rejected.
 
 The FLOAT-to-UINT32 bridge is deliberately limited to source counts at or below
