@@ -51,6 +51,14 @@ class ExportMetadataTests(unittest.TestCase):
             self.assertEqual(doc["meshes"][0]["extras"], expected)
             self.assertEqual(doc["meshes"][0]["primitives"][0]["extras"], expected)
 
+    def test_rejects_conflicting_existing_metadata(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p)
+            inject(p, p, "hm08", "1.0", 3)
+            with self.assertRaisesRegex(GlbContractError, "Conflicting uvwSourceTopology"):
+                inject(p, p, "hm09", "1.0", 3)
+
     def test_unsigned_component_widths(self):
         for component in (5121, 5123, 5125):
             with self.subTest(component=component), tempfile.TemporaryDirectory() as d:
