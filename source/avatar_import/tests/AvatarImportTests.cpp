@@ -509,6 +509,15 @@ TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body
     clothing.submeshes = {SubmeshRange{0,3,0}};
     clothing.recomputeBoundingBox();
     asset.meshes = {body, clothing};
+    SkinningData bodySkinning;
+    bodySkinning.meshIndex = 0;
+    const SkinInfluence bodyInf0[] = {{0, 1.0f}};
+    const SkinInfluence bodyInf1[] = {{1, 1.0f}};
+    const SkinInfluence bodyInf2[] = {{2, 1.0f}};
+    bodySkinning.addVertexInfluences(bodyInf0);
+    bodySkinning.addVertexInfluences(bodyInf1);
+    bodySkinning.addVertexInfluences(bodyInf2);
+    asset.skinning.push_back(bodySkinning);
 
     const std::string mhclo = R"(name jacket
 verts 0
@@ -520,14 +529,26 @@ delete_verts
 0 - 2
 )";
     AppearanceEntry entry;
+    SkinningData clothingSkinning;
     std::string error;
-    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(mhclo, asset, 1, 0, "jacket_01", entry, &error));
+    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "jacket_01", entry, &error, &clothingSkinning));
     REQUIRE(entry.itemId == "jacket_01");
     REQUIRE(entry.meshIndices == std::vector<std::uint32_t>{1});
     REQUIRE(entry.clothingFits.size() == 1);
     REQUIRE(entry.clothingFits[0].vertexFits.size() == 3);
     REQUIRE(entry.clothingFits[0].targetTopologyId == "makehuman-hm08-v1");
     REQUIRE(entry.clothingFits[0].targetTopologyFingerprint == asset.meshes[0].topologyFingerprint());
+    REQUIRE(clothingSkinning.meshIndex == 1);
+    REQUIRE(clothingSkinning.vertexCount() == 3);
+    const auto interpolated = clothingSkinning.vertexInfluences(1);
+    REQUIRE(interpolated.size() == 3);
+    REQUIRE(interpolated[0].jointIndex == 0);
+    REQUIRE_THAT(interpolated[0].weight, WithinAbs(0.5f, 1e-5f));
+    REQUIRE(interpolated[1].jointIndex == 1);
+    REQUIRE_THAT(interpolated[1].weight, WithinAbs(0.25f, 1e-5f));
+    REQUIRE(interpolated[2].jointIndex == 2);
+    REQUIRE_THAT(interpolated[2].weight, WithinAbs(0.25f, 1e-5f));
     REQUIRE(entry.clothingFits[0].vertexFits[1].hasSurfaceFrameOffset);
     expectVec3Near(entry.clothingFits[0].vertexFits[1].surfaceFrameOffset, glm::vec3{0.01f,0.02f,0.03f});
     REQUIRE(entry.hiddenFaceGroups.size() == 1);

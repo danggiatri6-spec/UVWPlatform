@@ -19,7 +19,8 @@ public:
         std::uint32_t bodyMeshIndex,
         std::string itemId,
         uvw::asset::AppearanceEntry& outEntry,
-        std::string* errorOut = nullptr);
+        std::string* errorOut = nullptr,
+        uvw::asset::SkinningData* outClothingSkinning = nullptr);
 };
 
 } // namespace uvw::import

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <sstream>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -82,7 +83,8 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     std::uint32_t bodyMeshIndex,
     std::string itemId,
     uvw::asset::AppearanceEntry& outEntry,
-    std::string* errorOut) {
+    std::string* errorOut,
+    uvw::asset::SkinningData* outClothingSkinning) {
     const auto fail = [&](std::string message) {
         if (errorOut) *errorOut = std::move(message);
         return false;
@@ -251,6 +253,57 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     fit.targetIndexCount = static_cast<std::uint32_t>(bodyMesh.indices.size());
     fit.targetTopologyFingerprint = bodyMesh.topologyFingerprint();
     entry.clothingFits.push_back(std::move(fit));
+
+    if (outClothingSkinning) {
+        *outClothingSkinning = {};
+        const uvw::asset::SkinningData* bodySkinning = nullptr;
+        for (const auto& candidate : avatar.skinning) {
+            if (candidate.meshIndex != bodyMeshIndex) continue;
+            if (bodySkinning) return fail("MHCLO body mesh has ambiguous duplicate SkinningData bindings.");
+            bodySkinning = &candidate;
+        }
+        if (bodySkinning) {
+            if (bodySkinning->vertexCount() != bodyMesh.vertexCount()) {
+                return fail("MHCLO body SkinningData vertex count does not match the body mesh.");
+            }
+            uvw::asset::SkinningData clothingSkinning;
+            clothingSkinning.meshIndex = clothingMeshIndex;
+            clothingSkinning.inverseBindMatrices = bodySkinning->inverseBindMatrices;
+            for (const auto& vertexFit : entry.clothingFits.front().vertexFits) {
+                std::unordered_map<uvw::avatar::JointIndex, float> accumulated;
+                for (std::size_t corner = 0; corner < 3; ++corner) {
+                    const float barycentric = vertexFit.weights[corner];
+                    if (barycentric <= 1e-8f) continue;
+                    const auto influences = bodySkinning->vertexInfluences(vertexFit.bodyVertexIndices[corner]);
+                    if (influences.empty()) return fail("MHCLO body vertex has no skinning influences.");
+                    for (const auto& influence : influences) {
+                        if (influence.jointIndex < 0 || !std::isfinite(influence.weight) || influence.weight < 0.0f) {
+                            return fail("MHCLO body SkinningData contains an invalid influence.");
+                        }
+                        accumulated[influence.jointIndex] += barycentric * influence.weight;
+                    }
+                }
+                float totalWeight = 0.0f;
+                for (const auto& [joint, weight] : accumulated) {
+                    (void)joint;
+                    if (std::isfinite(weight) && weight > 1e-8f) totalWeight += weight;
+                }
+                if (!std::isfinite(totalWeight) || totalWeight <= 1e-8f) {
+                    return fail("MHCLO skinning interpolation produced an empty influence set.");
+                }
+                std::vector<uvw::asset::SkinInfluence> interpolated;
+                interpolated.reserve(accumulated.size());
+                for (const auto& [joint, weight] : accumulated) {
+                    if (weight > 1e-8f) interpolated.push_back({joint, weight / totalWeight});
+                }
+                std::sort(interpolated.begin(), interpolated.end(),
+                    [](const auto& lhs, const auto& rhs) { return lhs.jointIndex < rhs.jointIndex; });
+                clothingSkinning.addVertexInfluences(
+                    std::span<const uvw::asset::SkinInfluence>(interpolated.data(), interpolated.size()));
+            }
+            *outClothingSkinning = std::move(clothingSkinning);
+        }
+    }
 
     if (sawDeleteVertices && !deletedVertices.empty()) {
         std::vector<std::uint8_t> hidden(bodyMesh.vertexCount(), 0u);
