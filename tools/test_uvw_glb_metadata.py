@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from uvw_glb_metadata import (
-    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate
+    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate, read_glb, get_binary, resolve_source_accessor
 )
 
 
 def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False):
-    width, fmt = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I")}[component]
+    width, fmt = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I"), 5126: (4, "<f")}[component]
     pos = bytes(len(ids) * 12)
     src = b"".join(struct.pack(fmt, x) for x in ids)
     binary = pos + src
@@ -65,6 +65,34 @@ class ExportMetadataTests(unittest.TestCase):
                 p = Path(d) / "test.glb"
                 fixture(p, component=component)
                 self.assertEqual(inject(p, p, "hm08", "1.0", 3), 1)
+
+    def test_converts_exact_blender_float_ids_to_uint32(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, ids=(0, 1, 2, 0), component=5126)
+            self.assertEqual(inject(p, p, "hm08", "1.0", 3), 1)
+            doc, chunks = read_glb(p)
+            binary = get_binary(doc, chunks)
+            component, count, stride, start = resolve_source_accessor(doc, binary, 1)
+            self.assertEqual(component, 5125)
+            self.assertEqual(count, 4)
+            values = [struct.unpack_from("<I", binary, start + i * stride)[0]
+                      for i in range(count)]
+            self.assertEqual(values, [0, 1, 2, 0])
+
+    def test_rejects_fractional_blender_float_ids(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, ids=(0.0, 1.5, 2.0, 0.0), component=5126)
+            with self.assertRaisesRegex(GlbContractError, "exact in-range"):
+                inject(p, p, "hm08", "1.0", 3)
+
+    def test_rejects_nonfinite_blender_float_ids(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, ids=(0.0, float("nan"), 2.0, 0.0), component=5126)
+            with self.assertRaisesRegex(GlbContractError, "exact in-range"):
+                inject(p, p, "hm08", "1.0", 3)
 
     def test_rejects_out_of_range_id(self):
         with tempfile.TemporaryDirectory() as d:
