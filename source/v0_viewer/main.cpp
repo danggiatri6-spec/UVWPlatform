@@ -146,6 +146,37 @@ void logEvent(std::ofstream& logFile, const char* eventName) {
     }
 }
 
+bool resolveSkinPackageUri(std::string& uri, const std::filesystem::path& packageDirectory,
+                           std::string& errorOut) {
+    if (uri.empty() || uri.find("://") != std::string::npos) return true;
+    std::filesystem::path resourcePath = std::filesystem::u8path(uri);
+    if (resourcePath.is_relative()) resourcePath = packageDirectory / resourcePath;
+    std::error_code ec;
+    resourcePath = std::filesystem::absolute(resourcePath, ec).lexically_normal();
+    if (ec || !std::filesystem::is_regular_file(resourcePath, ec) || ec) {
+        errorOut = "SkinPackage image resource does not exist: " + uri;
+        return false;
+    }
+    const auto utf8 = resourcePath.u8string();
+    uri.assign(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+    return true;
+}
+
+bool resolveSkinPackagePaths(SkinPackageManifest& skin,
+                             const std::filesystem::path& packageFile,
+                             std::string& errorOut) {
+    const auto directory = packageFile.has_parent_path()
+        ? std::filesystem::absolute(packageFile.parent_path()).lexically_normal()
+        : std::filesystem::current_path();
+    const auto resolveZone = [&](std::optional<SkinZoneSpec>& zone) {
+        if (!zone) return true;
+        return resolveSkinPackageUri(zone->baseColorUri, directory, errorOut) &&
+               resolveSkinPackageUri(zone->normalUri, directory, errorOut) &&
+               resolveSkinPackageUri(zone->metallicRoughnessUri, directory, errorOut);
+    };
+    return resolveZone(skin.headSkin) && resolveZone(skin.bodySkin);
+}
+
 void renderFrame(
     const AvatarInstance& avatar,
     const AnimationGraphPlayer& player,
@@ -409,6 +440,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     const std::string clothingRigType = readArgument("--rig-type");
     const std::string bodyMeshIndexText = readArgument("--body-mesh-index");
     const std::string clothingItemIdArg = readArgument("--clothing-item-id");
+    if (!skinPackagePath.empty() && glbPath.empty()) return 11;
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
@@ -559,6 +591,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             uvw::runtime::avatar::SkinPackageManifest skinPackage;
             std::string skinError;
             if (!uvw::runtime::avatar::loadSkinPackageFromFile(skinPackagePath, skinPackage, &skinError) ||
+                !resolveSkinPackagePaths(skinPackage, std::filesystem::u8path(skinPackagePath), skinError) ||
                 !uvw::runtime::avatar::applySkinPackage(skinPackage, avatar, &skinError)) {
                 if (logFile.is_open()) logFile << "SkinPackageApplyFailed: " << skinError << "\n";
                 return 7;

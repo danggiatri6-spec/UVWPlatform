@@ -88,3 +88,16 @@ The package uses `targetSourceTopology`, not `targetTopology`: the former
 identifies the imported MPFB2 source mesh family (for example `hm08`), while
 the latter remains reserved for a UVW native topology standard. This prevents
 confusing an import-stage source ID with the UVW runtime topology namespace.
+
+## Viewer launch
+
+The V0 Viewer accepts `--skin-package` together with `--glb`. SkinPackage
+texture paths are resolved relative to the package JSON file, not the process
+working directory, and every referenced local image must exist before the
+package is applied. This keeps a released bundle usable when launched from a
+different working directory. For example:
+
+    uvw_v0_viewer.exe --glb "release/female/body.glb" --skin-package "release/uvw_skin_female_base.json"
+
+The skin package's source-topology binding is checked against the imported GLB
+mesh before the runtime appearance override is accepted.
