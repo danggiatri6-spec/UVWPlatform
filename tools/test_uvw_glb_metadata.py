@@ -132,14 +132,20 @@ class ExportMetadataTests(unittest.TestCase):
             "meshes": [{"primitives": [{"attributes": {
                 "POSITION": 1, "JOINTS_0": 2, "WEIGHTS_0": 3
             }}]}],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": 24},
+                {"buffer": 0, "byteOffset": 24, "byteLength": 48},
+            ],
             "accessors": [
                 {"componentType": 5126, "type": "MAT4", "count": 1},
                 {"componentType": 5126, "type": "VEC3", "count": 3},
-                {"componentType": 5123, "type": "VEC4", "count": 3},
-                {"componentType": 5126, "type": "VEC4", "count": 3},
+                {"bufferView": 0, "componentType": 5123, "type": "VEC4", "count": 3},
+                {"bufferView": 1, "componentType": 5126, "type": "VEC4", "count": 3},
             ],
         }
-        self.assertEqual(validate_skin_contract(doc, b""), 1)
+        joint_data = struct.pack("<12H", *([0] * 12))
+        weight_data = struct.pack("<12f", *([1.0, 0.0, 0.0, 0.0] * 3))
+        self.assertEqual(validate_skin_contract(doc, joint_data + weight_data), 1)
 
     def test_skin_contract_rejects_missing_skin(self):
         doc = {"nodes": [{"mesh": 0}], "meshes": [{"primitives": []}]}
