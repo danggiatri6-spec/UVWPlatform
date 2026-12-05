@@ -67,6 +67,16 @@ The Builder accepts either one MHW JSON document or an ordered span of documents
 
 ### Companion OBJ and MHMAT import
 
+File-backed MHCLO references are constrained to their owning asset directory.
+The MHCLO `obj_file` and `material` entries must be relative paths contained
+inside the MHCLO directory; MHMAT texture references must be relative paths
+contained inside the MHMAT directory. Resolution uses canonical filesystem
+paths, so both lexical traversal (for example `../outside.obj`) and symlink
+redirection outside the bundle are rejected. Referenced targets must exist as
+regular files. A rejected reference leaves the Builder's existing meshes,
+materials, resources, skinning and appearance entries unchanged, and does not
+publish a garment mesh index.
+
 The new `addMhcloClothingAssetFromFiles()` entry reads the `obj_file` and optional `material` keys relative to the MHCLO directory, imports the companion OBJ, appends its mesh and material data to the existing AvatarAsset, then applies MHCLO fitting and ordered MHW sidecars. The caller supplies only the existing body mesh index; the builder allocates the garment mesh index.
 
 The MHMAT bridge maps a bounded PBR subset into UVW MaterialData: diffuseColor, metallic, roughness, opacity, transparency, backfaceCull, diffuse/base-color, normal, AO and emission texture references. MPFB2's separate roughness and metallic map paths are retained in material extension metadata because UVW currently exposes a single packed metallic-roughness texture slot; they are not falsely treated as a packed texture. Texture paths remain external ResourceRefs relative to the MHMAT directory; image decoding and GPU upload remain the resource/render backend's responsibility. MHMAT shader-only settings, SSS controls, bump/displacement and material blending are not yet represented by the UVW MaterialData model. When MHMAT is declared, it is applied to all OBJ submeshes for that MHCLO; without it, OBJ usemtl groups and their material names are retained.
