@@ -73,11 +73,11 @@ public:
             case '"': out += '"'; break;
             case '\\': out += '\\'; break;
             case '/': out += '/'; break;
-            case 'b': out += '\\b'; break;
-            case 'f': out += '\\f'; break;
-            case 'n': out += '\\n'; break;
-            case 'r': out += '\\r'; break;
-            case 't': out += '\\t'; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'n': out += '\n'; break;
+            case 'r': out += '\r'; break;
+            case 't': out += '\t'; break;
             case 'u': {
                 std::uint32_t codePoint = 0;
                 if (!parseHex4(codePoint)) return false;
