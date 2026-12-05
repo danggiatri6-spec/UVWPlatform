@@ -3,9 +3,9 @@ from __future__ import annotations
 import argparse, hashlib, json, os, struct, sys, tempfile
 from pathlib import Path
 try:
-    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract, count_semantic_morph_sliders
+    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract, count_semantic_morph_sliders, validate_skin_uv_contract, collect_semantic_morphs
 except ImportError:
-    from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
+    from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract, count_semantic_morph_sliders, validate_skin_uv_contract, collect_semantic_morphs
 
 INPUT_FORMAT = "uvw-mpfb2-body-bundle-input-v1"
 OUTPUT_FORMAT = "uvw-mpfb2-body-bundle-v1"
@@ -99,6 +99,7 @@ def build_manifest(input_path, output_path):
         by_id[key] = item
     if set(by_id) != set(VARIANTS): raise GlbContractError("Bundle requires female and male variants")
     records = []
+    morph_definitions_by_gender = {}
     for variant_id in VARIANTS:
         item = by_id[variant_id]
         glb_path, glb_rel = safe_file(root, item.get("glb"), f"{variant_id}.glb")
@@ -117,18 +118,16 @@ def build_manifest(input_path, output_path):
         skinned_nodes = validate_skin_contract(doc, binary)
         morph_target_bindings = validate_morph_contract(doc, binary)
         semantic_morph_sliders = count_semantic_morph_sliders(doc)
+        morph_definitions_by_gender[variant_id] = collect_semantic_morphs(doc)
+        head_uv = item.get("head_tex_coord_set", 0)
+        body_uv = item.get("body_tex_coord_set", 0)
+        uv_contract = validate_skin_uv_contract(doc, binary, head_uv, body_uv)
         skin = {}
         for zone in ("head_skin", "body_skin"):
             path, stored = safe_file(root, item.get(zone), f"{variant_id}.{zone}")
             record = inspect_texture(path, f"{variant_id}.{zone}")
             record["path"] = stored
             skin[zone] = record
-        head_uv = item.get("head_tex_coord_set", 0)
-        body_uv = item.get("body_tex_coord_set", 0)
-        if isinstance(head_uv, bool) or not isinstance(head_uv, int) or head_uv not in (0, 1, 2):
-            raise GlbContractError(f"{variant_id} head_tex_coord_set must be 0, 1, or 2")
-        if isinstance(body_uv, bool) or not isinstance(body_uv, int) or body_uv not in (0, 1, 2):
-            raise GlbContractError(f"{variant_id} body_tex_coord_set must be 0, 1, or 2")
         skin_package = {
             "format": "uvw-skin-override-v1", "layout": "two-part",
             "skinId": str(item.get("skin_id") or f"mpfb2_{variant_id}_base"),
@@ -150,13 +149,24 @@ def build_manifest(input_path, output_path):
             "topology": {"id": topology_id, "version": topology_version, "source_vertex_count": count},
             "glb": asset_record(root, glb_rel, f"{variant_id}.glb"), "skin": skin,
             "skin_package": skin_package,
+            "uv_contract": uv_contract,
             "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes,
                            "morph_target_bindings": morph_target_bindings,
                            "semantic_morph_sliders": semantic_morph_sliders},
         })
+    female_morphs = morph_definitions_by_gender["female"]
+    male_morphs = morph_definitions_by_gender["male"]
+    shared_morph_sliders = []
+    for morph_id in sorted(set(female_morphs).intersection(male_morphs)):
+        if female_morphs[morph_id] != male_morphs[morph_id]:
+            raise GlbContractError(f"Shared male/female morph ID {morph_id!r} has incompatible slider semantics")
+        shared_morph_sliders.append(female_morphs[morph_id])
     manifest = {"format": OUTPUT_FORMAT, "version": 1, "texture_max_dimension": MAX_TEXTURE_DIMENSION,
-                "texture_layout": "separate-head-and-body", "variants": records}
+                "texture_layout": "separate-head-and-body", "shared_morph_sliders": shared_morph_sliders,
+                "variants": records}
     output_path = output_path.resolve()
+    if output_path == input_path:
+        raise GlbContractError("Manifest output must not overwrite the bundle input JSON")
     if output_path.parent != root.resolve():
         raise GlbContractError("Manifest output must be in the bundle input directory so SkinPackage relative paths remain portable")
     # Sidecars are written first; the bundle manifest is the release marker.

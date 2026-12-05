@@ -571,3 +571,103 @@ def inject_morph_metadata(glb_path, metadata_by_mesh):
         tmp.write_bytes(out); checked,cs=read_glb(tmp); validate_morph_contract(checked,get_binary(checked,cs)); os.replace(tmp,dst)
     finally:
         if tmp.exists(): tmp.unlink()
+
+
+def _validate_texcoord_accessor(doc, binary, accessor_index, position_count, label):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    if not isinstance(accessor_index, int) or isinstance(accessor_index, bool) or not 0 <= accessor_index < len(accessors):
+        raise GlbContractError(f"{label} references an invalid accessor")
+    accessor = accessors[accessor_index]
+    component, normalized = accessor.get("componentType"), accessor.get("normalized", False)
+    if accessor.get("type") != "VEC2" or component not in (5121, 5123, 5126):
+        raise GlbContractError(f"{label} must be FLOAT/normalized-UNSIGNED VEC2")
+    if (component == 5126 and normalized) or (component in (5121, 5123) and not normalized):
+        raise GlbContractError(f"{label} has an invalid normalized flag")
+    if int(accessor.get("count", 0)) != position_count:
+        raise GlbContractError(f"{label} count does not match POSITION")
+    if "bufferView" not in accessor or "sparse" in accessor:
+        raise GlbContractError(f"{label} sparse or implicit accessor is unsupported")
+    view_index = int(accessor["bufferView"])
+    if not 0 <= view_index < len(views):
+        raise GlbContractError(f"{label} references an invalid bufferView")
+    view = views[view_index]
+    if int(view.get("buffer", 0)) != 0:
+        raise GlbContractError(f"{label} must use embedded buffer 0")
+    width = {5121: 1, 5123: 2, 5126: 4}[component]
+    size = width * 2
+    view_start, view_length = int(view.get("byteOffset", 0)), int(view.get("byteLength", 0))
+    start = view_start + int(accessor.get("byteOffset", 0))
+    stride = int(view.get("byteStride", size))
+    end = start + (position_count - 1) * stride + size
+    if (view_start < 0 or view_length <= 0 or start < view_start or stride < size or
+            stride % width or start % width or end > view_start + view_length or end > len(binary)):
+        raise GlbContractError(f"{label} exceeds bufferView or has invalid stride")
+    fmt = "<2f" if component == 5126 else ("<2B" if component == 5121 else "<2H")
+    for vertex in range(position_count):
+        if any(not math.isfinite(float(v)) for v in struct.unpack_from(fmt, binary, start + vertex * stride)):
+            raise GlbContractError(f"{label} contains non-finite coordinates")
+
+
+def validate_skin_uv_contract(doc, binary, head_uv_set=0, body_uv_set=0):
+    """Verify HeadMat/BodyMat roles and each primitive's requested UV channel."""
+    roles = {"head": [], "body": []}
+    for index, material in enumerate(doc.get("materials", [])):
+        name = str(material.get("name", "")).lower()
+        if "headmat" in name or "headskin" in name: roles["head"].append(index)
+        if "bodymat" in name or "bodyskin" in name: roles["body"].append(index)
+    for role in ("head", "body"):
+        if len(roles[role]) != 1:
+            raise GlbContractError(f"Expected exactly one {role.title()}Skin material role; found {len(roles[role])}")
+    result = {}
+    for role, uv_set in (("head", head_uv_set), ("body", body_uv_set)):
+        if isinstance(uv_set, bool) or not isinstance(uv_set, int) or uv_set not in (0, 1, 2):
+            raise GlbContractError(f"{role}_tex_coord_set must be 0, 1, or 2")
+        material_index, semantic, uses = roles[role][0], f"TEXCOORD_{uv_set}", 0
+        for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+            for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+                if int(primitive.get("material", 0)) != material_index: continue
+                uses += 1
+                attrs = primitive.get("attributes", {})
+                if semantic not in attrs:
+                    raise GlbContractError(f"{role.title()}Skin mesh {mesh_index} primitive {primitive_index} lacks {semantic}")
+                accessors = doc.get("accessors", [])
+                pos = attrs.get("POSITION", -1)
+                if not isinstance(pos, int) or not 0 <= pos < len(accessors):
+                    raise GlbContractError(f"{role.title()}Skin primitive has invalid POSITION")
+                _validate_texcoord_accessor(doc, binary, attrs[semantic],
+                    int(accessors[pos].get("count", 0)), f"{role.title()}Skin {semantic}")
+        if uses == 0:
+            raise GlbContractError(f"{role.title()}Skin material is not used by any mesh primitive")
+        result[role] = {"material_index": material_index, "tex_coord_set": uv_set, "primitive_count": uses}
+    return result
+
+
+def collect_semantic_morphs(doc):
+    """Return one canonical semantic definition per stable slider ID."""
+    definitions = {}
+    for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+        extras = mesh.get("extras", {})
+        target_count = max((len(p.get("targets", [])) for p in mesh.get("primitives", [])), default=0)
+        metadata, names = extras.get("uvwMorphTargets"), extras.get("targetNames")
+        if target_count and (not isinstance(metadata, list) or len(metadata) != target_count):
+            raise GlbContractError(f"Mesh {mesh_index} has morph targets without complete UVW semantic metadata")
+        if not target_count: continue
+        if not isinstance(names, list) or len(names) != target_count:
+            raise GlbContractError(f"Mesh {mesh_index} morph targets require ordered targetNames")
+        for index, item in enumerate(metadata):
+            morph_id = item.get("morphId")
+            if not isinstance(morph_id, str) or not morph_id.strip():
+                raise GlbContractError(f"Mesh {mesh_index} morph {index} has no stable morphId")
+            signature = {
+                "morph_id": morph_id, "name": item.get("name", names[index]),
+                "category": item.get("category"),
+                "default_weight": float(item.get("defaultWeight", 0.0)),
+                "min_weight": float(item.get("minWeight", 0.0)),
+                "max_weight": float(item.get("maxWeight", 1.0)),
+                "expression_tags": list(item.get("expressionTags", [])),
+            }
+            previous = definitions.get(morph_id)
+            if previous is not None and previous != signature:
+                raise GlbContractError(f"Morph ID {morph_id!r} has conflicting semantics within one gender")
+            definitions[morph_id] = signature
+    return definitions

@@ -10,12 +10,14 @@ bodies share vertex order, topology IDs, or source-vertex counts.
 Open each authoritative MPFB2 .blend file and select the complete body mesh.
 The exporter discovers its armature and writes topology metadata:
 
-    blender --background female.blend --python tools/export_mpfb2_glb.py -- --output release/female/body.glb --topology-id hm08-female --topology-version 1.0 --source-vertex-count 19158
-    blender --background male.blend --python tools/export_mpfb2_glb.py -- --output release/male/body.glb --topology-id hm08-male --topology-version 1.0 --source-vertex-count 19158
+    blender --background female.blend --python tools/export_mpfb2_glb.py -- --output release/female/body.glb --topology-id hm08 --topology-version female-1.0 --source-vertex-count 19158
+    blender --background male.blend --python tools/export_mpfb2_glb.py -- --output release/male/body.glb --topology-id hm08 --topology-version male-1.0 --source-vertex-count 19158
 
 Counts above are illustrative. Use each actual MPFB2 basemesh's authoritative raw
-source vertex count. Do not copy a count or topology ID between variants without
-proving their source topology is identical.
+source vertex count. `topology-id` must exactly match the MHCLO `basemesh` token
+(e.g. `hm08`); use `topology-version` to distinguish revisions/variant exports.
+If female and male use different MHCLO basemesh declarations, use their respective
+IDs rather than forcing a shared ID.
 
 ## Separate head and body skins
 
@@ -115,4 +117,13 @@ revision that happens to reuse the same topology family ID.
 
 The manifest distinguishes `morph_target_bindings` (primitive-level target
 bindings, which may repeat across material-split primitives) from
-`semantic_morph_sliders` (unique UVW morph IDs exposed as one slider each).
+`semantic_morph_sliders` (unique UVW morph IDs exposed as one slider each). It
+also emits `shared_morph_sliders`: IDs present in both genders with identical
+name, category, default/min/max range and expression tags. To expose one creator
+slider for both bodies, author the same explicit `uvw_morph_id` and identical
+semantic metadata on both Shape Keys. Gender-only morphs remain variant-local;
+similar names are never guessed to be equivalent.
+
+Before writing packages, the bundle validator requires exactly one HeadMat and
+one BodyMat material role per GLB and verifies every primitive using each role
+contains the requested TEXCOORD channel with POSITION-matched count.
