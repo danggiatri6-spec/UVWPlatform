@@ -21,8 +21,9 @@ IDs rather than forcing a shared ID.
 
 ## Separate head and body skins
 
-Provide one head skin and one body skin per variant. Face detail can evolve
-independently, and the body atlas does not need to carry the face's pixel density.
+Provide one or more skin variants per gender. Every skin has a separate head
+image and body image, so face detail can evolve independently and the body atlas
+does not need to carry the face's pixel density.
 The validator accepts PNG/JPEG and rejects a texture whose largest dimension
 exceeds 2048 pixels. It records dimensions and SHA-256. All paths must remain
 inside the bundle input directory.
@@ -39,9 +40,15 @@ Create release/body_bundle_input.json:
       "format": "uvw-mpfb2-body-bundle-input-v1",
       "variants": [
         {"id":"female","display_name":"Female","glb":"female/body.glb",
-         "head_skin":"female/head.png","body_skin":"female/body.png"},
+         "skins":[
+           {"id":"base","display_name":"Base","head_skin":"female/skins/base/head.png",
+            "body_skin":"female/skins/base/body.png"},
+           {"id":"warm","display_name":"Warm","head_skin":"female/skins/warm/head.png",
+            "body_skin":"female/skins/warm/body.png"}]},
         {"id":"male","display_name":"Male","glb":"male/body.glb",
-         "head_skin":"male/head.png","body_skin":"male/body.png"}
+         "skins":[
+           {"id":"base","display_name":"Base","head_skin":"male/skins/base/head.png",
+            "body_skin":"male/skins/base/body.png"}]}
       ]
     }
 
@@ -49,9 +56,14 @@ Run:
 
     python tools/build_mpfb2_body_bundle.py --input release/body_bundle_input.json
 
-This writes release/uvw_mpfb2_body_bundle.json atomically. It validates source
-topology accessors and metadata, skin/joint attributes, inverse-bind matrices,
-and skin weights in both GLBs, then validates all four images and records hashes.
+This writes release/uvw_mpfb2_body_bundle.json atomically and creates one
+standalone SkinPackage JSON for every skin entry. It validates source-topology
+accessors and metadata, skin/joint attributes, inverse-bind matrices, and skin
+weights in both GLBs, then validates every head/body image and records hashes.
+For backward compatibility, variants may still use the legacy top-level
+`head_skin` and `body_skin` fields; these create one `base` skin entry. Do not
+mix those fields with the `skins` array. Skin IDs must be unique lowercase
+slugs; each package is named `uvw_skin_<gender>_<skin-id>.json.
 Missing/duplicate variants, missing files, path traversal, invalid GLBs, or
 oversized textures fail the entire build; no partial manifest is emitted.
 
@@ -104,11 +116,12 @@ different working directory. For example:
 The skin package's source-topology binding is checked against the imported GLB
 mesh before the runtime appearance override is accepted.
 
-The bundle command also writes two standalone package files beside the input
-manifest: `uvw_skin_female_base.json` and `uvw_skin_male_base.json`. The
-bundle manifest records each filename in `skin_package_file`. Keep skin
-images, GLBs, sidecars, and the bundle manifest together in one release folder;
-the Viewer resolves each package's relative texture paths from that folder.
+The bundle command writes one standalone package file per skin beside the input
+manifest. Each gender record contains a `skins` array with the skin ID, display
+name, source images, package object and `skin_package_file`. The first skin is
+also exposed through the legacy `skin_package_file` field. Keep skin images,
+GLBs, sidecars, and the bundle manifest together in one release folder; the
+Viewer resolves each package's relative texture paths from that folder.
 
 Skin packages also record `targetSourceTopologyVersion`. The runtime checks
 both source topology ID and version against every mesh used by the HeadSkin and

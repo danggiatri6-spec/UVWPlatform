@@ -25,7 +25,7 @@ For imported MPFB2 GLBs, the source topology ID/version on `MeshData` is suffici
 
 ## Body Mask
 
-A `HiddenFaceGroup` is accepted only when its topology ID matches the AvatarAsset topology standard, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
+A `HiddenFaceGroup` is accepted only when either its UVW native topology ID or imported source topology ID/version matches the target mesh, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
 
 RuntimeAppearanceState keeps each visible item's validated groups independently and rebuilds per-mesh triangle masks by bitwise OR. Toggling one garment removes only its contribution; overlapping masks from other visible garments remain active. The shared AvatarAsset remains immutable.
 
@@ -42,7 +42,7 @@ When a garment has UV0 and source tangents, the runtime rebuilds tangent directi
 - No generic Avatar format importer expansion.
 - No mutation of shared AvatarAsset at runtime.
 - No full clothing editor or cloth simulation.
-- No automatic Body Mask generation in this batch.
+- No automatic Body Mask generation from arbitrary garment geometry; MHCLO `delete_verts` is converted into explicit source-topology-bound body mask ranges.
 - No local build, test, CTest, or Viewer validation was performed, as requested.
 
 
@@ -50,7 +50,7 @@ When a garment has UV0 and source tangents, the runtime rebuilds tangent directi
 
 UVW accepts MPFB2 .mhw JSON as an optional companion input to AvatarAssetBuilder::addMhcloClothingBinding. The importer reads the weights object and [vertexIndex, weight] pairs; metadata is ignored. Bone groups resolve against the actual UVW Deform Skeleton by exact name, DEF- prefix fallback, or a UVW Canonical Rig bone name. It never creates joints or imports a foreign skeleton.
 
-For each recognized non-empty group, UVW removes that joint's interpolated assignment from every garment vertex and applies only the listed assignments. This reproduces MPFB2 group-local replacement: vertices omitted from the group lose that joint's influence. Empty groups do not clear existing weights. mhmask-* groups and unresolved names are ignored. Variable influence counts remain supported, and the runtime performs its normal per-vertex normalization during deformation.
+For each recognized non-empty group, UVW removes that joint's interpolated assignment from every garment vertex and applies only the listed assignments. This reproduces MPFB2 group-local replacement: vertices omitted from the group lose that joint's influence. Empty groups do not clear existing weights. mhmask-* groups and unresolved names are ignored. Variable influence counts remain supported. MHW sidecar layers are applied in order without intermediate normalization; a later file can restore a vertex temporarily cleared by an earlier group. After all layers, the Builder performs one algebraic per-vertex normalization (preserving signed MHCLO extrapolation) before asset validation.
 
 The Builder accepts either one MHW JSON document or an ordered span of documents. The asset-loading layer performs sidecar discovery and supplies the layers in MPFB2 order: NAME.mhw, NAME.force.mhw, then the first applicable rig-specific fallback. Each document is applied sequentially, so a later file can replace the same bone group from an earlier file. Sidecar filename discovery remains outside this parser. Groups that do not map to a UVW native deform joint are not converted into foreign runtime bones.
 
