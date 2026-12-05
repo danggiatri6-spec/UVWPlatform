@@ -1,6 +1,7 @@
 #include "uvw/import/MhwSidecarResolver.hpp"
 
 #include <array>
+#include <cctype>
 #include <string>
 #include <string_view>
 
@@ -38,11 +39,20 @@ std::array<std::string_view, 2> rigFallbacks(std::string_view rigType, std::size
 
 } // namespace
 
+bool MhwSidecarResolver::isValidRigType(std::string_view rigType) noexcept {
+    if (rigType.empty() || rigType == "." || rigType == ".." ||
+        rigType.find("..") != std::string_view::npos) return false;
+    for (const unsigned char ch : rigType) {
+        if (!(std::isalnum(ch) || ch == '_' || ch == '-' || ch == '.')) return false;
+    }
+    return true;
+}
+
 std::vector<std::filesystem::path> MhwSidecarResolver::resolveExisting(
     const std::filesystem::path& mhcloPath,
     std::string_view rigType) {
     std::vector<std::filesystem::path> resolved;
-    if (mhcloPath.empty()) return resolved;
+    if (mhcloPath.empty() || !isValidRigType(rigType)) return resolved;
 
     auto base = mhcloPath;
     base.replace_extension();
