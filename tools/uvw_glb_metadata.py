@@ -229,6 +229,10 @@ def validate_skin_contract(doc, binary):
         if mesh_index < 0 or mesh_index >= len(meshes):
             raise GlbContractError(f"Node {node_index} references an invalid mesh")
         if "skin" not in node:
+            if mesh_index in source_mesh_indices:
+                raise GlbContractError(
+                    f"Source-topology mesh node {node_index} is missing a glTF skin"
+                )
             continue
         skin_index = int(node["skin"])
         if skin_index < 0 or skin_index >= len(skins):
