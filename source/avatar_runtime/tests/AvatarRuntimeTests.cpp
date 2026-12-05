@@ -1077,3 +1077,45 @@ TEST_CASE("SkinPackage preserves explicit UV channel while legacy packages retai
     REQUIRE(parseSkinPackageJson(legacy, legacyPackage, &error));
     REQUIRE_FALSE(legacyPackage.headSkin->texCoordSet.has_value());
 }
+
+
+TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed triangle", "[runtime][clothing][morph]") {
+    auto asset = makeSharedTestAsset();
+    MorphTargetData tilt;
+    tilt.morphId = "body.tilt";
+    tilt.name = "Body Tilt";
+    tilt.category = MorphCategory::Body;
+    tilt.meshIndex = 0;
+    tilt.positionDeltas = {{0,0,0}, {0,0,0}, {0,0,1.0f}};
+    asset->morphTargets.push_back(tilt);
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 1;
+    fit.bodyMeshIndex = 0;
+    for (int i = 0; i < 3; ++i) {
+        ClothingVertexFit vertexFit;
+        vertexFit.bodyVertexIndices[0] = 0;
+        vertexFit.bodyVertexIndices[1] = 1;
+        vertexFit.bodyVertexIndices[2] = 2;
+        vertexFit.weights[0] = 1.0f;
+        vertexFit.weights[1] = 0.0f;
+        vertexFit.weights[2] = 0.0f;
+        vertexFit.surfaceFrameOffset = {0.0f, 0.0f, 0.1f};
+        vertexFit.hasSurfaceFrameOffset = true;
+        fit.vertexFits.push_back(vertexFit);
+    }
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].clothingFits.push_back(fit);
+
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.morphState().setMorphWeight("body.tilt", 1.0f));
+
+    std::vector<glm::vec3> positions;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, positions));
+    REQUIRE(positions.size() == 3);
+    const float diagonal = 0.1f / std::sqrt(2.0f);
+    REQUIRE_THAT(positions[0].x, WithinAbs(0.0f, 1e-5f));
+    REQUIRE_THAT(positions[0].y, WithinAbs(-diagonal, 1e-5f));
+    REQUIRE_THAT(positions[0].z, WithinAbs(diagonal, 1e-5f));
+}
