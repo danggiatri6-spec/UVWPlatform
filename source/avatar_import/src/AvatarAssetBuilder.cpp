@@ -72,14 +72,24 @@ bool resolveContainedRegularFile(
     std::string_view referenceKind) {
     std::replace(reference.begin(), reference.end(), '\\', '/');
     const std::filesystem::path relativePath(reference);
-    if (reference.empty() || relativePath.is_absolute() ||
+    const bool hasWindowsDrivePrefix = reference.size() >= 2 &&
+        std::isalpha(static_cast<unsigned char>(reference[0])) && reference[1] == ':';
+    if (reference.empty() || reference.find('\\0') != std::string::npos ||
+        hasWindowsDrivePrefix || relativePath.is_absolute() ||
         relativePath.has_root_name() || relativePath.has_root_directory()) {
         if (errorOut) *errorOut = std::string(referenceKind) + " must be a relative path inside its owning directory.";
         return false;
     }
 
     std::error_code ec;
-    const auto canonicalBase = std::filesystem::canonical(baseDirectory, ec);
+    const auto effectiveBase = baseDirectory.empty()
+        ? std::filesystem::current_path(ec)
+        : baseDirectory;
+    if (ec) {
+        if (errorOut) *errorOut = "Failed to resolve current directory for " + std::string(referenceKind) + ".";
+        return false;
+    }
+    const auto canonicalBase = std::filesystem::canonical(effectiveBase, ec);
     if (ec) {
         if (errorOut) *errorOut = "Failed to resolve " + std::string(referenceKind) + " base directory: " + baseDirectory.string();
         return false;
