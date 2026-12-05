@@ -809,3 +809,105 @@ TEST_CASE("MHW sidecar resolver follows MPFB2 precedence and rig fallbacks", "[m
     REQUIRE(resolved.back().filename() == "jacket.default.mhw");
     fs::remove_all(root, ec);
 }
+
+
+TEST_CASE("MHCLO file entry imports companion OBJ and MHMAT into the existing AvatarAsset", "[mhclo][obj][mhmat][builder]") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "uvw_mhclo_companion_asset_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root);
+
+    {
+        std::ofstream obj(root / "jacket.obj");
+        obj << R"(o Jacket
+v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+vn 0 0 1
+usemtl OBJFallback
+f 1/1/1 2/2/1 3/3/1 4/4/1
+)";
+    }
+    {
+        std::ofstream mhmat(root / "jacket.mhmat");
+        mhmat << R"(name JacketMaterial
+diffuseColor 0.7 0.4 0.2
+metallic 0.1
+roughness 0.65
+diffuseTexture jacket_albedo.png
+normalmapTexture jacket_normal.png
+backfaceCull false
+)";
+    }
+    {
+        std::ofstream texture(root / "jacket_albedo.png", std::ios::binary);
+        texture << "placeholder";
+        std::ofstream normal(root / "jacket_normal.png", std::ios::binary);
+        normal << "placeholder";
+    }
+    {
+        std::ofstream mhclo(root / "jacket.mhclo");
+        mhclo << R"(name jacket
+obj_file jacket.obj
+material jacket.mhmat
+verts 0
+0
+1
+2
+0
+)";
+    }
+
+    AvatarAssetBuilder builder;
+    AssetIdentity identity;
+    identity.avatarUuid = "00000000-0000-4000-8000-0000000000d1";
+    builder.setIdentity(identity);
+    NativeAvatarManifest manifest;
+    manifest.topologyStandard = "makehuman-hm08-v1";
+    builder.setNativeManifest(manifest);
+
+    MaterialData bodyMaterial;
+    bodyMaterial.name = "Body";
+    builder.addMaterial(bodyMaterial);
+    MeshData body;
+    body.name = "BodyMesh";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(body);
+
+    std::uint32_t garmentMeshIndex = 999;
+    std::string error;
+    REQUIRE(builder.addMhcloClothingAssetFromFiles(
+        root / "jacket.mhclo", "default", 0, "jacket_item",
+        &garmentMeshIndex, &error));
+    REQUIRE(garmentMeshIndex == 1);
+
+    const ImportResult result = builder.build();
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->meshes.size() == 2);
+    REQUIRE(result.asset->meshes[1].name == "jacket");
+    REQUIRE(result.asset->meshes[1].positions.size() == 4);
+    REQUIRE(result.asset->meshes[1].indices.size() == 6);
+    REQUIRE(result.asset->materials.size() == 2);
+    REQUIRE(result.asset->materials[1].name == "JacketMaterial");
+    REQUIRE_THAT(result.asset->materials[1].baseColorFactor.r, WithinAbs(0.7f, 1e-5f));
+    REQUIRE_THAT(result.asset->materials[1].roughnessFactor, WithinAbs(0.65f, 1e-5f));
+    REQUIRE(result.asset->materials[1].doubleSided);
+    REQUIRE(result.asset->materials[1].baseColorTexture.resourceId.find("jacket_albedo.png") != std::string::npos);
+    REQUIRE(result.asset->materials[1].normalTexture.resourceId.find("jacket_normal.png") != std::string::npos);
+    REQUIRE(result.asset->resources.size() == 2);
+    REQUIRE(result.asset->meshes[1].submeshes[0].materialIndex == 1);
+    REQUIRE(result.asset->appearance.entries.size() == 1);
+    REQUIRE(result.asset->appearance.entries[0].meshIndices == std::vector<std::uint32_t>{1});
+    REQUIRE(result.asset->appearance.entries[0].clothingFits.size() == 1);
+
+    fs::remove_all(root, ec);
+}
