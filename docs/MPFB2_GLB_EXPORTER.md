@@ -13,7 +13,7 @@ After glTF export, the GLB postprocessor verifies every primitive's source-ID
 accessor: SCALAR, unsigned 8/16/32-bit, not normalized, count equal to POSITION,
 and all IDs below the declared source vertex count. It then writes topology ID,
 version, and exact source count to asset, mesh, and primitive extras, reopens
-the GLB, and repeats validation. Missing or float attributes fail closed.
+the GLB, and repeats validation. Missing or unsafe source attributes fail closed.
 
 Run pure-Python tests with:
 
