@@ -1,7 +1,11 @@
 #include "uvw/asset/AvatarAsset.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <unordered_set>
+#include <variant>
+#include <vector>
 
 #include <uvw/avatar/SkeletonValidator.hpp>
 

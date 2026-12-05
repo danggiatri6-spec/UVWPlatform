@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <variant>
 
 #include <uvw/asset/AvatarAsset.hpp>
 #include <uvw/avatar/CanonicalBoneRegistry.hpp>
