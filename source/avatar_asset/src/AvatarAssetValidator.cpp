@@ -356,11 +356,39 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
     }
 
     std::unordered_set<std::string> seenMorphIds;
+    std::unordered_map<std::string, std::vector<const MorphTargetData*>> morphsById;
+    const auto hasSemanticMapping = [](const MorphTargetData& morph) {
+        const auto it = morph.extensions.find("uvw.semanticMapping");
+        const auto* value = it == morph.extensions.end() ? nullptr : std::get_if<bool>(&it->second.data);
+        return value && *value;
+    };
     for (std::size_t i = 0; i < asset.morphTargets.size(); ++i) {
         const auto& mt = asset.morphTargets[i];
-        if (mt.morphId.empty() || !seenMorphIds.insert(mt.morphId).second) {
+        if (mt.morphId.empty()) {
             res.valid = false;
-            res.errors.push_back("MorphTarget " + std::to_string(i) + " has empty or duplicate morphId.");
+            res.errors.push_back("MorphTarget " + std::to_string(i) + " has empty morphId.");
+        } else {
+            auto& sameId = morphsById[mt.morphId];
+            if (sameId.empty()) {
+                seenMorphIds.insert(mt.morphId);
+            } else {
+                const auto& first = *sameId.front();
+                const bool sameSemantic = hasSemanticMapping(first) && hasSemanticMapping(mt);
+                const bool sameDefinition =
+                    first.name == mt.name && first.category == mt.category &&
+                    std::abs(first.defaultWeight - mt.defaultWeight) <= 1.0e-6f &&
+                    std::abs(first.minWeight - mt.minWeight) <= 1.0e-6f &&
+                    std::abs(first.maxWeight - mt.maxWeight) <= 1.0e-6f &&
+                    first.expressionTags == mt.expressionTags;
+                const bool distinctMesh = std::none_of(sameId.begin(), sameId.end(),
+                    [&](const MorphTargetData* existing) { return existing->meshIndex == mt.meshIndex; });
+                if (!sameSemantic || !sameDefinition || !distinctMesh) {
+                    res.valid = false;
+                    res.errors.push_back("MorphTarget " + mt.morphId +
+                        " duplicates an ID without a consistent cross-mesh UVW semantic mapping.");
+                }
+            }
+            sameId.push_back(&mt);
         }
         if (mt.meshIndex >= asset.meshes.size()) {
             res.valid = false;

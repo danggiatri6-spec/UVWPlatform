@@ -37,7 +37,7 @@ public:
 
 private:
     std::vector<MorphEntry> _morphEntries;
-    std::unordered_map<std::string, std::size_t> _morphIndexById;
+    std::unordered_map<std::string, std::vector<std::size_t>> _morphIndicesById;
     std::unordered_map<std::string, float> _expressionWeights;
 };
 
