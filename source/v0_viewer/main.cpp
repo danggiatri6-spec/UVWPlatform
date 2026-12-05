@@ -426,25 +426,54 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 } // namespace
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
-    const auto readArgument = [cmdLine](const char* key) {
-        std::string value;
-        if (!cmdLine || !key) return value;
-        const char* p = std::strstr(cmdLine, key);
-        if (!p) return value;
-        p += std::strlen(key);
-        while (*p == ' ' || *p == '\t' || *p == '=') ++p;
-        const bool quoted = (*p == '"');
-        if (quoted) ++p;
-        while (*p && (quoted ? *p != '"' : (*p != ' ' && *p != '\t'))) value.push_back(*p++);
-        return value;
+    std::vector<std::string> commandTokens;
+    if (cmdLine) {
+        const char* p = cmdLine;
+        while (*p) {
+            while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+            if (!*p) break;
+            std::string token;
+            bool quoted = false;
+            while (*p) {
+                if (*p == '"') {
+                    quoted = !quoted;
+                    ++p;
+                    continue;
+                }
+                if (!quoted && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) break;
+                token.push_back(*p++);
+            }
+            if (*p) ++p;
+            if (!token.empty()) commandTokens.push_back(std::move(token));
+        }
+    }
+    const auto readArguments = [&commandTokens](const char* key) {
+        std::vector<std::string> values;
+        if (!key || !*key) return values;
+        const std::string prefix = std::string(key) + "=";
+        for (std::size_t i = 0; i < commandTokens.size(); ++i) {
+            if (commandTokens[i] == key) {
+                if (i + 1 < commandTokens.size() &&
+                    commandTokens[i + 1].rfind("--", 0) != 0) {
+                    values.push_back(commandTokens[++i]);
+                }
+            } else if (commandTokens[i].rfind(prefix, 0) == 0) {
+                values.push_back(commandTokens[i].substr(prefix.size()));
+            }
+        }
+        return values;
+    };
+    const auto readArgument = [&readArguments](const char* key) {
+        const auto values = readArguments(key);
+        return values.empty() ? std::string{} : values.front();
     };
     const std::string captureDir = readArgument("--verify-screenshots");
     const std::string glbPath = readArgument("--glb");
     const std::string skinPackagePath = readArgument("--skin-package");
-    const std::string mhcloPath = readArgument("--mhclo");
+    const std::vector<std::string> mhcloPaths = readArguments("--mhclo");
     const std::string clothingRigType = readArgument("--rig-type");
     const std::string bodyMeshIndexText = readArgument("--body-mesh-index");
-    const std::string clothingItemIdArg = readArgument("--clothing-item-id");
+    const std::vector<std::string> clothingItemIds = readArguments("--clothing-item-id");
     if (!skinPackagePath.empty() && glbPath.empty()) return 11;
 
     std::ofstream logFile;
@@ -506,7 +535,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     wglUseFontBitmapsA(hdc, 0, 256, gFontBase);
 
     std::shared_ptr<const AvatarAsset> viewerAsset;
-    if (!mhcloPath.empty() && glbPath.empty()) {
+    if (!mhcloPaths.empty() && glbPath.empty()) {
         if (logFile.is_open()) logFile << "MHCLO loading requires a base --glb avatar.\n";
         return 8;
     }
@@ -521,9 +550,13 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             return 6;
         }
         viewerAsset = imported.asset;
-        if (!mhcloPath.empty()) {
+        if (!mhcloPaths.empty()) {
             if (clothingRigType.empty() || bodyMeshIndexText.empty()) {
                 if (logFile.is_open()) logFile << "MHCLO requires --rig-type and --body-mesh-index.\n";
+                return 8;
+            }
+            if (!clothingItemIds.empty() && clothingItemIds.size() != mhcloPaths.size()) {
+                if (logFile.is_open()) logFile << "Supply either no --clothing-item-id values or one for every --mhclo.\n";
                 return 8;
             }
             std::uint32_t bodyMeshIndex = 0;
@@ -540,18 +573,27 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 return 8;
             }
 
-            const std::string itemId = clothingItemIdArg.empty()
-                ? std::filesystem::path(mhcloPath).stem().string()
-                : clothingItemIdArg;
             uvw::import::AvatarAssetBuilder builder(*imported.asset);
-            std::uint32_t clothingMeshIndex = 0;
-            std::string clothingError;
-            if (!builder.addMhcloClothingAssetFromFiles(
-                    mhcloPath, clothingRigType, bodyMeshIndex, itemId,
-                    &clothingMeshIndex, &clothingError)) {
-                if (logFile.is_open()) logFile << "MHCLOImportFailed: " << clothingError << "\n";
-                logEvent(logFile, "MHCLOImportFailed");
-                return 8;
+            for (std::size_t clothingIndex = 0; clothingIndex < mhcloPaths.size(); ++clothingIndex) {
+                const auto& clothingPath = mhcloPaths[clothingIndex];
+                const std::string itemId = clothingItemIds.empty()
+                    ? std::filesystem::path(clothingPath).stem().string()
+                    : clothingItemIds[clothingIndex];
+                std::uint32_t clothingMeshIndex = 0;
+                std::string clothingError;
+                if (!builder.addMhcloClothingAssetFromFiles(
+                        clothingPath, clothingRigType, bodyMeshIndex, itemId,
+                        &clothingMeshIndex, &clothingError)) {
+                    if (logFile.is_open()) logFile << "MHCLOImportFailed: item=" << itemId << " " << clothingError << "\n";
+                    logEvent(logFile, "MHCLOImportFailed");
+                    return 8;
+                }
+                if (logFile.is_open()) {
+                    logFile << "MHCLO mesh loaded: item=" << itemId
+                            << " meshIndex=" << clothingMeshIndex
+                            << " bodyMeshIndex=" << bodyMeshIndex << "\n";
+                }
+                logEvent(logFile, "MHCLOClothingLoaded");
             }
             const auto extended = builder.build();
             if (!extended.success || !extended.asset) {
@@ -563,12 +605,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 return 9;
             }
             viewerAsset = extended.asset;
-            if (logFile.is_open()) {
-                logFile << "MHCLO mesh loaded: item=" << itemId
-                        << " meshIndex=" << clothingMeshIndex
-                        << " bodyMeshIndex=" << bodyMeshIndex << "\n";
-            }
-            logEvent(logFile, "MHCLOClothingLoaded");
         }
         gState.importedAsset = true;
         gState.motionMode = false;
