@@ -979,6 +979,76 @@ verts 0
     fs::remove_all(root, ec);
 }
 
+TEST_CASE("MHCLO companion resource paths cannot escape their owning directories", "[mhclo][paths][security]") {
+    namespace fs = std::filesystem;
+    const auto temp = fs::temp_directory_path();
+
+    const auto runRejectedImport = [&](const std::string& suffix,
+        const std::string& objReference,
+        const std::string& materialReference,
+        const std::string& materialTexture) {
+        const auto root = temp / ("uvw_mhclo_path_safety_" + suffix);
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        fs::create_directories(root);
+
+        // The outside target exists deliberately: rejection must be based on
+        // containment, not merely on the referenced file being absent.
+        const auto outsideName = "uvw_mhclo_escape_" + suffix;
+        {
+            std::ofstream outside(temp / outsideName, std::ios::binary);
+            outside << "outside";
+        }
+        {
+            std::ofstream obj(root / "garment.obj");
+            obj << "o Garment\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+        }
+        if (!materialReference.empty() && materialReference == "garment.mhmat") {
+            std::ofstream mhmat(root / "garment.mhmat");
+            mhmat << "name GarmentMaterial\n";
+            if (!materialTexture.empty()) mhmat << "diffuseTexture " << materialTexture << "\n";
+        }
+        {
+            std::ofstream mhclo(root / "garment.mhclo");
+            mhclo << "name garment\nobj_file " << objReference << "\n";
+            if (!materialReference.empty()) mhclo << "material " << materialReference << "\n";
+            mhclo << "verts 0\n0\n1\n2\n0\n";
+        }
+
+        AvatarAssetBuilder builder;
+        MaterialData bodyMaterial;
+        bodyMaterial.name = "Body";
+        builder.addMaterial(bodyMaterial);
+        MeshData body;
+        body.name = "Body";
+        body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+        body.indices = {0,1,2};
+        body.submeshes = {SubmeshRange{0,3,0}};
+        builder.addMesh(body);
+
+        std::uint32_t meshIndex = 77;
+        std::string error;
+        REQUIRE_FALSE(builder.addMhcloClothingAssetFromFiles(
+            root / "garment.mhclo", "default", 0, "garment_item", &meshIndex, &error));
+        REQUIRE_FALSE(error.empty());
+        REQUIRE(meshIndex == 77);
+        const ImportResult unchanged = builder.build();
+        REQUIRE(unchanged.success);
+        REQUIRE(unchanged.asset != nullptr);
+        REQUIRE(unchanged.asset->meshes.size() == 1);
+        REQUIRE(unchanged.asset->materials.size() == 1);
+        REQUIRE(unchanged.asset->resources.empty());
+        REQUIRE(unchanged.asset->appearance.entries.empty());
+
+        fs::remove_all(root, ec);
+        fs::remove(temp / outsideName, ec);
+    };
+
+    runRejectedImport("obj", "../uvw_mhclo_escape_obj", "", "");
+    runRejectedImport("material", "garment.obj", "../uvw_mhclo_escape_material", "");
+    runRejectedImport("texture", "garment.obj", "garment.mhmat", "../uvw_mhclo_escape_texture");
+}
+
 TEST_CASE("MHCLO supports signed extrapolated barycentric weights from better_socks_low", "[clothing][mhclo][regression]") {
     AvatarAssetBuilder builder;
     builder.setOrigin(AvatarOrigin::NativeMakeHuman);
