@@ -46,7 +46,8 @@ public:
         std::uint32_t clothingMeshIndex,
         std::uint32_t bodyMeshIndex,
         std::string itemId,
-        std::string* errorOut = nullptr);
+        std::string* errorOut = nullptr,
+        std::string_view mhwJson = {});
 
     [[nodiscard]] ImportResult build();
 

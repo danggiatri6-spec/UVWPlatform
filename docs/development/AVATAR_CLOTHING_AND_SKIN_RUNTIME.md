@@ -42,3 +42,12 @@ When a garment has UV0 and source tangents, the runtime rebuilds tangent directi
 - No full clothing editor or cloth simulation.
 - No automatic Body Mask generation in this batch.
 - No local build, test, CTest, or Viewer validation was performed, as requested.
+
+
+## MHW custom clothing weights
+
+UVW accepts MPFB2 .mhw JSON as an optional companion input to AvatarAssetBuilder::addMhcloClothingBinding. The importer reads the weights object and [vertexIndex, weight] pairs; metadata is ignored. Bone groups resolve against the actual UVW Deform Skeleton by exact name, DEF- prefix fallback, or a UVW Canonical Rig bone name. It never creates joints or imports a foreign skeleton.
+
+For each recognized non-empty group, UVW removes that joint's interpolated assignment from every garment vertex and applies only the listed assignments. This reproduces MPFB2 group-local replacement: vertices omitted from the group lose that joint's influence. Empty groups do not clear existing weights. mhmask-* groups and unresolved names are ignored. Variable influence counts remain supported, and the runtime performs its normal per-vertex normalization during deformation.
+
+The current API accepts MHW JSON text from the asset-loading layer. Sidecar filename discovery (NAME.mhw, NAME.force.mhw, and rig-specific fallback variants) remains outside this parser; the caller selects and supplies the appropriate contents. Groups that do not map to a UVW native deform joint are not converted into foreign runtime bones.

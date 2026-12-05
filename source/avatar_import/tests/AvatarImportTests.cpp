@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -16,6 +17,7 @@
 #include "uvw/import/GlbVrmImporter.hpp"
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/MhcloClothingImporter.hpp"
+#include "uvw/import/MhwWeightsImporter.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
@@ -687,4 +689,61 @@ verts 0
     REQUIRE(garment.tangents[0].z > 0.5f);
     REQUIRE(garment.tangents[0].x > 0.5f);
     REQUIRE_THAT(std::abs(garment.tangents[0].w), WithinAbs(1.0f, 1e-4f));
+}
+
+
+TEST_CASE("MHW custom garment weights replace matching interpolated bone groups", "[mhw][clothing]") {
+    SkeletonDefinition skeleton;
+    const Transform bind{};
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, bind);
+    const auto arm = skeleton.addJoint("LeftUpperArm", hips, bind);
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    REQUIRE(canonical.bind(CanonicalBones::LeftUpperArm, arm));
+
+    SkinningData skin;
+    skin.meshIndex = 4;
+    const std::array<SkinInfluence, 2> initial{{{hips, 0.5f}, {arm, 0.5f}}};
+    skin.addVertexInfluences(initial);
+    skin.addVertexInfluences(initial);
+    skin.addVertexInfluences(initial);
+
+    const std::string mhw = R"({
+        "version": 110,
+        "description": "garment override",
+        "weights": {
+            "LeftUpperArm": [[0, 0.8], [1, 0.25]],
+            "mhmask-preserve-volume": [],
+            "unknown-group": [[2, 1.0]]
+        }
+    })";
+    MhwImportStats stats;
+    std::string error;
+    REQUIRE(MhwWeightsImporter::applyOverrides(mhw, 3, skeleton, canonical, skin, &stats, &error));
+    REQUIRE(stats.appliedGroups == 1);
+    REQUIRE(stats.ignoredGroups == 2);
+    REQUIRE(stats.assignedVertices == 2);
+    REQUIRE(skin.vertexInfluences(0).size() == 2);
+    REQUIRE(skin.vertexInfluences(1).size() == 2);
+    REQUIRE(skin.vertexInfluences(2).size() == 1);
+    REQUIRE(skin.vertexInfluences(0)[0].jointIndex == hips);
+    REQUIRE_THAT(skin.vertexInfluences(0)[1].weight, WithinAbs(0.8f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.25f, 1e-5f));
+    REQUIRE(skin.vertexInfluences(2)[0].jointIndex == hips);
+}
+
+TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clothing]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    SkinningData skin;
+    skin.meshIndex = 0;
+    const std::array<SkinInfluence, 1> initial{{{hips, 1.0f}}};
+    skin.addVertexInfluences(initial);
+    std::string error;
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Hips":[[2,1.0]]}})", 1, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Hips":[[0,1.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
 }

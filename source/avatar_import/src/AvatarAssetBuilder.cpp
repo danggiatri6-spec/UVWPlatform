@@ -1,5 +1,6 @@
 #include "uvw/import/AvatarAssetBuilder.hpp"
 #include "uvw/import/MhcloClothingImporter.hpp"
+#include "uvw/import/MhwWeightsImporter.hpp"
 
 #include <uvw/avatar/CanonicalReferencePose.hpp>
 
@@ -93,13 +94,25 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
     std::uint32_t clothingMeshIndex,
     std::uint32_t bodyMeshIndex,
     std::string itemId,
-    std::string* errorOut) {
+    std::string* errorOut,
+    std::string_view mhwJson) {
     uvw::asset::AppearanceEntry entry;
     uvw::asset::SkinningData clothingSkinning;
     if (!MhcloClothingImporter::buildAppearanceEntry(
             mhcloText, *_asset, clothingMeshIndex, bodyMeshIndex,
             std::move(itemId), entry, errorOut, &clothingSkinning)) {
         return false;
+    }
+    if (!mhwJson.empty()) {
+        if (clothingSkinning.vertexCount() == 0) {
+            if (errorOut) *errorOut = "MHW overrides require body SkinningData for interpolated garment weights.";
+            return false;
+        }
+        if (!MhwWeightsImporter::applyOverrides(
+                mhwJson, _asset->meshes[clothingMeshIndex].vertexCount(),
+                _asset->deformSkeleton, _asset->canonicalRig, clothingSkinning, nullptr, errorOut)) {
+            return false;
+        }
     }
     _asset->appearance.entries.push_back(std::move(entry));
     if (clothingSkinning.vertexCount() > 0) {
