@@ -1,6 +1,6 @@
 # UVW Skin and Garment Runtime Contract
 
-Status: implementation foundation; local build, tests, CTest and Viewer validation intentionally deferred.
+Status: implementation foundation with strict SkinPackage JSON validation; local build, tests, CTest and Viewer validation remain required.
 Branch: `feature/mpfb2-glb-morph-import`
 
 ## SkinPackage UV channels
@@ -86,3 +86,7 @@ same MakeHuman UV0 layout while sampling different images. The MPFB2 body-bundle
 builder therefore defaults both SkinPackage zones to UV0. UV1/UV2 remain
 supported for assets that explicitly author those channels; applying a package
 with a missing requested channel fails before appearance state changes.
+
+### SkinPackage parser hardening
+
+The runtime parser rejects trailing non-whitespace after the root JSON object, duplicate root `zones` objects, duplicate `HeadSkin` / `BodySkin` entries, and zones with an empty `baseColorUri`. Explicit UV channels remain restricted to UV0-UV2. These checks prevent ambiguous manifests from being accepted differently by separate tooling layers. Regression coverage lives in `source/avatar_runtime/tests/AvatarRuntimeTests.cpp` under `[runtime][skin_package][validation]`.
