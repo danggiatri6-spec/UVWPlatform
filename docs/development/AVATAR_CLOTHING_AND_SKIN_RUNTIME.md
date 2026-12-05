@@ -89,7 +89,7 @@ with a missing requested channel fails before appearance state changes.
 
 ### SkinPackage parser hardening
 
-The runtime parser rejects trailing non-whitespace after the root JSON object, duplicate JSON keys at the manifest, zones-object, and zone-property levels, and zones with an empty `baseColorUri`. Explicit UV channels remain restricted to UV0-UV2. These checks prevent ambiguous manifests from being accepted differently by separate tooling layers. Regression coverage lives in `source/avatar_runtime/tests/AvatarRuntimeTests.cpp` under `[runtime][skin_package][validation]`.
+The runtime parser rejects trailing non-whitespace after the root JSON object, duplicate JSON keys at the manifest, zones-object, and zone-property levels, and zones with an empty `baseColorUri`. SkinPackage application also requires a unique HeadSkin and/or BodySkin semantic material slot; duplicate role matches fail closed rather than choosing the first material. Explicit UV channels remain restricted to UV0-UV2. These checks prevent ambiguous manifests from being accepted differently by separate tooling layers. Regression coverage lives in `source/avatar_runtime/tests/AvatarRuntimeTests.cpp` under `[runtime][skin_package][validation]`.
 
 ### Viewer skin texture cache and decode failure
 
