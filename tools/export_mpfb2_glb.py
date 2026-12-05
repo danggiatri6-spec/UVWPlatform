@@ -43,6 +43,13 @@ def main():
             )
         attr = mesh.attributes.get(ATTR)
         if attr is None:
+            if len(objects) != 1:
+                raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
+            if len(mesh.vertices) != args.source_vertex_count:
+                raise GlbContractError(
+                    f"{obj.name} has {len(mesh.vertices)} source vertices but "
+                    f"--source-vertex-count declares {args.source_vertex_count}"
+                )
             attr = mesh.attributes.new(name=ATTR, type="INT", domain="POINT")
             for vertex in mesh.vertices:
                 attr.data[vertex.index].value = vertex.index
