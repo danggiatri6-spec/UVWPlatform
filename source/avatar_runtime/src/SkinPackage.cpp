@@ -271,8 +271,12 @@ bool parseSkinPackageJson(
     if (!cur.peek('}')) {
         while (true) {
             std::string key;
-            if (!cur.parseString(key) || !rootKeys.insert(key).second || !cur.consume(':')) {
+            if (!cur.parseString(key) || !cur.consume(':')) {
                 if (errorOut) *errorOut = "Malformed key/colon in SkinPackage JSON.";
+                return false;
+            }
+            if (!rootKeys.insert(key).second) {
+                if (errorOut) *errorOut = "SkinPackage contains duplicate JSON key: " + key;
                 return false;
             }
             if (key == "format") {
