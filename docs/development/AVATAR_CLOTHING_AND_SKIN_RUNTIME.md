@@ -19,6 +19,8 @@ The MHCLO importer reads exact one-index mappings and weighted nine-field mappin
 
 When the body has SkinningData, the importer also barycentrically interpolates every body's vertex influence set onto each garment vertex, combines duplicate joints, normalizes the result and preserves variable influence counts. A custom .mhw override is not yet parsed. The importer converts `delete_verts` into contiguous triangle-index ranges only when all three vertices of a body triangle are in the deletion set. This conservative face-selection rule avoids hiding boundary triangles which still contain visible vertices. Each generated fit and mask carries topology identity and fingerprint metadata. Degenerate triangles, invalid indices, non-finite offsets or invalid barycentric weights fail import/refit.
 
+`AvatarAssetBuilder::setNativeManifest` establishes the topology standard before clothing binding. After the body and clothing meshes (and body SkinningData, when available) have been added, `AvatarAssetBuilder::addMhcloClothingBinding` adds the AppearanceEntry and automatically attaches the generated clothing SkinningData. The companion clothing mesh must already be imported; the MHCLO parser does not parse OBJ geometry.
+
 ## Body Mask
 
 A `HiddenFaceGroup` is accepted only when its topology ID matches the AvatarAsset topology standard, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
