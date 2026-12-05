@@ -1067,62 +1067,120 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                     const auto* extras = m.get("extras");
                     const auto* targetNames = extras ? extras->get("targetNames") : nullptr;
+                    const auto* targetMetadata = extras ? extras->get("uvwMorphTargets") : nullptr;
                     const auto& targetArray = std::get<JsonArray>(targets->data);
-                    for (std::size_t targetIdx = 0; targetIdx < targetArray.size(); ++targetIdx) {
-                        const auto& targetNode = targetArray[targetIdx];
-                        if (!targetNode.isObject()) continue;
-
+                    if (targetMetadata && (!targetMetadata->isArray() ||
+                        std::get<JsonArray>(targetMetadata->data).size() != targetArray.size())) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-01","uvwMorphTargets count must match glTF morph target count."});
+                        return fail;
+                    }
+                    for (std::size_t targetIdx=0; targetIdx<targetArray.size(); ++targetIdx) {
+                        const auto& targetNode=targetArray[targetIdx];
+                        if (!targetNode.isObject()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-MORPH-01","Morph target entry must be an object."});
+                            return fail;
+                        }
                         uvw::asset::MorphTargetData morph;
-                        const std::string meshName = meshData.name.empty()
-                            ? ("GlbMesh_" + std::to_string(meshCounter))
-                            : meshData.name;
-                        std::string targetName = "Morph_" + std::to_string(targetIdx);
+                        const std::string meshName=meshData.name.empty()?("GlbMesh_"+std::to_string(meshCounter)):meshData.name;
+                        std::string targetName="Morph_"+std::to_string(targetIdx);
                         if (targetNames && targetNames->isArray()) {
-                            const auto& names = std::get<JsonArray>(targetNames->data);
-                            if (targetIdx < names.size() && names[targetIdx].isString()) {
-                                targetName = names[targetIdx].asString(targetName);
-                            }
+                            const auto& names=std::get<JsonArray>(targetNames->data);
+                            if (targetIdx<names.size() && names[targetIdx].isString()) targetName=names[targetIdx].asString(targetName);
                         }
-                        morph.name = targetName;
-                        morph.morphId = meshName + "::" + targetName + "::" + std::to_string(meshCounter);
-                        morph.category = uvw::asset::MorphCategory::Custom;
-                        morph.meshIndex = meshCounter;
-                        const JsonNode* selectedWeights = meshWeights;
-                        if (nodeWeightsOverride && nodeWeightsOverride->isArray() &&
-                            targetIdx < std::get<JsonArray>(nodeWeightsOverride->data).size()) {
-                            selectedWeights = nodeWeightsOverride;
-                        }
+                        morph.name=targetName;
+                        morph.morphId=meshName+"::"+targetName+"::"+std::to_string(meshCounter);
+                        morph.category=uvw::asset::MorphCategory::Custom;
+                        morph.meshIndex=meshCounter;
+                        const JsonNode* selectedWeights=meshWeights;
+                        if (nodeWeightsOverride && nodeWeightsOverride->isArray() && targetIdx<std::get<JsonArray>(nodeWeightsOverride->data).size()) selectedWeights=nodeWeightsOverride;
                         if (selectedWeights && selectedWeights->isArray()) {
-                            const auto& weights = std::get<JsonArray>(selectedWeights->data);
-                            if (targetIdx < weights.size()) {
-                                morph.defaultWeight = static_cast<float>(weights[targetIdx].asNumber(0.0));
-                                morph.minWeight = std::min(0.0f, morph.defaultWeight);
-                                morph.maxWeight = std::max(1.0f, morph.defaultWeight);
+                            const auto& weights=std::get<JsonArray>(selectedWeights->data);
+                            if (targetIdx<weights.size()) {
+                                morph.defaultWeight=static_cast<float>(weights[targetIdx].asNumber(0.0));
+                                morph.minWeight=std::min(0.0f,morph.defaultWeight);
+                                morph.maxWeight=std::max(1.0f,morph.defaultWeight);
                             }
                         }
-
-                        const auto readDelta = [&](const char* semantic, std::vector<glm::vec3>& output) {
-                            const auto* accessorNode = targetNode.get(semantic);
-                            if (!accessorNode) return;
-                            const auto slice = resolveAccessor(root, binChunk, accessorNode->asInt(-1));
-                            if (!slice || slice->count != posSlice->count ||
-                                slice->componentType != 5126 || slice->type != "VEC3") {
-                                return;
+                        if (targetMetadata) {
+                            const auto& record=std::get<JsonArray>(targetMetadata->data)[targetIdx];
+                            if (!record.isObject()) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-02","Morph metadata entry must be an object."});
+                                return fail;
                             }
+                            if (const auto* value=record.get("name")) {
+                                if (!value->isString() || value->asString().empty()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-03","Morph name must be non-empty."});
+                                    return fail;
+                                }
+                                morph.name=value->asString();
+                            }
+                            if (const auto* value=record.get("morphId")) {
+                                if (!value->isString() || value->asString().empty()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-04","Morph ID must be non-empty."});
+                                    return fail;
+                                }
+                                morph.morphId=value->asString();
+                            }
+                            if (const auto* value=record.get("category")) {
+                                if (!value->isString()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-05","Morph category must be a string."});
+                                    return fail;
+                                }
+                                const std::string category=value->asString();
+                                if (category=="Body") morph.category=uvw::asset::MorphCategory::Body;
+                                else if (category=="Face") morph.category=uvw::asset::MorphCategory::Face;
+                                else if (category=="Expression") morph.category=uvw::asset::MorphCategory::Expression;
+                                else if (category=="Muscle") morph.category=uvw::asset::MorphCategory::Muscle;
+                                else if (category=="Custom") morph.category=uvw::asset::MorphCategory::Custom;
+                                else {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-06","Unsupported UVW morph category: "+category});
+                                    return fail;
+                                }
+                            }
+                            const auto readWeight=[&](const char* field,float& output) {
+                                const auto* value=record.get(field);
+                                if (!value) return true;
+                                if (!value->isNumber() || !std::isfinite(value->asNumber())) return false;
+                                output=static_cast<float>(value->asNumber());
+                                return std::isfinite(output);
+                            };
+                            if (!readWeight("defaultWeight",morph.defaultWeight) || !readWeight("minWeight",morph.minWeight) || !readWeight("maxWeight",morph.maxWeight)) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-07","Morph weights must be finite numbers."});
+                                return fail;
+                            }
+                            if (const auto* tags=record.get("expressionTags")) {
+                                if (!tags->isArray()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-08","Morph expressionTags must be an array."});
+                                    return fail;
+                                }
+                                for (const auto& tag:std::get<JsonArray>(tags->data)) {
+                                    if (!tag.isString() || tag.asString().empty()) {
+                                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-09","Morph expressionTags must contain non-empty strings."});
+                                        return fail;
+                                    }
+                                    morph.expressionTags.push_back(tag.asString());
+                                }
+                            }
+                        }
+                        const auto readDelta=[&](const char* semantic,std::vector<glm::vec3>& output) {
+                            const auto* accessorNode=targetNode.get(semantic);
+                            if (!accessorNode) return true;
+                            const auto slice=resolveAccessor(root,binChunk,accessorNode->asInt(-1));
+                            if (!slice || slice->count!=posSlice->count || slice->componentType!=5126 || slice->type!="VEC3") return false;
                             output.resize(slice->count);
-                            for (std::size_t vertex = 0; vertex < slice->count; ++vertex) {
-                                const auto* p = slice->ptr + vertex * slice->stride;
-                                output[vertex] = {readFloat(p), readFloat(p + 4), readFloat(p + 8)};
+                            for (std::size_t vertex=0;vertex<slice->count;++vertex) {
+                                const auto* p=slice->ptr+vertex*slice->stride;
+                                output[vertex]={readFloat(p),readFloat(p+4),readFloat(p+8)};
                             }
+                            return true;
                         };
-                        readDelta("POSITION", morph.positionDeltas);
-                        readDelta("NORMAL", morph.normalDeltas);
-                        readDelta("TANGENT", morph.tangentDeltas);
-
-                        // POSITION is required by UVW's current MorphTargetData contract.
-                        if (morph.positionDeltas.size() == posSlice->count) {
-                            builder.addMorphTarget(std::move(morph));
+                        if (!targetNode.get("POSITION") || !readDelta("POSITION",morph.positionDeltas) ||
+                            !readDelta("NORMAL",morph.normalDeltas) || !readDelta("TANGENT",morph.tangentDeltas) ||
+                            !morph.hasValidWeightRange()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-10","Morph target has invalid delta accessors or weight range."});
+                            return fail;
                         }
+                        builder.addMorphTarget(std::move(morph));
                     }
                 }
 

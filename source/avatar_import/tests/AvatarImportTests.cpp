@@ -1187,6 +1187,9 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     const std::uint16_t indices[3] = {0, 1, 2};
     const std::size_t indexOffset = bin.size();
     append(indices, sizeof(indices));
+    const float morphDeltas[9] = {0,0.1f,0, 0,0.1f,0, 0,0.1f,0};
+    const std::size_t morphOffset = bin.size();
+    append(morphDeltas, sizeof(morphDeltas));
     while (bin.size() % 4u != 0u) bin.push_back(0u);
 
     std::string json = R"({
@@ -1199,18 +1202,26 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
       "bufferViews":[
         {"buffer":0,"byteOffset":)" + std::to_string(posOffset) + R"(,"byteLength":36},
         {"buffer":0,"byteOffset":)" + std::to_string(sourceOffset) + R"(,"byteLength":6},
-        {"buffer":0,"byteOffset":)" + std::to_string(indexOffset) + R"(,"byteLength":6}
+        {"buffer":0,"byteOffset":)" + std::to_string(indexOffset) + R"(,"byteLength":6},
+        {"buffer":0,"byteOffset":)" + std::to_string(morphOffset) + R"(,"byteLength":36}
       ],
       "accessors":[
         {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
         {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
-        {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}
+        {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"},
+        {"bufferView":3,"componentType":5126,"count":3,"type":"VEC3"}
       ],
       "materials":[{"name":"Default"}],
-      "meshes":[{"name":"HM08Body","primitives":[{
+      "meshes":[{"name":"HM08Body","extras":{
+        "targetNames":["body.height"],
+        "uvwMorphTargets":[{
+          "name":"body.height","morphId":"body.height","category":"Body",
+          "defaultWeight":0.25,"minWeight":0.0,"maxWeight":1.5,
+          "expressionTags":["height"]}]
+      },"primitives":[{
         "attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
-        "indices":2,
-        "material":0
+        "indices":2,"material":0,
+        "targets":[{"POSITION":3}]
       }]}]
     })";
     while (json.size() % 4u != 0u) json.push_back(' ');
@@ -1242,6 +1253,17 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(mesh.sourceTopologyVersion == "1.0");
     REQUIRE(mesh.sourceVertexCount == 13);
     REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12}));
+    REQUIRE(result.asset->morphTargets.size() == 1);
+    const auto& importedMorph = result.asset->morphTargets.front();
+    REQUIRE(importedMorph.morphId == "body.height");
+    REQUIRE(importedMorph.name == "body.height");
+    REQUIRE(importedMorph.category == MorphCategory::Body);
+    REQUIRE_THAT(importedMorph.defaultWeight, WithinAbs(0.25f, 1e-6f));
+    REQUIRE_THAT(importedMorph.minWeight, WithinAbs(0.0f, 1e-6f));
+    REQUIRE_THAT(importedMorph.maxWeight, WithinAbs(1.5f, 1e-6f));
+    REQUIRE(importedMorph.expressionTags == std::vector<std::string>{"height"});
+    REQUIRE(importedMorph.positionDeltas.size() == 3);
+    REQUIRE_THAT(importedMorph.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
 }
 
 
