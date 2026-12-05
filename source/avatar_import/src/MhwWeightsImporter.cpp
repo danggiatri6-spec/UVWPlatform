@@ -132,10 +132,10 @@ private:
             const char c = _source[_position++];
             if (c == '"') return true;
             if (static_cast<unsigned char>(c) < 0x20u) return false;
-            if (c != '\\\\') continue;
+            if (c != '\\') continue;
             if (_position >= _source.size()) return false;
             const char escaped = _source[_position++];
-            if (escaped == '"' || escaped == '\\\\' || escaped == '/' ||
+            if (escaped == '"' || escaped == '\\' || escaped == '/' ||
                 escaped == 'b' || escaped == 'f' || escaped == 'n' ||
                 escaped == 'r' || escaped == 't') continue;
             if (escaped != 'u' || _position + 4 > _source.size()) return false;
