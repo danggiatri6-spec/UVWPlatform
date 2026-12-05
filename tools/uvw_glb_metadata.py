@@ -85,6 +85,83 @@ def resolve_source_accessor(doc, binary, index):
     return component, count, stride, start
 
 
+
+def normalize_float_source_accessors(doc, binary, source_count):
+    """Convert Blender's FLOAT custom-attribute encoding to real UINT32 data.
+
+    Blender 4.2's glTF exporter serializes POINT/INT custom attributes as
+    FLOAT. Conversion is permitted only when every encoded float is an exact,
+    finite, non-negative integer inside the declared source topology.
+    """
+    if source_count <= 0:
+        raise GlbContractError("source vertex count must be positive")
+    if source_count > 0x100000000:
+        raise GlbContractError("source vertex count exceeds UINT32 source-ID capacity")
+
+    meshes = doc.get("meshes", [])
+    accessors = doc.get("accessors", [])
+    source_accessor_ids = set()
+    other_accessor_ids = set()
+    for mesh in meshes:
+        for primitive in mesh.get("primitives", []):
+            attrs = primitive.get("attributes", {})
+            if ATTRIBUTE in attrs:
+                source_accessor_ids.add(int(attrs[ATTRIBUTE]))
+            for semantic, accessor_id in attrs.items():
+                if semantic != ATTRIBUTE:
+                    other_accessor_ids.add(int(accessor_id))
+            if "indices" in primitive:
+                other_accessor_ids.add(int(primitive["indices"]))
+
+    for accessor_id in sorted(source_accessor_ids):
+        if accessor_id in other_accessor_ids:
+            raise GlbContractError("Source-ID accessor is shared with a non-source attribute")
+        if accessor_id < 0 or accessor_id >= len(accessors):
+            raise GlbContractError("Invalid source-ID accessor index")
+        accessor = accessors[accessor_id]
+        if accessor.get("componentType") != 5126:
+            continue
+        if accessor.get("type") != "SCALAR" or accessor.get("normalized", False):
+            raise GlbContractError("FLOAT source IDs must be non-normalized SCALAR values")
+        if "bufferView" not in accessor or "sparse" in accessor:
+            raise GlbContractError("Sparse or implicit FLOAT source-ID accessors are unsupported")
+        view_id = int(accessor["bufferView"])
+        views = doc.get("bufferViews", [])
+        if view_id < 0 or view_id >= len(views):
+            raise GlbContractError("Invalid FLOAT source-ID bufferView")
+        view = views[view_id]
+        if int(view.get("buffer", 0)) != 0:
+            raise GlbContractError("FLOAT source IDs must use embedded buffer 0")
+        count = int(accessor.get("count", 0))
+        stride = int(view.get("byteStride", 4))
+        view_start = int(view.get("byteOffset", 0))
+        start = view_start + int(accessor.get("byteOffset", 0))
+        view_end = view_start + int(view.get("byteLength", 0))
+        end = start + (count - 1) * stride + 4
+        if (count <= 0 or stride < 4 or stride % 4 or start % 4
+                or start < view_start or end > view_end or end > len(binary)):
+            raise GlbContractError("FLOAT source-ID accessor exceeds bufferView or has invalid stride/count")
+
+        converted = []
+        for i in range(count):
+            value = struct.unpack_from("<f", binary, start + i * stride)[0]
+            if (!math.isfinite(value) or value < 0
+                    or value >= source_count or not value.is_integer()
+                    or value > 0xFFFFFFFF):
+                raise GlbContractError(
+                    f"FLOAT source ID at element {i} is not an exact in-range non-negative integer: {value!r}"
+                )
+            converted.append(int(value))
+        mutable = binary if isinstance(binary, bytearray) else bytearray(binary)
+        for i, value in enumerate(converted):
+            struct.pack_into("<I", mutable, start + i * stride, value)
+        binary[:] = mutable
+        accessor["componentType"] = 5125
+        if converted:
+            accessor["min"] = [min(converted)]
+            accessor["max"] = [max(converted)]
+    return binary
+
 def validate(doc, binary, source_count):
     if source_count <= 0:
         raise GlbContractError("source vertex count must be positive")
@@ -116,7 +193,12 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
     if not str(topology_id).strip() or not str(topology_version).strip():
         raise GlbContractError("Topology ID and version are required")
     doc, chunks = read_glb(input_path)
-    count = validate(doc, get_binary(doc, chunks), int(source_count))
+    binary = bytearray(get_binary(doc, chunks))
+    normalize_float_source_accessors(doc, binary, int(source_count))
+    count = validate(doc, binary, int(source_count))
+    bin_padding = b"\\0" * ((-len(binary)) % 4)
+    chunks = [(kind, (bytes(binary) + bin_padding) if kind == BIN_CHUNK else payload)
+              for kind, payload in chunks]
     extras = {"uvwSourceTopology": str(topology_id),
               "uvwSourceTopologyVersion": str(topology_version),
               "uvwSourceVertexCount": int(source_count)}
