@@ -52,7 +52,7 @@ std::vector<std::filesystem::path> MhwSidecarResolver::resolveExisting(
     const std::filesystem::path& mhcloPath,
     std::string_view rigType) {
     std::vector<std::filesystem::path> resolved;
-    if (mhcloPath.empty() || !isValidRigType(rigType)) return resolved;
+    if (mhcloPath.empty()) return resolved;
 
     auto base = mhcloPath;
     base.replace_extension();
@@ -69,6 +69,8 @@ std::vector<std::filesystem::path> MhwSidecarResolver::resolveExisting(
     // MPFB2 loads these independently, in this exact order.
     appendIfFileExists(std::filesystem::path(base.string() + ".mhw"));
     appendIfFileExists(std::filesystem::path(base.string() + ".force.mhw"));
+
+    if (!isValidRigType(rigType)) return resolved;
 
     std::string normalized = normalizedRigType(rigType);
     if (normalized.empty() || normalized.find("unknown") != std::string::npos) {
