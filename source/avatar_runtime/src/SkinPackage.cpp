@@ -56,34 +56,44 @@ public:
     }
     bool parseString(std::string& out) {
         skipWs();
-        if (_pos >= _text.size() || _text[_pos] != '"') {
-            return false;
-        }
+        if (_pos >= _text.size() || _text[_pos] != '"') return false;
         ++_pos;
         out.clear();
         while (_pos < _text.size()) {
-            const char c = _text[_pos++];
-            if (c == '"') {
-                return true;
+            const unsigned char c = static_cast<unsigned char>(_text[_pos++]);
+            if (c == '"') return true;
+            if (c < 0x20u) return false;
+            if (c != '\\\\') {
+                out += static_cast<char>(c);
+                continue;
             }
-            if (c == '\\') {
-                if (_pos >= _text.size()) {
+            if (_pos >= _text.size()) return false;
+            const char esc = _text[_pos++];
+            switch (esc) {
+            case '"': out += '"'; break;
+            case '\\\\': out += '\\\\'; break;
+            case '/': out += '/'; break;
+            case 'b': out += '\\b'; break;
+            case 'f': out += '\\f'; break;
+            case 'n': out += '\\n'; break;
+            case 'r': out += '\\r'; break;
+            case 't': out += '\\t'; break;
+            case 'u': {
+                std::uint32_t codePoint = 0;
+                if (!parseHex4(codePoint)) return false;
+                if (codePoint >= 0xD800u && codePoint <= 0xDBFFu) {
+                    if (_pos + 2 > _text.size() || _text[_pos] != '\\\\' || _text[_pos + 1] != 'u') return false;
+                    _pos += 2;
+                    std::uint32_t low = 0;
+                    if (!parseHex4(low) || low < 0xDC00u || low > 0xDFFFu) return false;
+                    codePoint = 0x10000u + ((codePoint - 0xD800u) << 10u) + (low - 0xDC00u);
+                } else if (codePoint >= 0xDC00u && codePoint <= 0xDFFFu) {
                     return false;
                 }
-                const char esc = _text[_pos++];
-                switch (esc) {
-                case '"': out += '"'; break;
-                case '\\': out += '\\'; break;
-                case '/': out += '/'; break;
-                case 'b': out += '\b'; break;
-                case 'f': out += '\f'; break;
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
-                default: return false;
-                }
-            } else {
-                out += c;
+                appendUtf8(out, codePoint);
+                break;
+            }
+            default: return false;
             }
         }
         return false;
@@ -157,6 +167,38 @@ public:
     }
 
 private:
+    bool parseHex4(std::uint32_t& value) {
+        if (_pos + 4 > _text.size()) return false;
+        value = 0;
+        for (int i = 0; i < 4; ++i) {
+            const char c = _text[_pos++];
+            value <<= 4u;
+            if (c >= '0' && c <= '9') value |= static_cast<std::uint32_t>(c - '0');
+            else if (c >= 'a' && c <= 'f') value |= static_cast<std::uint32_t>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F') value |= static_cast<std::uint32_t>(c - 'A' + 10);
+            else return false;
+        }
+        return true;
+    }
+
+    static void appendUtf8(std::string& out, std::uint32_t cp) {
+        if (cp <= 0x7Fu) {
+            out.push_back(static_cast<char>(cp));
+        } else if (cp <= 0x7FFu) {
+            out.push_back(static_cast<char>(0xC0u | (cp >> 6u)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else if (cp <= 0xFFFFu) {
+            out.push_back(static_cast<char>(0xE0u | (cp >> 12u)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 6u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else {
+            out.push_back(static_cast<char>(0xF0u | (cp >> 18u)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 12u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | ((cp >> 6u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        }
+    }
+
     std::string_view _text;
     std::size_t _pos = 0;
 };
