@@ -97,8 +97,8 @@ def normalize_float_source_accessors(doc, binary, source_count):
     """
     if source_count <= 0:
         raise GlbContractError("source vertex count must be positive")
-    if source_count > 0x1000000:
-        raise GlbContractError("Blender FLOAT source-ID export is only lossless below 2^24; use an integer-preserving exporter for larger topologies")
+    if source_count > 0x100000000:
+        raise GlbContractError("source vertex count exceeds UINT32 source-ID capacity")
 
     meshes = doc.get("meshes", [])
     accessors = doc.get("accessors", [])
@@ -123,6 +123,11 @@ def normalize_float_source_accessors(doc, binary, source_count):
         accessor = accessors[accessor_id]
         if accessor.get("componentType") != 5126:
             continue
+        if source_count > 0x1000000:
+            raise GlbContractError(
+                "Blender FLOAT source-ID export is only lossless below 2^24; "
+                "use an integer-preserving exporter for larger topologies"
+            )
         if accessor.get("type") != "SCALAR" or accessor.get("normalized", False):
             raise GlbContractError("FLOAT source IDs must be non-normalized SCALAR values")
         if "bufferView" not in accessor or "sparse" in accessor:
@@ -197,7 +202,7 @@ def _read_vec4_accessor(doc, binary, accessor_index, allowed_components, semanti
     count = int(accessor.get("count", 0))
     end = start + (count - 1) * stride + element_width
     view_end = view_start + int(view.get("byteLength", 0))
-    if (count <= 0 or stride < element_width or stride % width
+    if (count <= 0 or stride < element_width or stride % width or start % width
             or start < view_start or end > view_end or end > len(binary)):
         raise GlbContractError(f"{semantic} exceeds bufferView or has invalid stride/count")
     return [
@@ -356,7 +361,12 @@ def validate(doc, binary, source_count):
             pos = int(attrs["POSITION"])
             if pos < 0 or pos >= len(accessors):
                 raise GlbContractError("Invalid POSITION accessor")
-            pos_count = int(accessors[pos].get("count", 0))
+            position_accessor = accessors[pos]
+            if (position_accessor.get("type") != "VEC3" or
+                    position_accessor.get("componentType") != 5126 or
+                    position_accessor.get("normalized", False)):
+                raise GlbContractError("POSITION must be a non-normalized FLOAT VEC3 accessor")
+            pos_count = int(position_accessor.get("count", 0))
             component, count, stride, start = resolve_source_accessor(doc, binary, int(attrs[ATTRIBUTE]))
             if count != pos_count:
                 raise GlbContractError(f"Source ID count {count} != POSITION count {pos_count}")
