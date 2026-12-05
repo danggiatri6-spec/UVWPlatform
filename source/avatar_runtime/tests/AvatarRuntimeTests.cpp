@@ -1133,6 +1133,14 @@ TEST_CASE("SkinPackage parser rejects trailing data, duplicate zones and empty t
         R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":""}}})";
     REQUIRE_FALSE(parseSkinPackageJson(emptyTexture, parsed, &error));
     REQUIRE(error.find("baseColorUri") != std::string::npos);
+
+    const std::string duplicateField =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png","baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateField, parsed, &error));
+
+    const std::string duplicateRootField =
+        R"({"format":"uvw-skin-override-v1","format":"other","zones":{"HeadSkin":{"baseColorUri":"a.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateRootField, parsed, &error));
 }
 
 TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed triangle", "[runtime][clothing][morph]") {
