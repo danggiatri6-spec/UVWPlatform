@@ -1075,6 +1075,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             "targetNames count must match glTF morph target count."});
                         return fail;
                     }
+                    if (targetNames) {
+                        for (const auto& name : std::get<JsonArray>(targetNames->data)) {
+                            if (!name.isString() || name.asString().empty()) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-14",
+                                    "targetNames must contain non-empty strings."});
+                                return fail;
+                            }
+                        }
+                    }
                     if (meshWeights && (!meshWeights->isArray() ||
                         std::get<JsonArray>(meshWeights->data).size() != targetArray.size())) {
                         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-12",
@@ -1129,6 +1138,11 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             if (const auto* value=record.get("name")) {
                                 if (!value->isString() || value->asString().empty()) {
                                     fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-03","Morph name must be non-empty."});
+                                    return fail;
+                                }
+                                if (targetNames && std::get<JsonArray>(targetNames->data)[targetIdx].asString() != value->asString()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-15",
+                                        "Morph metadata name does not match targetNames ordering."});
                                     return fail;
                                 }
                                 morph.name=value->asString();
