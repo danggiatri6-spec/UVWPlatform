@@ -433,9 +433,18 @@ bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
     std::vector<std::string> sidecarContents;
     sidecarContents.reserve(sidecarPaths.size());
     for (const auto& path : sidecarPaths) {
+        std::filesystem::path containedSidecarPath;
+        if (!resolveContainedRegularFile(
+                mhcloPath.parent_path(), path.filename().generic_string(),
+                containedSidecarPath, errorOut, "MHW sidecar")) {
+            _asset->meshes.resize(oldMeshCount);
+            _asset->materials.resize(oldMaterialCount);
+            _asset->resources.resize(oldResourceCount);
+            return false;
+        }
         std::string contents;
-        if (!readTextFile(path, contents)) {
-            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + path.string();
+        if (!readTextFile(containedSidecarPath, contents)) {
+            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + containedSidecarPath.string();
             _asset->meshes.resize(oldMeshCount);
             _asset->materials.resize(oldMaterialCount);
             _asset->resources.resize(oldResourceCount);
@@ -481,9 +490,15 @@ bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
     std::vector<std::string> sidecarContents;
     sidecarContents.reserve(sidecarPaths.size());
     for (const auto& path : sidecarPaths) {
+        std::filesystem::path containedSidecarPath;
+        if (!resolveContainedRegularFile(
+                mhcloPath.parent_path(), path.filename().generic_string(),
+                containedSidecarPath, errorOut, "MHW sidecar")) {
+            return false;
+        }
         std::string contents;
-        if (!readTextFile(path, contents)) {
-            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + path.string();
+        if (!readTextFile(containedSidecarPath, contents)) {
+            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + containedSidecarPath.string();
             return false;
         }
         sidecarContents.push_back(std::move(contents));
