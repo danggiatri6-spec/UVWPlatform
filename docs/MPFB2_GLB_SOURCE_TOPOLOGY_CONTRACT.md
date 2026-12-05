@@ -45,7 +45,7 @@ If Blender/MPFB2 creates multiple primitive vertices from one source vertex, cop
 
 ## MHCLO clothing OBJ vertex order
 
-MakeHuman MHCLO vertex-fit records are consumed in the companion clothing OBJ's original source-vertex order. OBJ import may expand that source vertex into multiple UV/normal seam vertices. UVW records both the raw OBJ source vertex count and, for every imported clothing vertex, its original OBJ v index. The importer requires the MHCLO record count to equal the exact source vertex count, then expands each record by the imported clothing mesh's source ID. For example, 489 MHCLO records can correctly populate 572 imported clothing vertices when the additional 83 vertices are seam duplicates. No positional matching or vertex-order guessing is used.
+MakeHuman MHCLO vertex-fit records are consumed in the companion clothing OBJ's original source-vertex order. OBJ import may expand that source vertex into multiple UV/normal seam vertices. UVW records both the raw OBJ source vertex count and, for every imported clothing vertex, its original OBJ v index. The importer requires the MHCLO record count to equal the exact source vertex count, then expands each record by the imported clothing mesh's source ID. The real validation fixture measured 488 raw OBJ vertices, 572 imported render vertices, and 488 MHCLO fit records. The 84 additional render vertices are seam duplicates. No positional matching or vertex-order guessing is used.
 
 For body fitting, the MHCLO basemesh identifier must match the body's explicit sourceTopologyId. A body source map also requires an exact sourceVertexCount. A weighted three-vertex MHCLO reference must match exactly one actual triangle in the imported body primitive; disconnected vertices, missing source IDs, or ambiguous duplicate triangles are rejected.
 
@@ -57,7 +57,7 @@ If the attribute is absent, UVW does not infer correspondence from vertex counts
 
 ## Exporter implementation note
 
-The current repository contains the UVW GLB importer contract, not an MPFB2/Blender exporter implementation. The exporter must add a point-domain integer attribute before GLB export and ensure the exporter preserves it as _UVW_SOURCE_VERTEX_ID; the three extras values above must be written into the GLB JSON. Exporter completion must be verified separately using an exported GLB fixture and the UVW importer tests.
+The repository now includes tools/export_mpfb2_glb.py and tools/uvw_glb_metadata.py. The Blender script initializes a POINT-domain integer source-ID attribute from mesh vertex indices only for a single authoritative mesh without topology-changing modifiers. Multiple selected objects must already carry a shared source-ID namespace. After export, the GLB postprocessor validates every primitive attribute against POSITION, checks unsigned component type, normalization, count, and source-ID range, then injects the three metadata values into asset, mesh, and primitive extras. It reopens and validates the rewritten GLB before reporting success. A real production MPFB2 export and UVW importer round-trip are still required; pure Python tests do not prove Blender exporter compatibility.
 
 
 ## Signed MHCLO skinning weights
