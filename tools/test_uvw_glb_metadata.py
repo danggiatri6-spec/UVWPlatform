@@ -10,8 +10,7 @@ from uvw_glb_metadata import (
 
 
 def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False):
-    widths, fmts = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I")}
-    width, fmt = widths[component], fmts[component]
+    width, fmt = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I")}[component]
     pos = bytes(len(ids) * 12)
     src = b"".join(struct.pack(fmt, x) for x in ids)
     binary = pos + src
