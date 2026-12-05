@@ -2,7 +2,7 @@
 
 Run Blender with an authoritative MPFB2 body mesh selected:
 
-    blender --background body.blend --python tools/export_mpfb2_glb.py -- --output body_uvw.glb --topology-id hm08 --topology-version 1.0 --source-vertex-count 19158
+    blender --background body.blend --python tools/export_mpfb2_glb.py -- --output body_uvw.glb --topology-id hm08 --topology-version female-1.0 --source-vertex-count 19158
 
 For one selected mesh without unsupported modifiers, the script initializes
 the POINT-domain integer attribute _UVW_SOURCE_VERTEX_ID from the authoritative
@@ -124,6 +124,8 @@ shared ID, and RuntimeMorphEvaluator applies its weight to every participating
 mesh. This avoids duplicate HeadMat/BodyMat sliders for one body measurement.
 
 For male/female shape keys intended to represent the same creator-facing
-slider, author the same `uvw_morph_id` custom property on both Shape Keys.
+slider, author the same `uvw_morph_id` custom property and matching name/category/
+default/min/max/expressionTags on both Shape Keys. The body-bundle builder
+requires at least one shared slider ID and rejects cross-gender semantic drift.
 The default ID includes the mesh name to prevent accidental cross-mesh coupling;
 explicit shared IDs are the opt-in mechanism for a gender-neutral slider name.
