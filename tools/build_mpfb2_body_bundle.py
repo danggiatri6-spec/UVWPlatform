@@ -12,6 +12,23 @@ OUTPUT_FORMAT = "uvw-mpfb2-body-bundle-v1"
 VARIANTS = ("female", "male")
 MAX_TEXTURE_DIMENSION = 2048
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise GlbContractError(f"Input JSON contains duplicate object key: {key!r}")
+        result[key] = value
+    return result
+
+def _reject_json_constant(value):
+    raise GlbContractError(f"Input JSON contains non-standard numeric constant: {value}")
+
+def load_strict_json(text):
+    try:
+        return json.loads(text, object_pairs_hook=_unique_json_object, parse_constant=_reject_json_constant)
+    except json.JSONDecodeError as exc:
+        raise GlbContractError(f"Input JSON is malformed: {exc}") from exc
+
 def safe_file(root, relative, label):
     if not isinstance(relative, str) or not relative.strip():
         raise GlbContractError(f"{label} path must be a non-empty relative path")
@@ -86,8 +103,8 @@ def write_json_atomic(path, value):
 def build_manifest(input_path, output_path):
     input_path = input_path.resolve()
     root = input_path.parent
-    try: source = json.loads(input_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    try: source = load_strict_json(input_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
         raise GlbContractError(f"Cannot read input JSON: {exc}") from exc
     if not isinstance(source, dict) or source.get("format") != INPUT_FORMAT:
         raise GlbContractError(f"Input format must be {INPUT_FORMAT}")
