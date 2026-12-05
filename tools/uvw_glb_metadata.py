@@ -198,7 +198,7 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
     binary = bytearray(get_binary(doc, chunks))
     normalize_float_source_accessors(doc, binary, int(source_count))
     count = validate(doc, binary, int(source_count))
-    bin_padding = b"\\0" * ((-len(binary)) % 4)
+    bin_padding = b"\0" * ((-len(binary)) % 4)
     chunks = [(kind, (bytes(binary) + bin_padding) if kind == BIN_CHUNK else payload)
               for kind, payload in chunks]
     extras = {"uvwSourceTopology": str(topology_id),
