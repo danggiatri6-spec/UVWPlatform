@@ -158,6 +158,12 @@ class ExportMetadataTests(unittest.TestCase):
         invalid_weight_data = struct.pack("<12f", *([-0.1, 0.0, 0.0, 1.1] + [1.0, 0.0, 0.0, 0.0] * 2))
         with self.assertRaisesRegex(GlbContractError, "invalid weights"):
             validate_skin_contract(doc, ibm_data + joint_data + invalid_weight_data)
+        underweighted_data = struct.pack("<12f", *([0.5, 0.0, 0.0, 0.0] * 3))
+        with self.assertRaisesRegex(GlbContractError, "do not normalize to 1"):
+            validate_skin_contract(doc, ibm_data + joint_data + underweighted_data)
+        invalid_ibm = struct.pack("<16f", *([float("nan")] + [0.0] * 15))
+        with self.assertRaisesRegex(GlbContractError, "inverseBindMatrices matrix 0"):
+            validate_skin_contract(doc, invalid_ibm + joint_data + weight_data)
 
     def test_skin_contract_rejects_missing_skin(self):
         doc = {"nodes": [{"mesh": 0}], "meshes": [{"primitives": []}]}
