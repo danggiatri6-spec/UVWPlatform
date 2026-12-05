@@ -1,0 +1,74 @@
+"""Export selected MPFB2 meshes with strict UVW source topology metadata."""
+from __future__ import annotations
+import argparse
+import sys
+from pathlib import Path
+import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from uvw_glb_metadata import GlbContractError, inject  # noqa: E402
+
+ATTR = "_UVW_SOURCE_VERTEX_ID"
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--topology-id", required=True)
+    parser.add_argument("--topology-version", required=True)
+    parser.add_argument("--source-vertex-count", required=True, type=int)
+    args = parser.parse_args(argv)
+
+    objects = sorted((o for o in bpy.context.selected_objects if o.type == "MESH"), key=lambda o: o.name)
+    if not objects:
+        raise GlbContractError("Select one or more authoritative mesh objects")
+    if len(objects) > 1 and any(ATTR not in o.data.attributes for o in objects):
+        raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
+
+    for obj in objects:
+        mesh = obj.data
+        attr = mesh.attributes.get(ATTR)
+        if attr is None:
+            topology_modifiers = [m.name for m in obj.modifiers if m.type in {
+                "NODES", "REMESH", "DECIMATE", "BOOLEAN", "SUBSURF", "MULTIRES",
+                "SKIN", "BUILD", "WELD"
+            }]
+            if topology_modifiers:
+                raise GlbContractError(f"{obj.name} has topology-changing modifiers; author source IDs before export")
+            attr = mesh.attributes.new(name=ATTR, type="INT", domain="POINT")
+            for vertex in mesh.vertices:
+                attr.data[vertex.index].value = vertex.index
+        if attr.domain != "POINT" or attr.data_type != "INT" or len(attr.data) != len(mesh.vertices):
+            raise GlbContractError(f"{obj.name}.{ATTR} must be POINT-domain INT")
+        if len(attr.data) == 0:
+            raise GlbContractError(f"{obj.name} has no source IDs")
+        for item in attr.data:
+            if int(item.value) < 0 or int(item.value) >= args.source_vertex_count:
+                raise GlbContractError(f"{obj.name} has source ID outside declared source topology")
+
+    output = Path(args.output).expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    if "export_attributes" not in props:
+        raise GlbContractError("Installed glTF exporter does not support custom attributes")
+    options = {
+        "filepath": str(output), "export_format": "GLB", "use_selection": True,
+        "export_extras": True, "export_attributes": True, "export_apply": False,
+    }
+    result = bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in props})
+    if "FINISHED" not in result or not output.exists():
+        raise GlbContractError(f"Blender GLB export failed: {result}")
+    primitive_count = inject(output, output, args.topology_id, args.topology_version,
+                             args.source_vertex_count)
+    print(f"UVW_EXPORT_OK objects={len(objects)} primitives={primitive_count} "
+          f"topology={args.topology_id}@{args.topology_version} "
+          f"source_vertices={args.source_vertex_count} output={output}")
+
+
+if __name__ == "__main__":
+    main()
