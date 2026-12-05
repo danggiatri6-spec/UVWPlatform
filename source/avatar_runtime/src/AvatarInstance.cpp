@@ -6,6 +6,76 @@
 
 namespace uvw::runtime::avatar {
 
+namespace {
+
+bool recomputeClothingTangents(
+    const uvw::asset::MeshData& mesh,
+    const std::vector<glm::vec3>& positions,
+    const std::vector<glm::vec3>& normals,
+    std::vector<glm::vec3>& tangentDeltas) {
+    const std::size_t vertexCount = mesh.vertexCount();
+    if (mesh.tangents.size() != vertexCount || mesh.texCoords0.size() != vertexCount ||
+        positions.size() != vertexCount || normals.size() != vertexCount) return false;
+
+    std::vector<glm::vec3> tangentSum(vertexCount, glm::vec3{0.0f});
+    std::vector<glm::vec3> bitangentSum(vertexCount, glm::vec3{0.0f});
+    std::vector<std::uint8_t> contributed(vertexCount, 0u);
+
+    for (std::size_t index = 0; index + 2 < mesh.indices.size(); index += 3) {
+        const std::uint32_t i0 = mesh.indices[index];
+        const std::uint32_t i1 = mesh.indices[index + 1];
+        const std::uint32_t i2 = mesh.indices[index + 2];
+        if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) return false;
+
+        const glm::vec3 e1 = positions[i1] - positions[i0];
+        const glm::vec3 e2 = positions[i2] - positions[i0];
+        const glm::vec2 d1 = mesh.texCoords0[i1] - mesh.texCoords0[i0];
+        const glm::vec2 d2 = mesh.texCoords0[i2] - mesh.texCoords0[i0];
+        const float determinant = d1.x * d2.y - d1.y * d2.x;
+        if (!std::isfinite(determinant) || std::abs(determinant) <= 1.0e-10f) continue;
+
+        const float inverse = 1.0f / determinant;
+        const glm::vec3 tangent = (e1 * d2.y - e2 * d1.y) * inverse;
+        const glm::vec3 bitangent = (e2 * d1.x - e1 * d2.x) * inverse;
+        if (!std::isfinite(glm::dot(tangent, tangent)) ||
+            !std::isfinite(glm::dot(bitangent, bitangent))) continue;
+
+        for (const std::uint32_t vertex : {i0, i1, i2}) {
+            tangentSum[vertex] += tangent;
+            bitangentSum[vertex] += bitangent;
+            contributed[vertex] = 1u;
+        }
+    }
+
+    tangentDeltas.resize(vertexCount, glm::vec3{0.0f});
+    for (std::size_t vertex = 0; vertex < vertexCount; ++vertex) {
+        const glm::vec3 sourceTangent(mesh.tangents[vertex]);
+        const glm::vec3 n = glm::normalize(normals[vertex]);
+        glm::vec3 tangent = contributed[vertex] ? tangentSum[vertex] : sourceTangent;
+        tangent -= n * glm::dot(n, tangent);
+        const float tangentLength2 = glm::dot(tangent, tangent);
+        if (!std::isfinite(tangentLength2) || tangentLength2 <= 1.0e-12f) {
+            tangent = sourceTangent - n * glm::dot(n, sourceTangent);
+        }
+        const float fallbackLength2 = glm::dot(tangent, tangent);
+        if (!std::isfinite(fallbackLength2) || fallbackLength2 <= 1.0e-12f) return false;
+        tangent *= glm::inversesqrt(fallbackLength2);
+
+        float handedness = mesh.tangents[vertex].w;
+        if (contributed[vertex]) {
+            const float orientation = glm::dot(glm::cross(n, tangent), bitangentSum[vertex]);
+            if (std::isfinite(orientation) && std::abs(orientation) > 1.0e-8f) {
+                handedness = orientation < 0.0f ? -1.0f : 1.0f;
+            }
+        }
+        (void)handedness; // Handedness is retained by the source tangent; the delta stores xyz only.
+        tangentDeltas[vertex] = tangent - sourceTangent;
+    }
+    return true;
+}
+
+} // namespace
+
 AvatarInstance::AvatarInstance(AvatarInstance&& other) noexcept
     : _id(std::exchange(other._id, kInvalidAvatarInstanceId)),
       _state(std::exchange(other._state, InstanceLifecycleState::Uninitialized)),
@@ -233,6 +303,20 @@ bool AvatarInstance::evaluateClothingDeformedMesh(
                 clothingMesh.normals[vertex] + clothingDeltas.normalDeltas[vertex];
             clothingDeltas.normalDeltas[vertex] += targetNormal - currentMorphedNormal;
         }
+    }
+
+    // Rebuild tangent directions from the refitted positions and UV0. UV0 is the
+    // garment tangent basis; other UV channels remain available for material sampling.
+    if (!clothingMesh.tangents.empty() && !clothingMesh.texCoords0.empty()) {
+        std::vector<glm::vec3> finalNormals = clothingMesh.normals;
+        if (finalNormals.size() != clothingMesh.vertexCount()) return false;
+        for (std::size_t vertex = 0; vertex < finalNormals.size(); ++vertex) {
+            if (!clothingDeltas.normalDeltas.empty()) {
+                finalNormals[vertex] += clothingDeltas.normalDeltas[vertex];
+            }
+        }
+        if (!recomputeClothingTangents(
+                clothingMesh, finalPositions, finalNormals, clothingDeltas.tangentDeltas)) return false;
     }
 
     const std::span<const glm::mat4> skinMatrices = _poseState.isInitialized()
