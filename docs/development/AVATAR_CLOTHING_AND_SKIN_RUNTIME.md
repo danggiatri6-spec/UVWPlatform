@@ -90,3 +90,7 @@ with a missing requested channel fails before appearance state changes.
 ### SkinPackage parser hardening
 
 The runtime parser rejects trailing non-whitespace after the root JSON object, duplicate JSON keys at the manifest, zones-object, and zone-property levels, and zones with an empty `baseColorUri`. Explicit UV channels remain restricted to UV0-UV2. These checks prevent ambiguous manifests from being accepted differently by separate tooling layers. Regression coverage lives in `source/avatar_runtime/tests/AvatarRuntimeTests.cpp` under `[runtime][skin_package][validation]`.
+
+### Viewer skin texture cache and decode failure
+
+The V0 preview texture cache key includes the logical resource ID plus URI, SHA-256 and byte length (and a byte hash for embedded payloads without SHA-256). A package may retain its `skinId` while changing its image files, so caching by resource ID alone would incorrectly keep displaying the previous skin. Runtime HeadSkin/BodySkin base-color decode or GPU upload failure now aborts preview initialization with the affected material index and URI instead of silently falling back to a flat material color. This is a V0 preview guarantee; it does not imply a general asynchronous UAS texture service.
