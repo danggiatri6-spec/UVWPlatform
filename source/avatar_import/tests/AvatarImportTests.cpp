@@ -377,7 +377,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "HeadMat"},
         {"name": "MPFB_Female_Base.female_casualsuit01"}
       ],
-      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 13, "TANGENT": 14, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_1": 12, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 12, "TANGENT": 13, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 9, "WEIGHTS_1": 10, "TEXCOORD_1": 12, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "pelvis", "translation": [0, 1, 0], "children": [1, 9, 12]},
         {"name": "spine_01", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
@@ -420,9 +420,12 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
 
     GlbVrmImporter importer(AvatarSourceFormat::VrmBinary);
     const ImportResult res = importer.importFromBytes(glb);
+    std::string diagnosticSummary;
     for (const auto& diagnostic : res.diagnostics) {
-        INFO(diagnostic.code << ": " << diagnostic.message);
+        if (!diagnosticSummary.empty()) diagnosticSummary += "\n";
+        diagnosticSummary += diagnostic.code + ": " + diagnostic.message;
     }
+    INFO(diagnosticSummary);
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
