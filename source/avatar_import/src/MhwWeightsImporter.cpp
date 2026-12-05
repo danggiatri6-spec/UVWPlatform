@@ -125,6 +125,30 @@ private:
         return false;
     }
 
+    bool skipString() {
+        skipWhitespace();
+        if (_position >= _source.size() || _source[_position++] != '"') return false;
+        while (_position < _source.size()) {
+            const char c = _source[_position++];
+            if (c == '"') return true;
+            if (static_cast<unsigned char>(c) < 0x20u) return false;
+            if (c != '\\\\') continue;
+            if (_position >= _source.size()) return false;
+            const char escaped = _source[_position++];
+            if (escaped == '"' || escaped == '\\\\' || escaped == '/' ||
+                escaped == 'b' || escaped == 'f' || escaped == 'n' ||
+                escaped == 'r' || escaped == 't') continue;
+            if (escaped != 'u' || _position + 4 > _source.size()) return false;
+            for (int i = 0; i < 4; ++i) {
+                const char hex = _source[_position++];
+                if (!((hex >= '0' && hex <= '9') ||
+                      (hex >= 'a' && hex <= 'f') ||
+                      (hex >= 'A' && hex <= 'F'))) return false;
+            }
+        }
+        return false;
+    }
+
     bool parseNumber(double& value) {
         skipWhitespace();
         const std::size_t begin = _position;
@@ -216,16 +240,12 @@ private:
         skipWhitespace();
         if (_position >= _source.size()) return false;
 
-        if (_source[_position] == '"') {
-            std::string ignored;
-            return parseString(ignored);
-        }
+        if (_source[_position] == '"') return skipString();
         if (_source[_position] == '{') {
             ++_position;
             if (consume('}')) return true;
             for (;;) {
-                std::string key;
-                if (!parseString(key) || !consume(':') || !skipValue(depth + 1)) return false;
+                if (!skipString() || !consume(':') || !skipValue(depth + 1)) return false;
                 if (consume('}')) return true;
                 if (!consume(',')) return false;
             }
