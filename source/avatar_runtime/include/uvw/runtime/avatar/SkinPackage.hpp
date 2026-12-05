@@ -28,7 +28,10 @@ struct SkinPackageManifest {
     std::string skinId;
     std::string displayName;
     std::string author;
+    /// UVW native topology standard, when the package targets a UVW-authored native body.
     std::string targetTopology;
+    /// External source topology family (e.g. hm08), independent of UVW runtime topology.
+    std::string targetSourceTopology;
 
     std::optional<SkinZoneSpec> headSkin;
     std::optional<SkinZoneSpec> bodySkin;

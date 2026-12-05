@@ -5,7 +5,7 @@ from pathlib import Path
 try:
     from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
 except ImportError:
-    from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract
+    from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
 
 INPUT_FORMAT = "uvw-mpfb2-body-bundle-input-v1"
 OUTPUT_FORMAT = "uvw-mpfb2-body-bundle-v1"
@@ -104,10 +104,30 @@ def build_manifest(input_path, output_path):
             record = inspect_texture(path, f"{variant_id}.{zone}")
             record["path"] = stored
             skin[zone] = record
+        head_uv = item.get("head_tex_coord_set", 0)
+        body_uv = item.get("body_tex_coord_set", 0)
+        if isinstance(head_uv, bool) or not isinstance(head_uv, int) or head_uv not in (0, 1, 2):
+            raise GlbContractError(f"{variant_id} head_tex_coord_set must be 0, 1, or 2")
+        if isinstance(body_uv, bool) or not isinstance(body_uv, int) or body_uv not in (0, 1, 2):
+            raise GlbContractError(f"{variant_id} body_tex_coord_set must be 0, 1, or 2")
+        skin_package = {
+            "format": "uvw-skin-override-v1", "layout": "two-part",
+            "skinId": str(item.get("skin_id") or f"mpfb2_{variant_id}_base"),
+            "displayName": str(item.get("skin_display_name") or f"MPFB2 {variant_id.title()} Base Skin"),
+            "author": str(item.get("skin_author") or "UVW MPFB2 Pipeline"),
+            "targetSourceTopology": topology_id,
+            "zones": {
+                "HeadSkin": {"baseColorUri": skin["head_skin"]["path"],
+                             "sha256": skin["head_skin"]["sha256"], "texCoordSet": head_uv},
+                "BodySkin": {"baseColorUri": skin["body_skin"]["path"],
+                             "sha256": skin["body_skin"]["sha256"], "texCoordSet": body_uv},
+            },
+        }
         records.append({
             "id": variant_id, "display_name": str(item.get("display_name") or variant_id.title()),
             "topology": {"id": topology_id, "version": topology_version, "source_vertex_count": count},
             "glb": asset_record(root, glb_rel, f"{variant_id}.glb"), "skin": skin,
+            "skin_package": skin_package,
             "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes,
                            "morph_targets": morph_target_count},
         })

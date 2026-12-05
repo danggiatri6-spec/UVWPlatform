@@ -73,3 +73,18 @@ type/count/bounds/finiteness and metadata consistency, then records morph count
 per gender. Shared cross-body slider presets are separately versioned UVW
 authoring data; they are not inferred merely because two shape keys have similar
 names.
+
+## Generated standalone skin package
+
+Each gender entry also contains a ready-to-serialize `uvw-skin-override-v1`
+object under `skin_package`. It binds the separately hashed HeadSkin and
+BodySkin images to the source topology ID. Both UV channels default to UV0,
+which is the safe MPFB2 baseline when HeadMat and BodyMat are separate material
+partitions over the same MakeHuman UV layout. Set `head_tex_coord_set` or
+`body_tex_coord_set` to 1 or 2 only when the exported mesh actually contains
+those UV channels and the target material is authored for them.
+
+The package uses `targetSourceTopology`, not `targetTopology`: the former
+identifies the imported MPFB2 source mesh family (for example `hm08`), while
+the latter remains reserved for a UVW native topology standard. This prevents
+confusing an import-stage source ID with the UVW runtime topology namespace.

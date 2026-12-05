@@ -162,6 +162,28 @@ std::optional<std::uint32_t> findMaterialByRole(
     return std::nullopt;
 }
 
+bool materialHasSourceTopology(
+    const uvw::asset::AvatarAsset& asset,
+    std::uint32_t materialIndex,
+    std::string_view expectedTopology) noexcept {
+    if (expectedTopology.empty()) return true;
+    bool found = false;
+    for (const auto& mesh : asset.meshes) {
+        const auto check = [&]() {
+            found = true;
+            return mesh.sourceTopologyId == expectedTopology;
+        };
+        if (mesh.submeshes.empty()) {
+            if (materialIndex == 0u && !check()) return false;
+        } else {
+            for (const auto& range : mesh.submeshes) {
+                if (range.materialIndex == materialIndex && !check()) return false;
+            }
+        }
+    }
+    return found;
+}
+
 bool materialHasUvSet(
     const uvw::asset::AvatarAsset& asset, std::uint32_t materialIndex, std::uint32_t uvSet) noexcept {
     if (uvSet > 2u) return false;
@@ -251,6 +273,8 @@ bool parseSkinPackageJson(
                 if (!cur.parseString(parsed.author)) return false;
             } else if (key == "targetTopology") {
                 if (!cur.parseString(parsed.targetTopology)) return false;
+            } else if (key == "targetSourceTopology") {
+                if (!cur.parseString(parsed.targetSourceTopology)) return false;
             } else if (key == "zones") {
                 if (!cur.consume('{')) {
                     if (errorOut) *errorOut = "Expected '{' for zones.";
@@ -409,6 +433,17 @@ bool exportSkinPackageFromInstance(
     pkg.displayName = displayName;
     pkg.author = author;
     pkg.targetTopology = asset.nativeManifest.topologyStandard;
+    if (const auto head = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
+        for (const auto& mesh : asset.meshes) {
+            const bool uses = mesh.submeshes.empty() ? (*head == 0u) :
+                std::any_of(mesh.submeshes.begin(), mesh.submeshes.end(),
+                    [&](const uvw::asset::SubmeshRange& range) { return range.materialIndex == *head; });
+            if (uses && !mesh.sourceTopologyId.empty()) {
+                if (pkg.targetSourceTopology.empty()) pkg.targetSourceTopology = mesh.sourceTopologyId;
+                else if (pkg.targetSourceTopology != mesh.sourceTopologyId) pkg.targetSourceTopology.clear();
+            }
+        }
+    }
 
     if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {
@@ -496,6 +531,14 @@ bool applySkinPackage(
         ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin) : std::nullopt;
     const auto bodyMat = skin.bodySkin
         ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
+    if (!skin.targetSourceTopology.empty()) {
+        if ((headMat && !materialHasSourceTopology(asset, *headMat, skin.targetSourceTopology)) ||
+            (bodyMat && !materialHasSourceTopology(asset, *bodyMat, skin.targetSourceTopology))) {
+            if (errorOut) *errorOut = "SkinPackage targetSourceTopology '" + skin.targetSourceTopology +
+                "' does not match the source topology of its target HeadSkin/BodySkin material meshes.";
+            return false;
+        }
+    }
 
     // Preflight every zone before mutating instance appearance, so a two-zone package is atomic.
     if (skin.headSkin) {
