@@ -1111,8 +1111,9 @@ f 1/4 3/3 2/2
     const auto result = importer.importFromMemory(obj);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
-    REQUIRE(result.asset->meshes.size() == 1);
+    REQUIRE(result.asset->meshes.size() == 2);
     const auto& mesh = result.asset->meshes[0];
+    const auto& bodyMaterialMesh = result.asset->meshes[1];
     REQUIRE(mesh.vertexCount() == 4);
     REQUIRE(mesh.sourceVertexCount == 3);
     REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{0, 1, 2, 0}));
@@ -1211,18 +1212,19 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
         {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"},
         {"bufferView":3,"componentType":5126,"count":3,"type":"VEC3"}
       ],
-      "materials":[{"name":"Default"}],
+      "materials":[{"name":"HeadMat"},{"name":"BodyMat"}],
       "meshes":[{"name":"HM08Body","extras":{
         "targetNames":["body.height"],
         "uvwMorphTargets":[{
           "name":"body.height","morphId":"body.height","category":"Body",
           "defaultWeight":0.25,"minWeight":0.0,"maxWeight":1.5,
           "expressionTags":["height"]}]
-      },"primitives":[{
-        "attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
-        "indices":2,"material":0,
-        "targets":[{"POSITION":3}]
-      }]}]
+      },"primitives":[
+        {"attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
+         "indices":2,"material":0,"targets":[{"POSITION":3}]},
+        {"attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
+         "indices":2,"material":1,"targets":[{"POSITION":3}]}
+      ]}]
     })";
     while (json.size() % 4u != 0u) json.push_back(' ');
     std::vector<std::uint8_t> glb;
@@ -1253,7 +1255,10 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(mesh.sourceTopologyVersion == "1.0");
     REQUIRE(mesh.sourceVertexCount == 13);
     REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12}));
-    REQUIRE(result.asset->morphTargets.size() == 1);
+    REQUIRE(bodyMaterialMesh.sourceTopologyId == "hm08");
+    REQUIRE(bodyMaterialMesh.sourceTopologyVersion == "1.0");
+    REQUIRE((bodyMaterialMesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12}));
+    REQUIRE(result.asset->morphTargets.size() == 2);
     const auto& importedMorph = result.asset->morphTargets.front();
     REQUIRE(importedMorph.morphId == "body.height");
     REQUIRE(importedMorph.name == "body.height");
@@ -1265,16 +1270,23 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(importedMorph.positionDeltas.size() == 3);
     REQUIRE_THAT(importedMorph.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
     REQUIRE(std::get<bool>(importedMorph.extensions.at("uvw.semanticMapping").data));
+    const auto& secondPrimitiveMorph = result.asset->morphTargets[1];
+    REQUIRE(secondPrimitiveMorph.morphId == importedMorph.morphId);
+    REQUIRE(secondPrimitiveMorph.meshIndex == 1);
     const auto importedCapabilities = AvatarRuntimeCapabilities::compute(*result.asset);
     REQUIRE(importedCapabilities.avatar.bodyMorphSliders);
     REQUIRE_FALSE(importedCapabilities.avatar.genericMorphControls);
     AvatarInstance importedInstance = AvatarInstance::create(result.asset);
     REQUIRE(importedInstance.isReady());
     REQUIRE(importedInstance.canShowBodyMorphUI());
+    REQUIRE(importedInstance.morphState().morphEntries().size() == 1);
     REQUIRE(importedInstance.morphState().setMorphWeight("body.height", 1.0f));
     MeshMorphDeltaBuffer importedDeltas;
     REQUIRE(importedInstance.evaluateMorphDeltas(0, importedDeltas));
     REQUIRE_THAT(importedDeltas.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
+    MeshMorphDeltaBuffer secondPrimitiveDeltas;
+    REQUIRE(importedInstance.evaluateMorphDeltas(1, secondPrimitiveDeltas));
+    REQUIRE_THAT(secondPrimitiveDeltas.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
 }
 
 
