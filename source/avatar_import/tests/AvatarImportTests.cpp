@@ -634,3 +634,57 @@ delete_verts
     REQUIRE(garment.positions.size() == 3);
     REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
 }
+
+
+TEST_CASE("MHCLO garment refit rebuilds tangent direction and handedness from UV0", "[mhclo][tangent]") {
+    AvatarAssetBuilder builder;
+    AssetIdentity identity;
+    identity.avatarUuid = "00000000-0000-4000-8000-0000000000c4";
+    identity.schemaVersion = "1.0.0";
+    builder.setIdentity(identity);
+    NativeAvatarManifest manifest;
+    manifest.topologyStandard = "makehuman-hm08-v1";
+    builder.setNativeManifest(manifest);
+
+    MaterialData material;
+    material.name = "Garment";
+    builder.addMaterial(material);
+
+    MeshData body;
+    body.name = "BaseBody";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(body);
+
+    MeshData clothing;
+    clothing.name = "TangentTestGarment";
+    clothing.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    clothing.normals = {{0,0,1}, {0,0,1}, {0,0,1}};
+    clothing.tangents = {{1,0,0,1}, {1,0,0,1}, {1,0,0,1}};
+    clothing.texCoords0 = {{0,0}, {1,0}, {0,1}};
+    clothing.indices = {0,1,2};
+    clothing.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(clothing);
+
+    const std::string mhclo = R"(name tangent_test
+verts 0
+0
+0 1 2 0 1 0 0 0 1
+2
+)";
+    std::string error;
+    REQUIRE(builder.addMhcloClothingBinding(mhclo, 1, 0, "tangent_test", &error));
+    const ImportResult result = builder.build();
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+
+    const AvatarInstance instance = AvatarInstance::create(result.asset, &error);
+    REQUIRE(instance.isReady());
+    DeformedMeshBuffers garment;
+    REQUIRE(instance.evaluateClothingDeformedMesh("tangent_test", 0, garment));
+    REQUIRE(garment.tangents.size() == 3);
+    REQUIRE(garment.tangents[0].z > 0.5f);
+    REQUIRE(garment.tangents[0].x > 0.5f);
+    REQUIRE_THAT(std::abs(garment.tangents[0].w), WithinAbs(1.0f, 1e-4f));
+}
