@@ -12,7 +12,8 @@ bool recomputeClothingTangents(
     const uvw::asset::MeshData& mesh,
     const std::vector<glm::vec3>& positions,
     const std::vector<glm::vec3>& normals,
-    std::vector<glm::vec3>& tangentDeltas) {
+    std::vector<glm::vec3>& tangentDeltas,
+    std::vector<float>& tangentHandedness) {
     const std::size_t vertexCount = mesh.vertexCount();
     if (mesh.tangents.size() != vertexCount || mesh.texCoords0.size() != vertexCount ||
         positions.size() != vertexCount || normals.size() != vertexCount) return false;
@@ -48,6 +49,7 @@ bool recomputeClothingTangents(
     }
 
     tangentDeltas.resize(vertexCount, glm::vec3{0.0f});
+    tangentHandedness.resize(vertexCount, 1.0f);
     for (std::size_t vertex = 0; vertex < vertexCount; ++vertex) {
         const glm::vec3 sourceTangent(mesh.tangents[vertex]);
         const glm::vec3 n = glm::normalize(normals[vertex]);
@@ -68,7 +70,7 @@ bool recomputeClothingTangents(
                 handedness = orientation < 0.0f ? -1.0f : 1.0f;
             }
         }
-        (void)handedness; // Handedness is retained by the source tangent; the delta stores xyz only.
+        tangentHandedness[vertex] = handedness;
         tangentDeltas[vertex] = tangent - sourceTangent;
     }
     return true;
@@ -316,7 +318,8 @@ bool AvatarInstance::evaluateClothingDeformedMesh(
             }
         }
         if (!recomputeClothingTangents(
-                clothingMesh, finalPositions, finalNormals, clothingDeltas.tangentDeltas)) return false;
+                clothingMesh, finalPositions, finalNormals,
+                clothingDeltas.tangentDeltas, clothingDeltas.tangentHandedness)) return false;
     }
 
     const std::span<const glm::mat4> skinMatrices = _poseState.isInitialized()

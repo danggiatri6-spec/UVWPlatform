@@ -35,7 +35,8 @@ bool RuntimeMeshDeformer::evaluate(
     if (vertexCount == 0 ||
         !validDeltaCount(morphDeltas.positionDeltas.size(), vertexCount) ||
         !validDeltaCount(morphDeltas.normalDeltas.size(), vertexCount) ||
-        !validDeltaCount(morphDeltas.tangentDeltas.size(), vertexCount)) {
+        !validDeltaCount(morphDeltas.tangentDeltas.size(), vertexCount) ||
+        !validDeltaCount(morphDeltas.tangentHandedness.size(), vertexCount)) {
         return false;
     }
 

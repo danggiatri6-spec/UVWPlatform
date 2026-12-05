@@ -17,11 +17,14 @@ struct MeshMorphDeltaBuffer {
     std::vector<glm::vec3> positionDeltas;
     std::vector<glm::vec3> normalDeltas;
     std::vector<glm::vec3> tangentDeltas;
+    /// Optional per-vertex tangent handedness override; empty means preserve source W.
+    std::vector<float> tangentHandedness;
 
     void resize(std::size_t vertexCount) {
         positionDeltas.assign(vertexCount, glm::vec3{0.0f});
         normalDeltas.assign(vertexCount, glm::vec3{0.0f});
         tangentDeltas.assign(vertexCount, glm::vec3{0.0f});
+        tangentHandedness.clear();
     }
 };
 
