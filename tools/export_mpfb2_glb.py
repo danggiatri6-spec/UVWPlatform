@@ -26,16 +26,22 @@ def main():
     if len(objects) > 1 and any(ATTR not in o.data.attributes for o in objects):
         raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
 
+    topology_changing_modifiers = {
+        "NODES", "REMESH", "DECIMATE", "BOOLEAN", "SUBSURF", "MULTIRES",
+        "SKIN", "BUILD", "WELD", "ARRAY", "MIRROR", "SOLIDIFY",
+        "EDGE_SPLIT", "SCREW", "WIREFRAME",
+    }
     for obj in objects:
         mesh = obj.data
+        topology_modifiers = [m.name for m in obj.modifiers
+                              if m.type in topology_changing_modifiers]
+        if topology_modifiers:
+            raise GlbContractError(
+                f"{obj.name} has topology-changing modifiers {topology_modifiers}; "
+                "apply them in a dedicated source-topology authoring step before export"
+            )
         attr = mesh.attributes.get(ATTR)
         if attr is None:
-            topology_modifiers = [m.name for m in obj.modifiers if m.type in {
-                "NODES", "REMESH", "DECIMATE", "BOOLEAN", "SUBSURF", "MULTIRES",
-                "SKIN", "BUILD", "WELD"
-            }]
-            if topology_modifiers:
-                raise GlbContractError(f"{obj.name} has topology-changing modifiers; author source IDs before export")
             attr = mesh.attributes.new(name=ATTR, type="INT", domain="POINT")
             for vertex in mesh.vertices:
                 attr.data[vertex.index].value = vertex.index
