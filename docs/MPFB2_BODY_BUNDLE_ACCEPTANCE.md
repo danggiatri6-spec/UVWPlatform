@@ -85,6 +85,10 @@ Use unique lowercase skin IDs. Every HeadSkin and BodySkin image must be PNG
 or JPEG and no larger than 2048 pixels on either axis. Keep all resources inside
 the release directory.
 
+The input manifest is parsed as strict JSON: duplicate object keys and
+non-standard numeric constants such as NaN/Infinity are rejected rather than
+silently accepted with implementation-dependent values.
+
 Run:
 
     python tools/build_mpfb2_body_bundle.py --input <release/body_bundle_input.json>
