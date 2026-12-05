@@ -31,7 +31,7 @@ The Viewer skips masked body triangles and skips meshes owned exclusively by hid
 
 ## Garment tangent refit
 
-When a garment has UV0 and source tangents, the runtime rebuilds tangent directions from the refitted garment positions and UV0 before skinning. The recomputed tangent is orthogonalized against the refitted normal; the existing tangent handedness remains the fallback because the tangent delta channel stores XYZ only. This is deliberately limited to UV0: a single per-vertex tangent stream cannot simultaneously represent multiple material normal-map UV sets. Garments without UV0 or source tangents retain their imported tangent data. This path still requires local tests and Viewer validation with normal-mapped clothing.
+When a garment has UV0 and source tangents, the runtime rebuilds tangent directions from the refitted garment positions and UV0 before skinning. The recomputed tangent is orthogonalized against the refitted normal, and an optional per-vertex handedness override is carried through the deformer before skinning. This is deliberately limited to UV0: a single per-vertex tangent stream cannot simultaneously represent multiple material normal-map UV sets. Garments without UV0 or source tangents retain their imported tangent data. This path still requires local tests and Viewer validation with normal-mapped clothing.
 
 ## Boundaries
 

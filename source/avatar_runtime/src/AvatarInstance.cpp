@@ -309,7 +309,8 @@ bool AvatarInstance::evaluateClothingDeformedMesh(
 
     // Rebuild tangent directions from the refitted positions and UV0. UV0 is the
     // garment tangent basis; other UV channels remain available for material sampling.
-    if (!clothingMesh.tangents.empty() && !clothingMesh.texCoords0.empty()) {
+    if (!clothingMesh.tangents.empty() && !clothingMesh.texCoords0.empty() &&
+        !clothingMesh.normals.empty()) {
         std::vector<glm::vec3> finalNormals = clothingMesh.normals;
         if (finalNormals.size() != clothingMesh.vertexCount()) return false;
         for (std::size_t vertex = 0; vertex < finalNormals.size(); ++vertex) {
