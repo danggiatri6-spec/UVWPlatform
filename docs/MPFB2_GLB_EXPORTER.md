@@ -114,3 +114,11 @@ activate their corresponding slider capability groups even though the asset
 origin remains ImportedExternal. Legacy third-party morphs without the UVW
 semantic marker remain in the generic morph panel. This does not reclassify an
 external GLB as NativeMakeHuman or grant it native skeleton capabilities.
+
+When a source Shape Key is split into multiple glTF primitives or meshes by
+material partitioning, every primitive retains the same `morphId`. The asset
+validator permits that ID only when the targets are on distinct meshes, carry
+the explicit UVW semantic marker, and agree on category, name, weight range,
+default, and expression tags. RuntimeMorphState exposes one slider entry per
+shared ID, and RuntimeMorphEvaluator applies its weight to every participating
+mesh. This avoids duplicate HeadMat/BodyMat sliders for one body measurement.

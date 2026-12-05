@@ -250,6 +250,22 @@ class MorphContractTests(unittest.TestCase):
         from uvw_glb_metadata import validate_morph_contract
         doc,binary=self.fixture_doc(); bad=bytearray(binary); struct.pack_into("<f",bad,36,float("nan"))
         with self.assertRaisesRegex(GlbContractError,"non-finite"): validate_morph_contract(doc,bad)
+    def test_same_slider_id_can_span_distinct_meshes(self):
+        from copy import deepcopy
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc()
+        doc["meshes"].append(deepcopy(doc["meshes"][0]))
+        self.assertEqual(validate_morph_contract(doc,binary),2)
+
+    def test_conflicting_shared_slider_metadata_is_rejected(self):
+        from copy import deepcopy
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc()
+        duplicate=deepcopy(doc["meshes"][0])
+        duplicate["extras"]["uvwMorphTargets"][0]["maxWeight"]=2.0
+        doc["meshes"].append(duplicate)
+        with self.assertRaisesRegex(GlbContractError,"identical cross-mesh semantics"):
+            validate_morph_contract(doc,binary)
 
 if __name__ == "__main__":
     unittest.main()
