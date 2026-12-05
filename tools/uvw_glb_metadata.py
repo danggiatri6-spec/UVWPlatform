@@ -82,7 +82,7 @@ def resolve_source_accessor(doc, binary, index):
     stride = int(view.get("byteStride", width))
     start = int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
     end = start + (count - 1) * stride + width
-    if count <= 0 or stride < width or stride % width or start < int(view.get("byteOffset", 0)) or end > len(binary) or end > int(view.get("byteOffset", 0)) + int(view.get("byteLength", 0)):
+    if count <= 0 or stride < width or stride % width or start % width or start < int(view.get("byteOffset", 0)) or end > len(binary) or end > int(view.get("byteOffset", 0)) + int(view.get("byteLength", 0)):
         raise GlbContractError("Source-ID accessor exceeds bufferView or has invalid stride/count")
     return component, count, stride, start
 
@@ -315,7 +315,12 @@ def validate_skin_contract(doc, binary):
             position_index = int(primitive.get("attributes", {}).get("POSITION", -1))
             if position_index < 0 or position_index >= len(accessors):
                 raise GlbContractError("Skinned primitive has invalid POSITION accessor")
-            if int(ja.get("count", 0)) != int(accessors[position_index].get("count", -1)):
+            position_accessor = accessors[position_index]
+            if (position_accessor.get("type") != "VEC3" or
+                    position_accessor.get("componentType") != 5126 or
+                    position_accessor.get("normalized", False)):
+                raise GlbContractError("Skinned POSITION must be a non-normalized FLOAT VEC3")
+            if int(ja.get("count", 0)) != int(position_accessor.get("count", -1)):
                 raise GlbContractError("Skinning attribute count != POSITION count")
             joint_values = _read_vec4_accessor(doc, binary, joints_accessor, (5121, 5123), "JOINTS_0")
             weight_values = _read_vec4_accessor(doc, binary, weights_accessor, (5121, 5126), "WEIGHTS_0")
