@@ -36,6 +36,11 @@ public:
         return _pos < _text.size() && _text[_pos] == expected;
     }
 
+    bool atEnd() noexcept {
+        skipWs();
+        return _pos == _text.size();
+    }
+
     bool parseUInt32(std::uint32_t& out) {
         skipWs();
         if (_pos >= _text.size()) return false;
@@ -259,6 +264,7 @@ bool parseSkinPackageJson(
         return false;
     }
 
+    bool zonesSeen = false;
     if (!cur.peek('}')) {
         while (true) {
             std::string key;
@@ -283,19 +289,36 @@ bool parseSkinPackageJson(
             } else if (key == "targetSourceTopologyVersion") {
                 if (!cur.parseString(parsed.targetSourceTopologyVersion)) return false;
             } else if (key == "zones") {
+                if (zonesSeen) {
+                    if (errorOut) *errorOut = "SkinPackage contains duplicate zones objects.";
+                    return false;
+                }
+                zonesSeen = true;
                 if (!cur.consume('{')) {
                     if (errorOut) *errorOut = "Expected '{' for zones.";
                     return false;
                 }
+                bool headSeen = false;
+                bool bodySeen = false;
                 if (!cur.peek('}')) {
                     while (true) {
                         std::string zoneName;
                         if (!cur.parseString(zoneName) || !cur.consume(':')) return false;
                         if (zoneName == "HeadSkin") {
+                            if (headSeen) {
+                                if (errorOut) *errorOut = "SkinPackage contains duplicate HeadSkin zones.";
+                                return false;
+                            }
+                            headSeen = true;
                             SkinZoneSpec spec;
                             if (!cur.parseZone(spec)) return false;
                             parsed.headSkin = std::move(spec);
                         } else if (zoneName == "BodySkin") {
+                            if (bodySeen) {
+                                if (errorOut) *errorOut = "SkinPackage contains duplicate BodySkin zones.";
+                                return false;
+                            }
+                            bodySeen = true;
                             SkinZoneSpec spec;
                             if (!cur.parseZone(spec)) return false;
                             parsed.bodySkin = std::move(spec);
@@ -319,12 +342,25 @@ bool parseSkinPackageJson(
         cur.consume('}');
     }
 
+    if (!cur.atEnd()) {
+        if (errorOut) *errorOut = "Unexpected trailing data after SkinPackage JSON object.";
+        return false;
+    }
     if (parsed.format != "uvw-skin-override-v1") {
         if (errorOut) *errorOut = "Unsupported SkinPackage format: " + parsed.format;
         return false;
     }
     if (!parsed.headSkin.has_value() && !parsed.bodySkin.has_value()) {
         if (errorOut) *errorOut = "SkinPackage must contain at least HeadSkin or BodySkin.";
+        return false;
+    }
+    const auto validZone = [](const SkinZoneSpec& zone) {
+        return !zone.baseColorUri.empty() &&
+               (!zone.texCoordSet.has_value() || *zone.texCoordSet <= 2u);
+    };
+    if ((parsed.headSkin && !validZone(*parsed.headSkin)) ||
+        (parsed.bodySkin && !validZone(*parsed.bodySkin))) {
+        if (errorOut) *errorOut = "SkinPackage zones require a baseColorUri and a supported texCoordSet (0..2).";
         return false;
     }
 
