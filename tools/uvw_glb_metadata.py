@@ -139,6 +139,16 @@ def normalize_float_source_accessors(doc, binary, source_count):
         view = views[view_id]
         if int(view.get("buffer", 0)) != 0:
             raise GlbContractError("FLOAT source IDs must use embedded buffer 0")
+        # The rewrite changes four bytes per source element in place. Refuse
+        # shared bufferViews until exact byte-range alias analysis is available;
+        # otherwise another attribute could be silently corrupted.
+        for other_id in other_accessor_ids:
+            if 0 <= other_id < len(accessors):
+                other = accessors[other_id]
+                if other.get("bufferView") == view_id:
+                    raise GlbContractError(
+                        "FLOAT source-ID bufferView is shared with a non-source accessor"
+                    )
         count = int(accessor.get("count", 0))
         stride = int(view.get("byteStride", 4))
         view_start = int(view.get("byteOffset", 0))
