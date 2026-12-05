@@ -99,7 +99,8 @@ public:
         return false;
     }
 
-    bool skipValue() {
+    bool skipValue(unsigned depth = 0) {
+        if (depth > 64) return false;
         skipWs();
         if (_pos >= _text.size()) return false;
         const char c = _text[_pos];
@@ -108,29 +109,56 @@ public:
             return parseString(dummy);
         }
         if (c == '{') {
-            consume('{');
+            ++_pos;
             if (consume('}')) return true;
             while (true) {
-                std::string k;
-                if (!parseString(k) || !consume(':') || !skipValue()) return false;
+                std::string key;
+                if (!parseString(key) || !consume(':') || !skipValue(depth + 1)) return false;
                 if (consume('}')) return true;
                 if (!consume(',')) return false;
             }
         }
         if (c == '[') {
-            consume('[');
+            ++_pos;
             if (consume(']')) return true;
             while (true) {
-                if (!skipValue()) return false;
+                if (!skipValue(depth + 1)) return false;
                 if (consume(']')) return true;
                 if (!consume(',')) return false;
             }
         }
-        while (_pos < _text.size() && _text[_pos] != ',' && _text[_pos] != '}' && _text[_pos] != ']' &&
-               !std::isspace(static_cast<unsigned char>(_text[_pos]))) {
+        if (_text.substr(_pos, 4) == "true") { _pos += 4; return true; }
+        if (_text.substr(_pos, 5) == "false") { _pos += 5; return true; }
+        if (_text.substr(_pos, 4) == "null") { _pos += 4; return true; }
+        return skipNumber();
+    }
+
+    bool skipNumber() {
+        const std::size_t begin = _pos;
+        if (_pos < _text.size() && _text[_pos] == '-') ++_pos;
+        if (_pos >= _text.size()) return false;
+        if (_text[_pos] == '0') {
             ++_pos;
+        } else if (_text[_pos] >= '1' && _text[_pos] <= '9') {
+            while (_pos < _text.size() && _text[_pos] >= '0' && _text[_pos] <= '9') ++_pos;
+        } else {
+            _pos = begin;
+            return false;
         }
-        return true;
+        if (_pos < _text.size() && _text[_pos] == '.') {
+            ++_pos;
+            const std::size_t fractionBegin = _pos;
+            while (_pos < _text.size() && _text[_pos] >= '0' && _text[_pos] <= '9') ++_pos;
+            if (_pos == fractionBegin) { _pos = begin; return false; }
+        }
+        if (_pos < _text.size() && (_text[_pos] == 'e' || _text[_pos] == 'E')) {
+            ++_pos;
+            if (_pos < _text.size() && (_text[_pos] == '+' || _text[_pos] == '-')) ++_pos;
+            const std::size_t exponentBegin = _pos;
+            while (_pos < _text.size() && _text[_pos] >= '0' && _text[_pos] <= '9') ++_pos;
+            if (_pos == exponentBegin) { _pos = begin; return false; }
+        }
+        return _pos > begin;
     }
 
     bool parseZone(SkinZoneSpec& out) {
