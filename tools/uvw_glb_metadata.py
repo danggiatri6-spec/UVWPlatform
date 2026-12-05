@@ -603,9 +603,18 @@ def _validate_texcoord_accessor(doc, binary, accessor_index, position_count, lab
             stride % width or start % width or end > view_start + view_length or end > len(binary)):
         raise GlbContractError(f"{label} exceeds bufferView or has invalid stride")
     fmt = "<2f" if component == 5126 else ("<2B" if component == 5121 else "<2H")
+    minimum, maximum = [math.inf, math.inf], [-math.inf, -math.inf]
+    divisor = 255.0 if component == 5121 else (65535.0 if component == 5123 else 1.0)
     for vertex in range(position_count):
-        if any(not math.isfinite(float(v)) for v in struct.unpack_from(fmt, binary, start + vertex * stride)):
+        values = struct.unpack_from(fmt, binary, start + vertex * stride)
+        values = [float(value) / divisor for value in values]
+        if any(not math.isfinite(value) for value in values):
             raise GlbContractError(f"{label} contains non-finite coordinates")
+        for axis in range(2):
+            minimum[axis] = min(minimum[axis], values[axis])
+            maximum[axis] = max(maximum[axis], values[axis])
+    return {"min": minimum, "max": maximum,
+            "span": [maximum[axis] - minimum[axis] for axis in range(2)]}
 
 
 def validate_skin_uv_contract(doc, binary, head_uv_set=0, body_uv_set=0):
@@ -623,6 +632,7 @@ def validate_skin_uv_contract(doc, binary, head_uv_set=0, body_uv_set=0):
         if isinstance(uv_set, bool) or not isinstance(uv_set, int) or uv_set not in (0, 1, 2):
             raise GlbContractError(f"{role}_tex_coord_set must be 0, 1, or 2")
         material_index, semantic, uses = roles[role][0], f"TEXCOORD_{uv_set}", 0
+        uv_min, uv_max = [math.inf, math.inf], [-math.inf, -math.inf]
         for mesh_index, mesh in enumerate(doc.get("meshes", [])):
             for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
                 if int(primitive.get("material", 0)) != material_index: continue
@@ -634,11 +644,16 @@ def validate_skin_uv_contract(doc, binary, head_uv_set=0, body_uv_set=0):
                 pos = attrs.get("POSITION", -1)
                 if not isinstance(pos, int) or not 0 <= pos < len(accessors):
                     raise GlbContractError(f"{role.title()}Skin primitive has invalid POSITION")
-                _validate_texcoord_accessor(doc, binary, attrs[semantic],
+                bounds = _validate_texcoord_accessor(doc, binary, attrs[semantic],
                     int(accessors[pos].get("count", 0)), f"{role.title()}Skin {semantic}")
+                for axis in range(2):
+                    uv_min[axis] = min(uv_min[axis], bounds["min"][axis])
+                    uv_max[axis] = max(uv_max[axis], bounds["max"][axis])
         if uses == 0:
             raise GlbContractError(f"{role.title()}Skin material is not used by any mesh primitive")
-        result[role] = {"material_index": material_index, "tex_coord_set": uv_set, "primitive_count": uses}
+        result[role] = {"material_index": material_index, "tex_coord_set": uv_set, "primitive_count": uses,
+                        "uv_bounds": {"min": uv_min, "max": uv_max,
+                                      "span": [uv_max[axis] - uv_min[axis] for axis in range(2)]}}
     return result
 
 

@@ -140,4 +140,8 @@ similar names are never guessed to be equivalent.
 
 Before writing packages, the bundle validator requires exactly one HeadMat and
 one BodyMat material role per GLB and verifies every primitive using each role
-contains the requested TEXCOORD channel with POSITION-matched count.
+contains the requested TEXCOORD channel with POSITION-matched count. It records
+per-zone UV min/max/span in the manifest so a producer can spot a texture region
+that occupies only a small part of its selected image. It does not repack UVs or
+automatically remap atlas subregions; HeadMat and BodyMat UVs must already be
+authored for their separate skin images.

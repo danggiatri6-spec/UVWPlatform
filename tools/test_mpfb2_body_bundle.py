@@ -76,6 +76,8 @@ class BodyBundleIntegrationTests(unittest.TestCase):
             self.assertEqual(len(manifest["shared_morph_sliders"]),1)
             self.assertEqual(manifest["shared_morph_sliders"][0]["morph_id"],"body.height")
             self.assertEqual(manifest["variants"][0]["validation"]["morph_target_bindings"],2)
+            self.assertEqual(manifest["variants"][0]["skins"][0]["uv_contract"]["head"]["uv_bounds"]["min"],[0.0,0.0])
+            self.assertEqual(manifest["variants"][0]["skins"][0]["uv_contract"]["head"]["uv_bounds"]["max"],[1.0,1.0])
             for variant in manifest["variants"]:
                 pkg=json.loads((root/variant["skin_package_file"]).read_text(encoding="utf-8"))
                 self.assertEqual(pkg["targetSourceTopology"],"hm08")
