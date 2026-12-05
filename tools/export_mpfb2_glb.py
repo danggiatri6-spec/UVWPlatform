@@ -69,7 +69,7 @@ def main():
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
-    required = {"export_attributes", "export_extras", "use_selection"}
+    required = {"export_attributes", "export_extras", "export_skins", "export_apply", "use_selection"}
     missing = required - props
     if missing:
         raise GlbContractError(
