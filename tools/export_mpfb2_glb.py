@@ -87,7 +87,7 @@ def main():
         )
     options = {
         "filepath": str(output), "export_format": "GLB", "use_selection": True,
-        "export_extras": True, "export_attributes": True, "export_apply": False,
+        "export_extras": True, "export_attributes": True, "export_apply": True,
         "export_skins": True,
     }
     result = bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in props})
