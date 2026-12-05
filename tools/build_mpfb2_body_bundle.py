@@ -137,9 +137,11 @@ def build_manifest(input_path, output_path):
             "targetSourceTopologyVersion": topology_version,
             "zones": {
                 "HeadSkin": {"baseColorUri": skin["head_skin"]["path"],
-                             "sha256": skin["head_skin"]["sha256"], "texCoordSet": head_uv},
+                             "sha256": skin["head_skin"]["sha256"],
+                             "mediaType": skin["head_skin"]["mime_type"], "texCoordSet": head_uv},
                 "BodySkin": {"baseColorUri": skin["body_skin"]["path"],
-                             "sha256": skin["body_skin"]["sha256"], "texCoordSet": body_uv},
+                             "sha256": skin["body_skin"]["sha256"],
+                             "mediaType": skin["body_skin"]["mime_type"], "texCoordSet": body_uv},
             },
         }
         records.append({

@@ -124,6 +124,8 @@ public:
             if (!parseString(k) || !consume(':')) return false;
             if (k == "baseColorUri") {
                 if (!parseString(out.baseColorUri)) return false;
+            } else if (k == "mediaType") {
+                if (!parseString(out.baseColorMediaType)) return false;
             } else if (k == "sha256") {
                 if (!parseString(out.sha256)) return false;
             } else if (k == "normalUri") {
@@ -220,7 +222,7 @@ RuntimeSkinOverride buildOverride(
         spec.baseColorUri,
         0,
         spec.sha256,
-        "image/png",
+        spec.baseColorMediaType.empty() ? "image/png" : spec.baseColorMediaType,
     };
     if (!spec.normalUri.empty()) {
         ov.normalTexture = uvw::asset::ResourceRef{
@@ -349,6 +351,9 @@ std::string escapeSkinJson(std::string_view s) {
 
 void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
     oss << "{ \"baseColorUri\": \"" << escapeSkinJson(z.baseColorUri) << "\"";
+    if (!z.baseColorMediaType.empty()) {
+        oss << ", \"mediaType\": \"" << escapeSkinJson(z.baseColorMediaType) << "\"";
+    }
     if (z.texCoordSet) oss << ", \"texCoordSet\": " << *z.texCoordSet;
     if (!z.sha256.empty()) {
         oss << ", \"sha256\": \"" << escapeSkinJson(z.sha256) << "\"";
@@ -377,6 +382,7 @@ SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov, std::uint32_t mater
     }
     if (ov.baseColorTexture) {
         spec.baseColorUri = ov.baseColorTexture->uri;
+        spec.baseColorMediaType = ov.baseColorTexture->mediaType;
         spec.sha256 = ov.baseColorTexture->sha256;
     }
     if (ov.normalTexture) {

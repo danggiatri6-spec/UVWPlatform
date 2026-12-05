@@ -11,6 +11,7 @@ namespace uvw::runtime::avatar {
 
 struct SkinZoneSpec {
     std::string baseColorUri;
+    std::string baseColorMediaType = "image/png";
     std::string sha256;
     std::string normalUri;
     std::string normalSha256;

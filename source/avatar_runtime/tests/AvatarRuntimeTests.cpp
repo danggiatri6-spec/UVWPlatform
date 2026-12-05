@@ -683,7 +683,7 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
       "targetSourceTopology": "hm08",
       "targetSourceTopologyVersion": "1.0",
       "zones": {
-        "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa", "texCoordSet": 1 },
+        "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa", "mediaType": "image/png", "texCoordSet": 1 },
         "BodySkin": { "baseColorUri": "skins/f01/skin_body_2048.png", "sha256": "bbbb", "texCoordSet": 2 }
       }
     })";
@@ -697,12 +697,14 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(skin.targetSourceTopology == "hm08");
     REQUIRE(skin.targetSourceTopologyVersion == "1.0");
     REQUIRE(skin.headSkin->texCoordSet == 1u);
+    REQUIRE(skin.headSkin->baseColorMediaType == "image/png");
     REQUIRE(skin.bodySkin->texCoordSet == 2u);
     SkinPackageManifest skinRoundTrip;
     REQUIRE(parseSkinPackageJson(serializeSkinPackageJson(skin), skinRoundTrip, &err));
     REQUIRE(skinRoundTrip.targetSourceTopology == "hm08");
     REQUIRE(skinRoundTrip.targetSourceTopologyVersion == "1.0");
     REQUIRE(skinRoundTrip.headSkin->texCoordSet == 1u);
+    REQUIRE(skinRoundTrip.headSkin->baseColorMediaType == "image/png");
     REQUIRE(skinRoundTrip.bodySkin->texCoordSet == 2u);
 
     auto bodyAsset = makeSharedTestAsset();
