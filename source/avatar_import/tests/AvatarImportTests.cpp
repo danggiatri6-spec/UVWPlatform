@@ -1013,6 +1013,9 @@ TEST_CASE("MHCLO supports signed extrapolated barycentric weights from better_so
     std::vector<glm::vec3> positions;
     REQUIRE(inst.evaluateClothingPositions("socks_signed", 0, positions));
     REQUIRE(positions.size() == 3);
+    DeformedMeshBuffers deformedGarment;
+    REQUIRE(inst.evaluateClothingDeformedMesh("socks_signed", 0, deformedGarment));
+    REQUIRE(deformedGarment.positions.size() == 3);
 }
 
 TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed on topology mismatch", "[clothing][mhclo][topology]") {
@@ -1160,6 +1163,12 @@ verts 0
     REQUIRE(entry.clothingFits[0].vertexFits[3].bodyVertexIndices[0] == 3);
     REQUIRE_THAT(entry.clothingFits[0].vertexFits[0].weights[0],
                  WithinAbs(entry.clothingFits[0].vertexFits[3].weights[0], 1e-6f));
+
+    AvatarAsset noCorrespondence = asset;
+    noCorrespondence.meshes[0].sourceVertexIndices.clear();
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, noCorrespondence, 1, 0, "missing_source_map", entry, &error));
+    REQUIRE(error.find("no _UVW_SOURCE_VERTEX_ID correspondence") != std::string::npos);
 }
 
 TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source vertex IDs", "[import][glb][topology]") {
