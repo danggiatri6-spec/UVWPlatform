@@ -72,8 +72,10 @@ The MHCLO `obj_file` and `material` entries must be relative paths contained
 inside the MHCLO directory; MHMAT texture references must be relative paths
 contained inside the MHMAT directory. Resolution uses canonical filesystem
 paths, so both lexical traversal (for example `../outside.obj`) and symlink
-redirection outside the bundle are rejected. Referenced targets must exist as
-regular files. A rejected reference leaves the Builder's existing meshes,
+redirection outside the bundle are rejected. The same canonical containment
+check is applied to discovered MHW sidecars, preventing an adjacent symlink
+from redirecting a sidecar read outside the garment bundle. Referenced targets
+must exist as regular files. A rejected reference leaves the Builder's existing meshes,
 materials, resources, skinning and appearance entries unchanged, and does not
 publish a garment mesh index.
 
