@@ -1,0 +1,14 @@
+digraph "uvw_avatar_runtime" {
+node [
+  fontsize = "12"
+];
+    "node6" [ label = "uvw_avatar_runtime\n(uvw::avatar_runtime)", shape = octagon ];
+    "node0" [ label = "avatar-inspector", shape = egg ];
+    "node0" -> "node6" [ style = dotted ] // avatar-inspector -> uvw_avatar_runtime
+    "node0" -> "node0"  // avatar-inspector -> avatar-inspector
+    "node11" [ label = "uvw_avatar_import_tests", shape = egg ];
+    "node11" -> "node6" [ style = dotted ] // uvw_avatar_import_tests -> uvw_avatar_runtime
+    "node11" -> "node11"  // uvw_avatar_import_tests -> uvw_avatar_import_tests
+    "node12" [ label = "uvw_avatar_runtime_tests", shape = egg ];
+    "node12" -> "node6" [ style = dotted ] // uvw_avatar_runtime_tests -> uvw_avatar_runtime
+}

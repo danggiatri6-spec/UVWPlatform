@@ -1,0 +1,8 @@
+{
+  "name": "uvw-avatar-workspace",
+  "version-string": "0.1.0",
+  "dependencies": [
+    "glm",
+    "catch2"
+  ]
+}

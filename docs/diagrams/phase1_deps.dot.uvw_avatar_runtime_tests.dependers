@@ -1,0 +1,7 @@
+digraph "uvw_avatar_runtime_tests" {
+node [
+  fontsize = "12"
+];
+    "node12" [ label = "uvw_avatar_runtime_tests", shape = egg ];
+    "node12" -> "node12"  // uvw_avatar_runtime_tests -> uvw_avatar_runtime_tests
+}

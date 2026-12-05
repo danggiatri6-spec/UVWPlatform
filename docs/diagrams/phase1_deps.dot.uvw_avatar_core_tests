@@ -1,0 +1,15 @@
+digraph "uvw_avatar_core_tests" {
+node [
+  fontsize = "12"
+];
+    "node10" [ label = "uvw_avatar_core_tests", shape = egg ];
+    "node8" [ label = "Catch2::Catch2WithMain", shape = octagon ];
+    "node10" -> "node8" [ style = dotted ] // uvw_avatar_core_tests -> Catch2::Catch2WithMain
+    "node3" [ label = "uvw_avatar_core\n(uvw::avatar_core)", shape = octagon ];
+    "node10" -> "node3" [ style = dotted ] // uvw_avatar_core_tests -> uvw_avatar_core
+    "node4" [ label = "glm::glm", shape = octagon ];
+    "node3" -> "node4"  // uvw_avatar_core -> glm::glm
+    "node5" [ label = "glm::glm-header-only", shape = pentagon ];
+    "node4" -> "node5" [ style = dashed ] // glm::glm -> glm::glm-header-only
+    "node10" -> "node10"  // uvw_avatar_core_tests -> uvw_avatar_core_tests
+}

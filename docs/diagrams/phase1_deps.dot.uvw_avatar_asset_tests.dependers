@@ -1,0 +1,7 @@
+digraph "uvw_avatar_asset_tests" {
+node [
+  fontsize = "12"
+];
+    "node7" [ label = "uvw_avatar_asset_tests", shape = egg ];
+    "node7" -> "node7"  // uvw_avatar_asset_tests -> uvw_avatar_asset_tests
+}

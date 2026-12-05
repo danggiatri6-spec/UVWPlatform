@@ -1,0 +1,28 @@
+digraph "glm::glm" {
+node [
+  fontsize = "12"
+];
+    "node4" [ label = "glm::glm", shape = octagon ];
+    "node3" [ label = "uvw_avatar_core\n(uvw::avatar_core)", shape = octagon ];
+    "node3" -> "node4"  // uvw_avatar_core -> glm::glm
+    "node2" [ label = "uvw_avatar_asset\n(uvw::avatar_asset)", shape = octagon ];
+    "node2" -> "node3"  // uvw_avatar_asset -> uvw_avatar_core
+    "node1" [ label = "uvw_avatar_import\n(uvw::avatar_import)", shape = octagon ];
+    "node1" -> "node2"  // uvw_avatar_import -> uvw_avatar_asset
+    "node0" [ label = "avatar-inspector", shape = egg ];
+    "node0" -> "node1" [ style = dotted ] // avatar-inspector -> uvw_avatar_import
+    "node0" -> "node0"  // avatar-inspector -> avatar-inspector
+    "node11" [ label = "uvw_avatar_import_tests", shape = egg ];
+    "node11" -> "node1" [ style = dotted ] // uvw_avatar_import_tests -> uvw_avatar_import
+    "node6" [ label = "uvw_avatar_runtime\n(uvw::avatar_runtime)", shape = octagon ];
+    "node6" -> "node2"  // uvw_avatar_runtime -> uvw_avatar_asset
+    "node0" -> "node6" [ style = dotted ] // avatar-inspector -> uvw_avatar_runtime
+    "node11" -> "node6" [ style = dotted ] // uvw_avatar_import_tests -> uvw_avatar_runtime
+    "node11" -> "node11"  // uvw_avatar_import_tests -> uvw_avatar_import_tests
+    "node12" [ label = "uvw_avatar_runtime_tests", shape = egg ];
+    "node12" -> "node6" [ style = dotted ] // uvw_avatar_runtime_tests -> uvw_avatar_runtime
+    "node7" [ label = "uvw_avatar_asset_tests", shape = egg ];
+    "node7" -> "node2" [ style = dotted ] // uvw_avatar_asset_tests -> uvw_avatar_asset
+    "node10" [ label = "uvw_avatar_core_tests", shape = egg ];
+    "node10" -> "node3" [ style = dotted ] // uvw_avatar_core_tests -> uvw_avatar_core
+}

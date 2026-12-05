@@ -1,0 +1,72 @@
+# UVW Skin and Garment Runtime Contract
+
+Status: implementation foundation; local build, tests, CTest and Viewer validation intentionally deferred.
+Branch: `feature/mpfb2-glb-morph-import`
+
+## SkinPackage UV channels
+
+Each `zones.HeadSkin` or `zones.BodySkin` object may declare `texCoordSet` with values 0, 1, or 2. Newly-authored UVW packages should declare it explicitly. Legacy `uvw-skin-override-v1` packages that omit it retain historical UV0 behavior. Direct runtime material overrides that leave the field unset inherit the target material's original texture channel.
+
+An explicitly requested channel must exist on every mesh/submesh using the target material. The Viewer reads the channel from `RuntimeSkinOverride` instead of forcing SkinPackage textures onto UV0.
+
+Recommended mapping: legacy MakeHuman Skin = UV0; UVW HeadSkin = UV1; UVW BodySkin = UV2.
+
+## Garment Refit
+
+`ClothingFitBinding` remains appearance metadata and does not modify `MeshData` or `SkinningData`. Each garment vertex references three body vertices and barycentric weights. New bindings carry target topology ID, vertex/index counts and a 64-bit FNV-1a fingerprint over vertex count, index count and ordered index values. The fingerprint identifies topology, not vertex positions.
+
+The MHCLO importer reads exact one-index mappings and weighted nine-field mappings. Its source offset is a 3D vector, not merely a normal distance. The importer projects that vector into the base triangle's tangent/bitangent/normal frame and stores the coefficients in `surfaceFrameOffset`; refit reconstructs the offset in the deformed triangle frame after body Morph POSITION deltas and barycentric interpolation. UVW-authored `normalOffsetDistance` remains available as an additional normal-only offset. Legacy world-space `normalOffset` remains additive.
+
+When the body has SkinningData, the importer also barycentrically interpolates every body's vertex influence set onto each garment vertex, combines duplicate joints, normalizes the result and preserves variable influence counts. A custom `.mhw` override is not yet parsed. MPFB2 applies interpolated weights first, then loads companion weight files with `replace=True`; matching bone groups therefore replace their interpolated assignments rather than simply adding another copy. The loader tries the common companion file, a forced all-groups variant, and then rig-specific fallback files. UVW must reproduce the per-group replacement semantics while ignoring non-deforming `mhmask-*` groups, not blindly add `.mhw` values to the interpolated weights. The importer converts `delete_verts` into contiguous triangle-index ranges only when all three vertices of a body triangle are in the deletion set. This conservative face-selection rule avoids hiding boundary triangles which still contain visible vertices. Each generated fit and mask carries topology identity and fingerprint metadata. Degenerate triangles, invalid indices, non-finite offsets or invalid barycentric weights fail import/refit.
+
+`AvatarAssetBuilder::setNativeManifest` establishes the topology standard before clothing binding. After the body and clothing meshes (and body SkinningData, when available) have been added, `AvatarAssetBuilder::addMhcloClothingBinding` adds the AppearanceEntry and automatically attaches the generated clothing SkinningData. The companion clothing mesh must already be imported; the MHCLO parser does not parse OBJ geometry.
+
+## Body Mask
+
+A `HiddenFaceGroup` is accepted only when its topology ID matches the AvatarAsset topology standard, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
+
+RuntimeAppearanceState keeps each visible item's validated groups independently and rebuilds per-mesh triangle masks by bitwise OR. Toggling one garment removes only its contribution; overlapping masks from other visible garments remain active. The shared AvatarAsset remains immutable.
+
+The Viewer skips masked body triangles and skips meshes owned exclusively by hidden appearance items. The importer/authoring pipeline must populate each garment item's `meshIndices`.
+
+MHCLO `x_scale`, `y_scale`, and `z_scale` records are reference vertex pairs plus reference dimensions. MPFB2's cloth-matching pipeline uses these as reference measurements when generating vertex matches; they are not a simple global scale vector to multiply into every fitted garment vertex. The current runtime refit is driven by the barycentric mapping and local surface-frame offset. UVW therefore does not apply these fields as a blanket runtime scale; any future morph-aware scaling support must reproduce MPFB2's measurement semantics and be validated against real assets.
+
+## Garment tangent refit
+
+When a garment has UV0 and source tangents, the runtime rebuilds tangent directions from the refitted garment positions and UV0 before skinning. The recomputed tangent is orthogonalized against the refitted normal, and an optional per-vertex handedness override is carried through the deformer before skinning. This is deliberately limited to UV0: a single per-vertex tangent stream cannot simultaneously represent multiple material normal-map UV sets. Garments without UV0 or source tangents retain their imported tangent data. This path still requires local tests and Viewer validation with normal-mapped clothing.
+
+## Boundaries
+
+- No generic Avatar format importer expansion.
+- No mutation of shared AvatarAsset at runtime.
+- No full clothing editor or cloth simulation.
+- No automatic Body Mask generation in this batch.
+- No local build, test, CTest, or Viewer validation was performed, as requested.
+
+
+## MHW custom clothing weights
+
+UVW accepts MPFB2 .mhw JSON as an optional companion input to AvatarAssetBuilder::addMhcloClothingBinding. The importer reads the weights object and [vertexIndex, weight] pairs; metadata is ignored. Bone groups resolve against the actual UVW Deform Skeleton by exact name, DEF- prefix fallback, or a UVW Canonical Rig bone name. It never creates joints or imports a foreign skeleton.
+
+For each recognized non-empty group, UVW removes that joint's interpolated assignment from every garment vertex and applies only the listed assignments. This reproduces MPFB2 group-local replacement: vertices omitted from the group lose that joint's influence. Empty groups do not clear existing weights. mhmask-* groups and unresolved names are ignored. Variable influence counts remain supported, and the runtime performs its normal per-vertex normalization during deformation.
+
+The Builder accepts either one MHW JSON document or an ordered span of documents. The asset-loading layer performs sidecar discovery and supplies the layers in MPFB2 order: NAME.mhw, NAME.force.mhw, then the first applicable rig-specific fallback. Each document is applied sequentially, so a later file can replace the same bone group from an earlier file. Sidecar filename discovery remains outside this parser. Groups that do not map to a UVW native deform joint are not converted into foreign runtime bones.
+
+
+### MHW sidecar discovery
+
+`MhwSidecarResolver::resolveExisting(mhcloPath, rigType)` discovers existing sidecars adjacent to the MHCLO file in MPFB2 order: `<stem>.mhw`, `<stem>.force.mhw`, then the first existing rig-specific file. `rigify_generated` is normalized to `rigify`; fallback pairs match MPFB2 (`default_no_toes` → `default`, `rigify.human` ↔ `rigify.human_toes`). Unknown rig types do not load a rig-specific sidecar. The resolver returns paths only; the asset-loading caller remains responsible for reading their contents and passing the ordered JSON layers to `AvatarAssetBuilder`.
+
+
+### File-backed MHCLO import entry
+
+`AvatarAssetBuilder::addMhcloClothingBindingFromFiles()` is the file-backed integration entry: it reads the MHCLO text, resolves adjacent MHW sidecars with `MhwSidecarResolver`, reads them in MPFB2 order, and forwards the ordered JSON layers to the existing transactional builder path. The caller supplies the rig type and already-imported garment/body mesh indices. It does not discover or import the companion OBJ; mesh import remains a separate preceding step.
+
+
+### Companion OBJ and MHMAT import
+
+The new `addMhcloClothingAssetFromFiles()` entry reads the `obj_file` and optional `material` keys relative to the MHCLO directory, imports the companion OBJ, appends its mesh and material data to the existing AvatarAsset, then applies MHCLO fitting and ordered MHW sidecars. The caller supplies only the existing body mesh index; the builder allocates the garment mesh index.
+
+The MHMAT bridge maps a bounded PBR subset into UVW MaterialData: diffuseColor, metallic, roughness, opacity, transparency, backfaceCull, diffuse/base-color, normal, AO and emission texture references. MPFB2's separate roughness and metallic map paths are retained in material extension metadata because UVW currently exposes a single packed metallic-roughness texture slot; they are not falsely treated as a packed texture. Texture paths remain external ResourceRefs relative to the MHMAT directory; image decoding and GPU upload remain the resource/render backend's responsibility. MHMAT shader-only settings, SSS controls, bump/displacement and material blending are not yet represented by the UVW MaterialData model. When MHMAT is declared, it is applied to all OBJ submeshes for that MHCLO; without it, OBJ usemtl groups and their material names are retained.
+
+The import entry rolls back newly appended garment mesh/material/resource/skinning/appearance state if sidecar loading or MHCLO binding fails. It does not yet import nested blendMaterial dependencies or convert legacy bump maps into normal maps.

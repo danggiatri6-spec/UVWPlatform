@@ -1,0 +1,23 @@
+﻿CMD: J:\uvw_build\mpfb2_preview_rel\avatar_import\uvw_avatar_import_tests.exe
+Randomness seeded to: 3419047994
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+uvw_avatar_import_tests.exe is a Catch2 v3.16.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and skinning
+-------------------------------------------------------------------------------
+K:/UVW_worktrees/mpfb2-glb-preview/source/avatar_import/tests/AvatarImportTests.cpp:273
+...............................................................................
+
+K:/UVW_worktrees/mpfb2-glb-preview/source/avatar_import/tests/AvatarImportTests.cpp:423: FAILED:
+  REQUIRE( res.success )
+with expansion:
+  false
+
+===============================================================================
+test cases:  10 |   9 passed | 1 failed
+assertions: 389 | 388 passed | 1 failed
+
+EXIT_CODE: 42
