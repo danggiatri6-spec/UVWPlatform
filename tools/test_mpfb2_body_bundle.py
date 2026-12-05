@@ -1,7 +1,7 @@
 from __future__ import annotations
 import struct, tempfile, unittest
 from pathlib import Path
-from build_mpfb2_body_bundle import GlbContractError, jpeg_dimensions, png_dimensions, inspect_texture
+from build_mpfb2_body_bundle import GlbContractError, jpeg_dimensions, png_dimensions, inspect_texture, safe_file
 
 class TextureContractTests(unittest.TestCase):
     def inspect_bytes(self, data):
@@ -19,6 +19,14 @@ class TextureContractTests(unittest.TestCase):
         with self.assertRaisesRegex(GlbContractError, "maximum supported dimension"): self.inspect_bytes(data)
     def test_rejects_unknown_format(self):
         with self.assertRaisesRegex(GlbContractError, "PNG or JPEG"): self.inspect_bytes(b"not an image")
+    def test_rejects_path_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "bundle"
+            root.mkdir()
+            outside = Path(directory) / "outside.txt"
+            outside.write_text("not in bundle", encoding="utf-8")
+            with self.assertRaisesRegex(GlbContractError, "escapes bundle directory"):
+                safe_file(root, "../outside.txt", "fixture")
 
 class AtomicJsonTests(unittest.TestCase):
     def test_writes_valid_json_atomically(self):

@@ -246,6 +246,12 @@ class MorphContractTests(unittest.TestCase):
         from uvw_glb_metadata import validate_morph_contract
         doc,binary=self.fixture_doc(); doc["meshes"][0]["extras"]["uvwMorphTargets"][0]["minWeight"]=1.5
         with self.assertRaisesRegex(GlbContractError,"invalid weight range"): validate_morph_contract(doc,binary)
+    def test_target_names_must_match_metadata_order(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc()
+        doc["meshes"][0]["extras"]["targetNames"]=["body.width"]
+        with self.assertRaisesRegex(GlbContractError,"does not match targetNames order"):
+            validate_morph_contract(doc,binary)
     def test_nonfinite_delta(self):
         from uvw_glb_metadata import validate_morph_contract
         doc,binary=self.fixture_doc(); bad=bytearray(binary); struct.pack_into("<f",bad,36,float("nan"))
