@@ -1,0 +1,94 @@
+from __future__ import annotations
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from uvw_glb_metadata import (
+    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate
+)
+
+
+def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False):
+    widths, fmts = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I")}
+    width, fmt = widths[component], fmts[component]
+    pos = bytes(len(ids) * 12)
+    src = b"".join(struct.pack(fmt, x) for x in ids)
+    binary = pos + src
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": len(pos)},
+            {"buffer": 0, "byteOffset": len(pos), "byteLength": len(src)}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": len(ids), "type": "VEC3"},
+            {"bufferView": 1, "componentType": component, "count": len(ids),
+             "type": "SCALAR", **({"normalized": True} if normalized else {})}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1}}]}],
+    }
+    binary += b"\0" * ((-len(binary)) % 4)
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * ((-len(js)) % 4)
+    total = 12 + 8 + len(js) + 8 + len(binary)
+    path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
+                     struct.pack("<II", len(js), JSON_CHUNK) + js +
+                     struct.pack("<II", len(binary), BIN_CHUNK) + binary)
+
+
+class ExportMetadataTests(unittest.TestCase):
+    def test_injects_extras_and_roundtrips(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p)
+            self.assertEqual(inject(p, p, "hm08", "1.0", 3), 1)
+            raw = p.read_bytes()
+            size, kind = struct.unpack_from("<II", raw, 12)
+            self.assertEqual(kind, JSON_CHUNK)
+            doc = json.loads(raw[20:20 + size])
+            expected = {"uvwSourceTopology": "hm08", "uvwSourceTopologyVersion": "1.0",
+                        "uvwSourceVertexCount": 3}
+            self.assertEqual(doc["asset"]["extras"], expected)
+            self.assertEqual(doc["meshes"][0]["extras"], expected)
+            self.assertEqual(doc["meshes"][0]["primitives"][0]["extras"], expected)
+
+    def test_unsigned_component_widths(self):
+        for component in (5121, 5123, 5125):
+            with self.subTest(component=component), tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "test.glb"
+                fixture(p, component=component)
+                self.assertEqual(inject(p, p, "hm08", "1.0", 3), 1)
+
+    def test_rejects_out_of_range_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, ids=(0, 1, 3, 0))
+            with self.assertRaisesRegex(GlbContractError, "outside"):
+                inject(p, p, "hm08", "1.0", 3)
+
+    def test_rejects_normalized(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "test.glb"
+            fixture(p, normalized=True)
+            with self.assertRaisesRegex(GlbContractError, "normalized"):
+                inject(p, p, "hm08", "1.0", 3)
+
+    def test_rejects_float_accessor(self):
+        doc = {"meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1}}]}],
+               "accessors": [{"count": 3}, {"bufferView": 0, "componentType": 5126,
+               "count": 3, "type": "SCALAR"}],
+               "bufferViews": [{"byteOffset": 0, "byteLength": 12}]}
+        with self.assertRaises(GlbContractError):
+            validate(doc, bytes(12), 3)
+
+    def test_rejects_count_mismatch(self):
+        doc = {"meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1}}]}],
+               "accessors": [{"count": 3}, {"bufferView": 0, "componentType": 5121,
+               "count": 4, "type": "SCALAR"}],
+               "bufferViews": [{"byteOffset": 0, "byteLength": 4}]}
+        with self.assertRaisesRegex(GlbContractError, "count"):
+            validate(doc, bytes(4), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
