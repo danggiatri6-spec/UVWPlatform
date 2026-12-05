@@ -823,8 +823,10 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
                 if (const auto* sourceCount = firstMetadataValue(
                         primitiveExtras, meshExtras, assetExtras, "uvwSourceVertexCount")) {
+                    const double rawCount = sourceCount->asNumber(-1.0);
                     const auto count = sourceCount->asInt(0);
-                    if (count <= 0 || count > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
+                    if (!sourceCount->isNumber() || rawCount != static_cast<double>(count) ||
+                        count <= 0 || count > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
                         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-UVW-TOPO-01",
                             "Invalid uvwSourceVertexCount metadata."});
                         return fail;

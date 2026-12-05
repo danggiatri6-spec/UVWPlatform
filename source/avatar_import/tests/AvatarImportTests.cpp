@@ -1188,9 +1188,11 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
         {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
         {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}
       ],
+      "materials":[{"name":"Default"}],
       "meshes":[{"name":"HM08Body","primitives":[{
         "attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
-        "indices":2
+        "indices":2,
+        "material":0
       }]}]
     })";
     while (json.size() % 4u != 0u) json.push_back(' ');

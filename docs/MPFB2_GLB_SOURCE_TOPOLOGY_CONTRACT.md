@@ -1,0 +1,54 @@
+# MPFB2 GLB source-topology metadata contract
+
+## Purpose
+
+UVW stores imported geometry in primitive-local vertex order. glTF exporters may duplicate one source vertex when splitting UV seams, normal seams, material boundaries, or primitives. A clothing fit authored against MakeHuman's source mesh must therefore not assume that imported vertex index equals the original MakeHuman vertex index.
+
+The following metadata is the explicit correspondence contract used by UVW. It is import metadata, not a replacement for glTF's own POSITION/index topology and not UVW's runtime topology fingerprint.
+
+## Required fields
+
+### Primitive vertex attribute
+
+Each primitive that must participate in source-topology clothing fitting should export:
+
+- Attribute semantic: **_UVW_SOURCE_VERTEX_ID**
+- Accessor type: **SCALAR**
+- Component type: **UNSIGNED_BYTE (5121)**, **UNSIGNED_SHORT (5123)**, or **UNSIGNED_INT (5125)**
+- normalized: omitted or false
+- count: exactly equal to that primitive's POSITION accessor count
+- Each value: zero-based vertex index in the original, unsplit source topology
+
+The attribute is primitive-local and follows exactly the same vertex order as POSITION. If a source vertex is duplicated for a UV/normal seam, every duplicate carries the same source ID. Values are not required to be unique or contiguous within a primitive.
+
+### Metadata
+
+Write the following fields in asset.extras, mesh.extras, or primitive.extras:
+
+    {
+      "uvwSourceTopology": "hm08",
+      "uvwSourceTopologyVersion": "1.0",
+      "uvwSourceVertexCount": 19158
+    }
+
+- uvwSourceTopology: stable source topology family identifier. For MakeHuman HM08, use hm08.
+- uvwSourceTopologyVersion: producer/source topology revision, stored separately from the topology family identifier.
+- uvwSourceVertexCount: exact number of vertices in the original unsplit source topology, not the number of vertices in the exported primitive.
+
+More-specific metadata overrides less-specific metadata in this order: primitive extras, mesh extras, asset extras. Exporters should write consistent values at all levels they use. Do not write UVW's nativeManifest.topologyStandard into uvwSourceTopology; the source ID and UVW runtime standard are separate namespaces.
+
+## Split meshes and material partitions
+
+When HeadMat and BodyMat are exported as separate meshes/primitives, each primitive must carry its own _UVW_SOURCE_VERTEX_ID values. IDs continue to refer to the same original source topology index space. Do not renumber IDs from zero per material partition.
+
+If Blender/MPFB2 creates multiple primitive vertices from one source vertex, copy the source ID to every duplicate. The attribute must be generated from the source mesh vertex identity before any exporter-side vertex splitting; it must not be reconstructed from position, UV coordinates, or nearest-neighbor matching.
+
+## UVW import behavior
+
+UVW validates accessor type, component type, normalization state, and count against POSITION. It preserves duplicate source IDs. MHCLO fitting uses the source IDs to map source references to imported body vertices and requires all three weighted references to resolve to one actual body triangle. Ambiguous or missing mappings fail closed.
+
+If the attribute is absent, UVW does not infer correspondence from vertex counts, mesh order, or spatial proximity. A body that declares a source topology but omits the correspondence cannot be used for source-indexed MHCLO fitting.
+
+## Exporter implementation note
+
+The current repository contains the UVW GLB importer contract, not an MPFB2/Blender exporter implementation. The exporter must add a point-domain integer attribute before GLB export and ensure the exporter preserves it as _UVW_SOURCE_VERTEX_ID; the three extras values above must be written into the GLB JSON. Exporter completion must be verified separately using an exported GLB fixture and the UVW importer tests.

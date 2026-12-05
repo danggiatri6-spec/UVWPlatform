@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -205,6 +206,12 @@ ImportResult ObjImporter::importFromMemory(std::string_view objContent) const {
         }
     }
     flushSubmesh();
+
+    if (rawPos.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
+        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "OBJ-SOURCE-COUNT",
+            "OBJ source vertex count exceeds UVW's 32-bit source index range."});
+        return fail;
+    }
 
     // OBJ indices are resolved against the raw "v" table before UV/normal seam splitting.
     // Preserve that source identity for every emitted vertex, including duplicates.
