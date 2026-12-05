@@ -605,7 +605,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
         }
         std::string previewMessage;
         if (!gMpFb2Preview.initialize(*viewerAsset, avatar, previewMessage)) {
-            if (logFile.is_open()) logFile << "PreviewInitWarning: " << previewMessage << "\n";
+            if (logFile.is_open()) logFile << "PreviewInitFailed: " << previewMessage << "\n";
+            return 8;
         }
         if (logFile.is_open()) logFile << previewMessage << "\n";
         if (logFile.is_open()) {
@@ -623,6 +624,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                         << " sourceVertexCount=" << mesh.sourceVertexCount
                         << " sourceMapEntries=" << mesh.sourceVertexIndices.size()
                         << "\n";
+                for (const auto& range : mesh.submeshes) {
+                    logFile << "  Submesh materialIndex=" << range.materialIndex;
+                    if (range.materialIndex < viewerAsset->materials.size()) {
+                        const auto& material = viewerAsset->materials[range.materialIndex];
+                        logFile << " materialName=" << material.name
+                                << " semanticRole=" << static_cast<unsigned int>(material.semanticRole);
+                    } else {
+                        logFile << " materialName=<out-of-range>";
+                    }
+                    logFile << " indexOffset=" << range.indexOffset
+                            << " indexCount=" << range.indexCount << "\n";
+                }
             }
         }
     }
