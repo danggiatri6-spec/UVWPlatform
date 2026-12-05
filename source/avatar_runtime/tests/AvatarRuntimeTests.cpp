@@ -1058,13 +1058,15 @@ TEST_CASE("ImportedExternal custom morph targets remain editable without native 
 
 TEST_CASE("Body masks are topology-bound and merge independently across visible garments", "[runtime][appearance][body_mask]") {
     auto asset = makeSharedTestAsset();
-    asset->nativeManifest.topologyStandard = "uvw-mpfb2-base-v1";
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
     HiddenFaceGroup mask;
     mask.targetMeshIndex = 0;
     mask.firstIndex = 0;
     mask.indexCount = 3;
     mask.maskTag = "torso-under-garment";
-    mask.targetTopologyId = asset->nativeManifest.topologyStandard;
+    mask.targetSourceTopologyId = asset->meshes[0].sourceTopologyId;
+    mask.targetSourceTopologyVersion = asset->meshes[0].sourceTopologyVersion;
     mask.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
     mask.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
     mask.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
@@ -1122,6 +1124,13 @@ TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed t
     ClothingFitBinding fit;
     fit.clothingMeshIndex = 1;
     fit.bodyMeshIndex = 0;
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
+    fit.targetSourceTopologyId = "hm08";
+    fit.targetSourceTopologyVersion = "1.0";
+    fit.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    fit.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    fit.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
     for (int i = 0; i < 3; ++i) {
         ClothingVertexFit vertexFit;
         vertexFit.bodyVertexIndices[0] = 0;

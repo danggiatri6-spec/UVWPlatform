@@ -31,7 +31,9 @@ struct HiddenFaceGroup {
     std::uint32_t firstIndex = 0;
     std::uint32_t indexCount = 0;
     std::string maskTag;
-    std::string targetTopologyId;
+    std::string targetTopologyId; // UVW native topology standard, when applicable
+    std::string targetSourceTopologyId; // imported source mesh family (e.g. MPFB2 basemesh)
+    std::string targetSourceTopologyVersion;
     std::uint32_t targetVertexCount = 0;
     std::uint32_t targetIndexCount = 0;
     std::uint64_t targetTopologyFingerprint = 0;
@@ -54,7 +56,9 @@ struct ClothingFitBinding {
     std::uint32_t clothingMeshIndex = 0;
     std::uint32_t bodyMeshIndex = 0;
     std::vector<ClothingVertexFit> vertexFits;
-    std::string targetTopologyId;
+    std::string targetTopologyId; // UVW native topology standard, when applicable
+    std::string targetSourceTopologyId; // imported source mesh family (e.g. MPFB2 basemesh)
+    std::string targetSourceTopologyVersion;
     std::uint32_t targetVertexCount = 0;
     std::uint32_t targetIndexCount = 0;
     std::uint64_t targetTopologyFingerprint = 0;

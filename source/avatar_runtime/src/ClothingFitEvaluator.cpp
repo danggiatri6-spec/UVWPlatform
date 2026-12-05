@@ -19,12 +19,14 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
     const auto& clothMesh = asset.meshes[fit.clothingMeshIndex];
     const std::size_t bodyVCount = bodyMesh.vertexCount();
     const std::size_t clothVCount = clothMesh.vertexCount();
-    if (!fit.targetTopologyId.empty() &&
-        (fit.targetTopologyId != asset.nativeManifest.topologyStandard ||
-         fit.targetVertexCount != bodyMesh.vertexCount() ||
-         fit.targetIndexCount != bodyMesh.indices.size() ||
-         fit.targetTopologyFingerprint == 0 ||
-         fit.targetTopologyFingerprint != bodyMesh.topologyFingerprint())) return false;
+    const bool nativeTopologyMismatch = !fit.targetTopologyId.empty() && fit.targetTopologyId != asset.nativeManifest.topologyStandard;
+    const bool sourceTopologyMismatch = !fit.targetSourceTopologyId.empty() &&
+        (fit.targetSourceTopologyId != bodyMesh.sourceTopologyId ||
+         (!fit.targetSourceTopologyVersion.empty() && fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion));
+    if (nativeTopologyMismatch || sourceTopologyMismatch ||
+        ((!fit.targetTopologyId.empty() || !fit.targetSourceTopologyId.empty()) &&
+         (fit.targetVertexCount != bodyMesh.vertexCount() || fit.targetIndexCount != bodyMesh.indices.size() ||
+          fit.targetTopologyFingerprint == 0 || fit.targetTopologyFingerprint != bodyMesh.topologyFingerprint()))) return false;
     if (fit.vertexFits.size() != clothVCount) {
         return false;
     }

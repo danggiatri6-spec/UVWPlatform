@@ -95,12 +95,11 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         clothingMeshIndex == bodyMeshIndex) {
         return fail("MHCLO clothingMeshIndex/bodyMeshIndex is invalid.");
     }
-    if (avatar.nativeManifest.topologyStandard.empty()) {
-        return fail("MHCLO fitting requires a body AvatarAsset with a topologyStandard.");
-    }
-
     const auto& clothingMesh = avatar.meshes[clothingMeshIndex];
     const auto& bodyMesh = avatar.meshes[bodyMeshIndex];
+    if (avatar.nativeManifest.topologyStandard.empty() && bodyMesh.sourceTopologyId.empty()) {
+        return fail("MHCLO fitting requires an explicit body source topology ID or UVW native topology standard.");
+    }
     if (clothingMesh.vertexCount() == 0 || bodyMesh.vertexCount() == 0 ||
         bodyMesh.indices.empty() || bodyMesh.indices.size() % 3u != 0u) {
         return fail("MHCLO fitting requires non-empty clothing vertices and a triangle body mesh.");
@@ -386,7 +385,12 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     fit.clothingMeshIndex = clothingMeshIndex;
     fit.bodyMeshIndex = bodyMeshIndex;
     fit.vertexFits = std::move(vertexFits);
-    fit.targetTopologyId = avatar.nativeManifest.topologyStandard;
+    if (!bodyMesh.sourceTopologyId.empty()) {
+        fit.targetSourceTopologyId = bodyMesh.sourceTopologyId;
+        fit.targetSourceTopologyVersion = bodyMesh.sourceTopologyVersion;
+    } else {
+        fit.targetTopologyId = avatar.nativeManifest.topologyStandard;
+    }
     fit.targetVertexCount = static_cast<std::uint32_t>(bodyMesh.vertexCount());
     fit.targetIndexCount = static_cast<std::uint32_t>(bodyMesh.indices.size());
     fit.targetTopologyFingerprint = bodyMesh.topologyFingerprint();
@@ -477,7 +481,12 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             group.firstIndex = static_cast<std::uint32_t>(firstTriangle * 3u);
             group.indexCount = static_cast<std::uint32_t>((triangle - firstTriangle) * 3u);
             group.maskTag = entry.itemId + ":delete_verts";
-            group.targetTopologyId = avatar.nativeManifest.topologyStandard;
+            if (!bodyMesh.sourceTopologyId.empty()) {
+                group.targetSourceTopologyId = bodyMesh.sourceTopologyId;
+                group.targetSourceTopologyVersion = bodyMesh.sourceTopologyVersion;
+            } else {
+                group.targetTopologyId = avatar.nativeManifest.topologyStandard;
+            }
             group.targetVertexCount = static_cast<std::uint32_t>(bodyMesh.vertexCount());
             group.targetIndexCount = static_cast<std::uint32_t>(bodyMesh.indices.size());
             group.targetTopologyFingerprint = bodyMesh.topologyFingerprint();

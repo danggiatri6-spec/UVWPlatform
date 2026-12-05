@@ -11,9 +11,13 @@ namespace {
 bool isValidHiddenFaceGroup(
     const uvw::asset::HiddenFaceGroup& group,
     const uvw::asset::AvatarAsset& asset) noexcept {
-    if (group.targetMeshIndex >= asset.meshes.size() || group.targetTopologyId.empty() ||
-        group.targetTopologyId != asset.nativeManifest.topologyStandard) return false;
+    if (group.targetMeshIndex >= asset.meshes.size() ||
+        (group.targetTopologyId.empty() && group.targetSourceTopologyId.empty())) return false;
     const auto& mesh = asset.meshes[group.targetMeshIndex];
+    if (!group.targetTopologyId.empty() && group.targetTopologyId != asset.nativeManifest.topologyStandard) return false;
+    if (!group.targetSourceTopologyId.empty() &&
+        (group.targetSourceTopologyId != mesh.sourceTopologyId ||
+         (!group.targetSourceTopologyVersion.empty() && group.targetSourceTopologyVersion != mesh.sourceTopologyVersion))) return false;
     const std::uint64_t end = static_cast<std::uint64_t>(group.firstIndex) + group.indexCount;
     return group.targetVertexCount == mesh.vertexCount() &&
         group.targetIndexCount == mesh.indices.size() &&

@@ -491,12 +491,15 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup has an invalid triangle index range.");
             }
-            if (!hfg.targetTopologyId.empty() &&
-                (hfg.targetTopologyId != asset.nativeManifest.topologyStandard ||
-                 hfg.targetVertexCount != targetMesh.vertexCount() ||
-                 hfg.targetIndexCount != targetMesh.indices.size() ||
-                 hfg.targetTopologyFingerprint == 0 ||
-                 hfg.targetTopologyFingerprint != targetMesh.topologyFingerprint())) {
+            const bool nativeTopologyMismatch = !hfg.targetTopologyId.empty() &&
+                hfg.targetTopologyId != asset.nativeManifest.topologyStandard;
+            const bool sourceTopologyMismatch = !hfg.targetSourceTopologyId.empty() &&
+                (hfg.targetSourceTopologyId != targetMesh.sourceTopologyId ||
+                 (!hfg.targetSourceTopologyVersion.empty() && hfg.targetSourceTopologyVersion != targetMesh.sourceTopologyVersion));
+            if (nativeTopologyMismatch || sourceTopologyMismatch ||
+                ((!hfg.targetTopologyId.empty() || !hfg.targetSourceTopologyId.empty()) &&
+                 (hfg.targetVertexCount != targetMesh.vertexCount() || hfg.targetIndexCount != targetMesh.indices.size() ||
+                  hfg.targetTopologyFingerprint == 0 || hfg.targetTopologyFingerprint != targetMesh.topologyFingerprint()))) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup topology identity mismatch.");
             }
@@ -512,12 +515,15 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             const auto& bodyMesh = asset.meshes[fit.bodyMeshIndex];
             const std::size_t clothVCount = asset.meshes[fit.clothingMeshIndex].vertexCount();
             const std::size_t bodyVCount = bodyMesh.vertexCount();
-            if (!fit.targetTopologyId.empty() &&
-                (fit.targetTopologyId != asset.nativeManifest.topologyStandard ||
-                 fit.targetVertexCount != bodyMesh.vertexCount() ||
-                 fit.targetIndexCount != bodyMesh.indices.size() ||
-                 fit.targetTopologyFingerprint == 0 ||
-                 fit.targetTopologyFingerprint != bodyMesh.topologyFingerprint())) {
+            const bool nativeTopologyMismatch = !fit.targetTopologyId.empty() &&
+                fit.targetTopologyId != asset.nativeManifest.topologyStandard;
+            const bool sourceTopologyMismatch = !fit.targetSourceTopologyId.empty() &&
+                (fit.targetSourceTopologyId != bodyMesh.sourceTopologyId ||
+                 (!fit.targetSourceTopologyVersion.empty() && fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion));
+            if (nativeTopologyMismatch || sourceTopologyMismatch ||
+                ((!fit.targetTopologyId.empty() || !fit.targetSourceTopologyId.empty()) &&
+                 (fit.targetVertexCount != bodyMesh.vertexCount() || fit.targetIndexCount != bodyMesh.indices.size() ||
+                  fit.targetTopologyFingerprint == 0 || fit.targetTopologyFingerprint != bodyMesh.topologyFingerprint()))) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit topology identity mismatch.");
             }

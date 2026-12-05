@@ -499,8 +499,7 @@ TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body
     AvatarAsset asset;
     asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000c1";
     asset.identity.schemaVersion = "1.0.0";
-    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
-
+    // Imported MPFB2 assets use source topology identity; no NativeMakeHuman manifest is required.
     MeshData body;
     body.name = "BaseBody";
     body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
@@ -1160,6 +1159,8 @@ verts 0
         mhclo, asset, 1, 0, "split_garment", entry, &error));
     REQUIRE(entry.clothingFits.size() == 1);
     REQUIRE(entry.clothingFits[0].vertexFits.size() == 4);
+    REQUIRE(entry.clothingFits[0].targetSourceTopologyId == "hm08");
+    REQUIRE(entry.clothingFits[0].targetSourceTopologyVersion == "1.0");
     REQUIRE(entry.clothingFits[0].vertexFits[0].bodyVertexIndices[0] == 3);
     REQUIRE(entry.clothingFits[0].vertexFits[1].bodyVertexIndices[0] == 1);
     REQUIRE(entry.clothingFits[0].vertexFits[2].bodyVertexIndices[0] == 2);
