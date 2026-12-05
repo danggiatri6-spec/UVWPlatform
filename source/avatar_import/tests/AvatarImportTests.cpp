@@ -396,7 +396,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"name": "foot_r", "translation": [0, -0.45, 0]},
         {"name": "BodyNode", "mesh": 0, "weights": [0.75]}
       ],
-      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], "inverseBindMatrices": 11}]
+      "skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], "inverseBindMatrices": 10}]
     })";
     while (json.size() % 4 != 0) json.push_back(' ');
 
