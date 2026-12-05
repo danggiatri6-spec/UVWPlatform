@@ -71,6 +71,11 @@ public:
         std::string_view itemId,
         std::size_t fitIndex,
         std::vector<glm::vec3>& outPositions) const;
+    /// Refit a garment to the current body Morph state, then apply the garment's own skinning.
+    [[nodiscard]] bool evaluateClothingDeformedMesh(
+        std::string_view itemId,
+        std::size_t fitIndex,
+        DeformedMeshBuffers& outBuffers) const;
 
     [[nodiscard]] RuntimePoseState& poseState() noexcept { return _poseState; }
     [[nodiscard]] const RuntimePoseState& poseState() const noexcept { return _poseState; }

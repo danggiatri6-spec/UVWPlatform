@@ -167,8 +167,22 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
         if (mesh.indices.size() < 3) continue;
 
         DeformedMeshBuffers deformed;
-        if (!avatar.evaluateDeformedMesh(meshIndex, deformed) ||
-            deformed.positions.size() != mesh.vertexCount()) continue;
+        bool usedClothingRefit = false;
+        for (const auto& entry : asset.appearance.entries) {
+            if (std::find(entry.meshIndices.begin(), entry.meshIndices.end(), meshIndex) == entry.meshIndices.end()) continue;
+            const auto itemVisible = avatar.appearanceState().isItemVisible(entry.itemId);
+            if (!itemVisible.value_or(entry.visible)) continue;
+            for (std::size_t fitIndex = 0; fitIndex < entry.clothingFits.size(); ++fitIndex) {
+                if (entry.clothingFits[fitIndex].clothingMeshIndex != meshIndex) continue;
+                if (avatar.evaluateClothingDeformedMesh(entry.itemId, fitIndex, deformed)) {
+                    usedClothingRefit = true;
+                    break;
+                }
+            }
+            if (usedClothingRefit) break;
+        }
+        if (!usedClothingRefit && !avatar.evaluateDeformedMesh(meshIndex, deformed)) continue;
+        if (deformed.positions.size() != mesh.vertexCount()) continue;
 
         const auto drawRange = [&](const SubmeshRange& range) {
             const std::size_t begin = std::min<std::size_t>(range.indexOffset, mesh.indices.size());

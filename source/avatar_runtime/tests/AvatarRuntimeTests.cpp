@@ -1118,4 +1118,8 @@ TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed t
     REQUIRE_THAT(positions[0].x, WithinAbs(0.0f, 1e-5f));
     REQUIRE_THAT(positions[0].y, WithinAbs(-diagonal, 1e-5f));
     REQUIRE_THAT(positions[0].z, WithinAbs(diagonal, 1e-5f));
+
+    DeformedMeshBuffers deformedClothing;
+    REQUIRE(instance.evaluateClothingDeformedMesh("jacket_01", 0, deformedClothing));
+    REQUIRE(deformedClothing.positions.size() == asset->meshes[1].vertexCount());
 }

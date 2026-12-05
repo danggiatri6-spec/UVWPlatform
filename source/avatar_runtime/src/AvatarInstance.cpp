@@ -1,5 +1,7 @@
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace uvw::runtime::avatar {
@@ -174,6 +176,70 @@ bool AvatarInstance::evaluateClothingPositions(
         }
     }
     return false;
+}
+
+bool AvatarInstance::evaluateClothingDeformedMesh(
+    std::string_view itemId,
+    std::size_t fitIndex,
+    DeformedMeshBuffers& outBuffers) const {
+    if (!isReady() || !_asset) return false;
+
+    const uvw::asset::ClothingFitBinding* fit = nullptr;
+    for (const auto& entry : _asset->appearance.entries) {
+        if (entry.itemId != itemId) continue;
+        if (fitIndex >= entry.clothingFits.size()) return false;
+        fit = &entry.clothingFits[fitIndex];
+        break;
+    }
+    if (!fit || fit->clothingMeshIndex >= _asset->meshes.size()) return false;
+
+    const auto& clothingMesh = _asset->meshes[fit->clothingMeshIndex];
+    std::vector<glm::vec3> fittedPositions;
+    if (!evaluateClothingPositions(itemId, fitIndex, fittedPositions) ||
+        fittedPositions.size() != clothingMesh.vertexCount()) return false;
+
+    MeshMorphDeltaBuffer clothingDeltas;
+    if (!RuntimeMorphEvaluator::evaluateMeshDeltas(
+            *_asset, _morphState, _capabilities.avatar, fit->clothingMeshIndex, clothingDeltas)) return false;
+
+    std::vector<glm::vec3> finalPositions(clothingMesh.vertexCount());
+    for (std::size_t vertex = 0; vertex < clothingMesh.vertexCount(); ++vertex) {
+        finalPositions[vertex] = fittedPositions[vertex] + clothingDeltas.positionDeltas[vertex];
+        clothingDeltas.positionDeltas[vertex] = finalPositions[vertex] - clothingMesh.positions[vertex];
+    }
+
+    // Recompute garment normals from the refitted geometry before applying the garment skin weights.
+    if (!clothingMesh.normals.empty()) {
+        std::vector<glm::vec3> accumulatedNormals(clothingMesh.vertexCount(), glm::vec3{0.0f});
+        for (std::size_t index = 0; index + 2 < clothingMesh.indices.size(); index += 3) {
+            const std::uint32_t i0 = clothingMesh.indices[index];
+            const std::uint32_t i1 = clothingMesh.indices[index + 1];
+            const std::uint32_t i2 = clothingMesh.indices[index + 2];
+            if (i0 >= finalPositions.size() || i1 >= finalPositions.size() || i2 >= finalPositions.size()) return false;
+            const glm::vec3 faceNormal = glm::cross(
+                finalPositions[i1] - finalPositions[i0],
+                finalPositions[i2] - finalPositions[i0]);
+            if (glm::dot(faceNormal, faceNormal) <= 1e-16f) continue;
+            accumulatedNormals[i0] += faceNormal;
+            accumulatedNormals[i1] += faceNormal;
+            accumulatedNormals[i2] += faceNormal;
+        }
+        for (std::size_t vertex = 0; vertex < clothingMesh.vertexCount(); ++vertex) {
+            const float lengthSquared = glm::dot(accumulatedNormals[vertex], accumulatedNormals[vertex]);
+            const glm::vec3 targetNormal = lengthSquared > 1e-16f
+                ? accumulatedNormals[vertex] / std::sqrt(lengthSquared)
+                : clothingMesh.normals[vertex];
+            const glm::vec3 currentMorphedNormal =
+                clothingMesh.normals[vertex] + clothingDeltas.normalDeltas[vertex];
+            clothingDeltas.normalDeltas[vertex] += targetNormal - currentMorphedNormal;
+        }
+    }
+
+    const std::span<const glm::mat4> skinMatrices = _poseState.isInitialized()
+        ? std::span<const glm::mat4>(_poseState.poseBuffer().skinMatrices())
+        : std::span<const glm::mat4>{};
+    return RuntimeMeshDeformer::evaluate(
+        *_asset, fit->clothingMeshIndex, skinMatrices, clothingDeltas, outBuffers);
 }
 
 void AvatarInstance::destroy() noexcept {
