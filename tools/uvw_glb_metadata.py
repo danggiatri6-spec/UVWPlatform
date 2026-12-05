@@ -536,6 +536,7 @@ def inject_morph_metadata(glb_path, metadata_by_mesh):
         if "uvwMorphTargets" in extras and extras["uvwMorphTargets"]!=records: raise GlbContractError(f"Mesh {mesh_index} conflicting morph metadata")
         extras["uvwMorphTargets"]=records
         matched.update(key for key in keys if metadata_by_mesh[key]==records)
+        matched_records.append(records)
     matched_records=[]
     # Object and mesh datablock names are aliases for one authored Shape Key set.
     for key,records in metadata_by_mesh.items():
