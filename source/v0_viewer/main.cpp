@@ -10,6 +10,7 @@
 #include <fstream>
 #include <filesystem>
 #include <limits>
+#include <stdexcept>
 #include <memory>
 #include <string>
 #include <vector>
@@ -463,6 +464,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     wglUseFontBitmapsA(hdc, 0, 256, gFontBase);
 
     std::shared_ptr<const AvatarAsset> viewerAsset;
+    if (!mhcloPath.empty() && glbPath.empty()) {
+        if (logFile.is_open()) logFile << "MHCLO loading requires a base --glb avatar.\\n";
+        return 8;
+    }
     if (!glbPath.empty()) {
         uvw::import::GlbVrmImporter importer;
         const auto imported = importer.importFromFile(glbPath);
