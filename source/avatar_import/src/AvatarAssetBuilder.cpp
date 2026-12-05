@@ -2,8 +2,13 @@
 #include "uvw/import/MhcloClothingImporter.hpp"
 #include "uvw/import/MhwWeightsImporter.hpp"
 #include "uvw/import/MhwSidecarResolver.hpp"
+#include "uvw/import/ObjImporter.hpp"
 
 #include <fstream>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <sstream>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -13,6 +18,140 @@
 #include <uvw/avatar/CanonicalReferencePose.hpp>
 
 namespace uvw::import {
+
+namespace {
+
+bool readTextFile(const std::filesystem::path& path, std::string& out) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return false;
+    out.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    return stream.good() || stream.eof();
+}
+
+std::string mhcloValue(std::string_view text, std::string_view key) {
+    std::istringstream input{std::string(text)};
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream words(line);
+        std::string token;
+        if (!(words >> token) || token != key) continue;
+        std::string value;
+        if (words >> value) return value;
+    }
+    return {};
+}
+
+bool parseFloatToken(const std::string& token, float& value) {
+    try {
+        std::size_t consumed = 0;
+        value = std::stof(token, &consumed);
+        return consumed == token.size() && std::isfinite(value);
+    } catch (...) { return false; }
+}
+
+bool parseBoolToken(const std::string& token) {
+    std::string lower = token;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower == "true" || lower == "t" || lower == "1";
+}
+
+std::string normalizedResourceUri(const std::filesystem::path& path) {
+    return std::filesystem::absolute(path).lexically_normal().generic_string();
+}
+
+std::string textureMediaType(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ext == ".png") return "image/png";
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".webp") return "image/webp";
+    if (ext == ".tga") return "image/x-tga";
+    return "application/octet-stream";
+}
+
+bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& material,
+    std::vector<uvw::asset::ResourceRef>& resources, std::string* errorOut) {
+    std::string content;
+    if (!readTextFile(path, content)) {
+        if (errorOut) *errorOut = "Failed to read MHMAT material file: " + path.string();
+        return false;
+    }
+    material.name = path.stem().string();
+    material.semanticRole = uvw::asset::MaterialSemanticRole::Clothing;
+    std::istringstream input(content);
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream words(line);
+        std::string key;
+        if (!(words >> key) || key.starts_with("#") || key.starts_with("//")) continue;
+        std::string a, b, c;
+        if (key == "name") {
+            if (words >> a) material.name = a;
+        } else if (key == "diffuseColor" && (words >> a >> b >> c)) {
+            if (!parseFloatToken(a, material.baseColorFactor.r) ||
+                !parseFloatToken(b, material.baseColorFactor.g) ||
+                !parseFloatToken(c, material.baseColorFactor.b)) {
+                if (errorOut) *errorOut = "MHMAT diffuseColor contains an invalid number.";
+                return false;
+            }
+        } else if (key == "metallic" && (words >> a)) {
+            if (!parseFloatToken(a, material.metallicFactor)) {
+                if (errorOut) *errorOut = "MHMAT metallic contains an invalid number.";
+                return false;
+            }
+        } else if (key == "roughness" && (words >> a)) {
+            if (!parseFloatToken(a, material.roughnessFactor)) {
+                if (errorOut) *errorOut = "MHMAT roughness contains an invalid number.";
+                return false;
+            }
+        } else if (key == "opacity" && (words >> a)) {
+            if (!parseFloatToken(a, material.baseColorFactor.a)) {
+                if (errorOut) *errorOut = "MHMAT opacity contains an invalid number.";
+                return false;
+            }
+        } else if (key == "transparent" && (words >> a)) {
+            if (parseBoolToken(a)) material.alphaMode = uvw::asset::AlphaMode::Blend;
+        } else if (key == "backfaceCull" && (words >> a)) {
+            material.doubleSided = !parseBoolToken(a);
+        } else {
+            std::string canonical = key;
+            if (canonical == "diffusemapTexture" || canonical == "albedoTexture" ||
+                canonical == "albedoMapTexture" || canonical == "basecolorTexture" ||
+                canonical == "basecolorMapTexture") canonical = "diffuseTexture";
+            if (canonical == "bumpTexture") canonical = "bumpmapTexture";
+            if (canonical == "opacityTexture" || canonical == "opacityMapTexture") canonical = "opacitymapTexture";
+            if (canonical == "emissiveTexture" || canonical == "emissionTexture") canonical = "emissionColorMapTexture";
+            if (canonical == "sssTexture" || canonical == "sssMapTexture") canonical = "subsurfaceColorMapTexture";
+            if (canonical == "diffuseTexture" || canonical == "normalmapTexture" ||
+                canonical == "roughnessmapTexture" || canonical == "metallicmapTexture" ||
+                canonical == "aomapTexture" || canonical == "emissionColorMapTexture") {
+                if (!(words >> a)) continue;
+                std::replace(a.begin(), a.end(), '\\', '/');
+                const auto texturePath = (path.parent_path() / std::filesystem::path(a)).lexically_normal();
+                uvw::asset::ResourceRef resource;
+                resource.uri = normalizedResourceUri(texturePath);
+                resource.resourceId = resource.uri;
+                resource.mediaType = textureMediaType(texturePath);
+                resources.push_back(resource);
+                const uvw::asset::TextureRef texture{resource.resourceId, 0};
+                if (canonical == "diffuseTexture") material.baseColorTexture = texture;
+                else if (canonical == "normalmapTexture") material.normalTexture = texture;
+                else if (canonical == "roughnessmapTexture" || canonical == "metallicmapTexture")
+                    material.metallicRoughnessTexture = texture;
+                else if (canonical == "aomapTexture") material.occlusionTexture = texture;
+                else material.emissiveTexture = texture;
+            }
+        }
+    }
+    if (material.baseColorFactor.a < 0.999f && material.alphaMode == uvw::asset::AlphaMode::Opaque)
+        material.alphaMode = uvw::asset::AlphaMode::Blend;
+    return true;
+}
+
+} // namespace
+
 
 AvatarAssetBuilder::AvatarAssetBuilder()
     : _asset(std::make_shared<uvw::asset::AvatarAsset>()) {}
@@ -150,6 +289,92 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
     return true;
 }
 
+bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
+    const std::filesystem::path& mhcloPath, std::string_view rigType,
+    std::uint32_t bodyMeshIndex, std::string itemId,
+    std::uint32_t* meshIndexOut, std::string* errorOut) {
+    if (bodyMeshIndex >= _asset->meshes.size()) {
+        if (errorOut) *errorOut = "MHCLO bodyMeshIndex is out of range.";
+        return false;
+    }
+    std::string mhcloText;
+    if (!readTextFile(mhcloPath, mhcloText)) {
+        if (errorOut) *errorOut = "Failed to read MHCLO file: " + mhcloPath.string();
+        return false;
+    }
+    const std::string objName = mhcloValue(mhcloText, "obj_file");
+    if (objName.empty()) {
+        if (errorOut) *errorOut = "MHCLO file is missing required obj_file.";
+        return false;
+    }
+    const auto objPath = (mhcloPath.parent_path() / std::filesystem::path(objName)).lexically_normal();
+    ObjImporter objImporter;
+    const ImportResult objResult = objImporter.importFromFile(objPath);
+    if (!objResult.success || !objResult.asset || objResult.asset->meshes.size() != 1) {
+        if (errorOut) {
+            *errorOut = "Failed to import MHCLO companion OBJ: " + objPath.string();
+            if (!objResult.diagnostics.empty()) *errorOut += " (" + objResult.diagnostics.front().message + ")";
+        }
+        return false;
+    }
+
+    const std::size_t oldMeshCount = _asset->meshes.size();
+    const std::size_t oldMaterialCount = _asset->materials.size();
+    const std::size_t oldResourceCount = _asset->resources.size();
+    const std::size_t oldSkinningCount = _asset->skinning.size();
+    const std::size_t oldAppearanceCount = _asset->appearance.entries.size();
+    auto garment = objResult.asset->meshes.front();
+    const std::string garmentName = mhcloValue(mhcloText, "name");
+    garment.name = garmentName.empty() ? mhcloPath.stem().string() : garmentName;
+
+    const std::string materialName = mhcloValue(mhcloText, "material");
+    if (!materialName.empty()) {
+        uvw::asset::MaterialData material;
+        std::vector<uvw::asset::ResourceRef> materialResources;
+        const auto materialPath = (mhcloPath.parent_path() / std::filesystem::path(materialName)).lexically_normal();
+        if (!loadMhmat(materialPath, material, materialResources, errorOut)) return false;
+        const auto materialIndex = static_cast<std::uint32_t>(_asset->materials.size());
+        for (auto& submesh : garment.submeshes) submesh.materialIndex = materialIndex;
+        _asset->materials.push_back(std::move(material));
+        for (auto& resource : materialResources) _asset->resources.push_back(std::move(resource));
+    } else {
+        const auto materialBase = static_cast<std::uint32_t>(_asset->materials.size());
+        for (const auto& material : objResult.asset->materials) _asset->materials.push_back(material);
+        for (auto& submesh : garment.submeshes) submesh.materialIndex += materialBase;
+    }
+
+    const auto clothingMeshIndex = static_cast<std::uint32_t>(_asset->meshes.size());
+    addMesh(std::move(garment));
+    const auto sidecarPaths = MhwSidecarResolver::resolveExisting(mhcloPath, rigType);
+    std::vector<std::string> sidecarContents;
+    sidecarContents.reserve(sidecarPaths.size());
+    for (const auto& path : sidecarPaths) {
+        std::string contents;
+        if (!readTextFile(path, contents)) {
+            if (errorOut) *errorOut = "Failed to read MHW sidecar: " + path.string();
+            _asset->meshes.resize(oldMeshCount);
+            _asset->materials.resize(oldMaterialCount);
+            _asset->resources.resize(oldResourceCount);
+            return false;
+        }
+        sidecarContents.push_back(std::move(contents));
+    }
+    std::vector<std::string_view> layers;
+    layers.reserve(sidecarContents.size());
+    for (const auto& contents : sidecarContents) layers.emplace_back(contents);
+    if (!addMhcloClothingBinding(mhcloText, clothingMeshIndex, bodyMeshIndex,
+            std::move(itemId), std::span<const std::string_view>(layers), errorOut)) {
+        _asset->meshes.resize(oldMeshCount);
+        _asset->materials.resize(oldMaterialCount);
+        _asset->resources.resize(oldResourceCount);
+        _asset->skinning.resize(oldSkinningCount);
+        _asset->appearance.entries.resize(oldAppearanceCount);
+        return false;
+    }
+    if (meshIndexOut) *meshIndexOut = clothingMeshIndex;
+    return true;
+}
+
 bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
     const std::filesystem::path& mhcloPath,
     std::string_view rigType,
@@ -157,13 +382,6 @@ bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
     std::uint32_t bodyMeshIndex,
     std::string itemId,
     std::string* errorOut) {
-    const auto readTextFile = [](const std::filesystem::path& path, std::string& out) {
-        std::ifstream stream(path, std::ios::binary);
-        if (!stream) return false;
-        out.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-        return stream.good() || stream.eof();
-    };
-
     std::string mhcloText;
     if (!readTextFile(mhcloPath, mhcloText)) {
         if (errorOut) *errorOut = "Failed to read MHCLO file: " + mhcloPath.string();

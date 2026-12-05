@@ -61,3 +61,12 @@ The Builder accepts either one MHW JSON document or an ordered span of documents
 ### File-backed MHCLO import entry
 
 `AvatarAssetBuilder::addMhcloClothingBindingFromFiles()` is the file-backed integration entry: it reads the MHCLO text, resolves adjacent MHW sidecars with `MhwSidecarResolver`, reads them in MPFB2 order, and forwards the ordered JSON layers to the existing transactional builder path. The caller supplies the rig type and already-imported garment/body mesh indices. It does not discover or import the companion OBJ; mesh import remains a separate preceding step.
+
+
+### Companion OBJ and MHMAT import
+
+The new `addMhcloClothingAssetFromFiles()` entry reads the `obj_file` and optional `material` keys relative to the MHCLO directory, imports the companion OBJ, appends its mesh and material data to the existing AvatarAsset, then applies MHCLO fitting and ordered MHW sidecars. The caller supplies only the existing body mesh index; the builder allocates the garment mesh index.
+
+The MHMAT bridge maps a bounded PBR subset into UVW MaterialData: diffuseColor, metallic, roughness, opacity, transparency, backfaceCull, diffuse/base-color, normal, roughness/metallic, AO and emission texture references. Texture paths remain external ResourceRefs relative to the MHMAT directory; image decoding and GPU upload remain the resource/render backend's responsibility. MHMAT shader-only settings, SSS controls, bump/displacement and material blending are not yet represented by the UVW MaterialData model. When MHMAT is declared, it is applied to all OBJ submeshes for that MHCLO; without it, OBJ usemtl groups and their material names are retained.
+
+The import entry rolls back newly appended garment mesh/material/resource/skinning/appearance state if sidecar loading or MHCLO binding fails. It does not yet import nested blendMaterial dependencies or convert legacy bump maps into normal maps.

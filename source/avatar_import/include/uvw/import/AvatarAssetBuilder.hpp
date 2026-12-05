@@ -61,6 +61,16 @@ public:
         std::string* errorOut = nullptr);
 
     /// Loads an MHCLO file and its MPFB2-ordered MHW sidecars from disk, then builds the garment binding.
+    /// Imports the MHCLO companion OBJ and optional MHMAT textures, appends them to this
+    /// AvatarAsset, then creates the fit binding and applies ordered MHW sidecars.
+    [[nodiscard]] bool addMhcloClothingAssetFromFiles(
+        const std::filesystem::path& mhcloPath,
+        std::string_view rigType,
+        std::uint32_t bodyMeshIndex,
+        std::string itemId,
+        std::uint32_t* meshIndexOut = nullptr,
+        std::string* errorOut = nullptr);
+
     [[nodiscard]] bool addMhcloClothingBindingFromFiles(
         const std::filesystem::path& mhcloPath,
         std::string_view rigType,
