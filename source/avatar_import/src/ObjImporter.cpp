@@ -178,6 +178,7 @@ ImportResult ObjImporter::importFromMemory(std::string_view objContent) const {
                 if (it == vertexCache.end()) {
                     const auto newIdx = static_cast<std::uint32_t>(mesh.positions.size());
                     mesh.positions.push_back(rawPos[static_cast<std::size_t>(key.v)]);
+                    mesh.sourceVertexIndices.push_back(static_cast<std::uint32_t>(key.v));
                     if (key.vt >= 0) {
                         mesh.texCoords0.resize(mesh.positions.size(), glm::vec2{0.0f});
                         mesh.texCoords0[newIdx] = rawUv[static_cast<std::size_t>(key.vt)];
@@ -204,6 +205,10 @@ ImportResult ObjImporter::importFromMemory(std::string_view objContent) const {
         }
     }
     flushSubmesh();
+
+    // OBJ indices are resolved against the raw "v" table before UV/normal seam splitting.
+    // Preserve that source identity for every emitted vertex, including duplicates.
+    mesh.sourceVertexCount = static_cast<std::uint32_t>(rawPos.size());
 
     if (mesh.positions.empty() || mesh.indices.empty()) {
         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "OBJ-NO-GEOM", "OBJ contains no valid vertices or faces."});

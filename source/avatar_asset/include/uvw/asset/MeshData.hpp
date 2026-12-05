@@ -70,7 +70,13 @@ struct MeshData {
     std::vector<glm::vec4> vertexColors;
     std::vector<std::uint32_t> indices;
     std::vector<SubmeshRange> submeshes;
+    /// Stable source topology identity (e.g. "hm08"), independent of UVW's runtime topology fingerprint.
     std::string sourceTopologyId;
+    /// Optional producer topology revision (e.g. "1.0"); never inferred from sourceTopologyId.
+    std::string sourceTopologyVersion;
+    /// Number of vertices in the unsplit source topology, when the importer knows it exactly.
+    std::uint32_t sourceVertexCount = 0;
+    /// Per-imported-vertex -> original source vertex index; duplicates are expected at UV/normal seams.
     std::vector<std::uint32_t> sourceVertexIndices;
     BoundingBox boundingBox;
     AssetExtensions extensions;

@@ -50,6 +50,20 @@ void validateMesh(
     }
 
     const std::size_t vCount = mesh.positions.size();
+    if (!mesh.sourceVertexIndices.empty()) {
+        if (mesh.sourceVertexIndices.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " sourceVertexIndices count mismatch.");
+        } else {
+            for (const std::uint32_t sourceIndex : mesh.sourceVertexIndices) {
+                if (mesh.sourceVertexCount != 0 && sourceIndex >= mesh.sourceVertexCount) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " sourceVertexIndices contains an out-of-range source index.");
+                    break;
+                }
+            }
+        }
+    }
     for (std::size_t v = 0; v < vCount; ++v) {
         if (!isFiniteVec3(mesh.positions[v])) {
             out.valid = false;

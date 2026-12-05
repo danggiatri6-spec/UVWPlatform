@@ -110,6 +110,9 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     }
 
     const bool hasSourceMap = !bodyMesh.sourceVertexIndices.empty();
+    if (!bodyMesh.sourceTopologyId.empty() && !hasSourceMap) {
+        return fail("MHCLO body mesh declares a source topology but has no _UVW_SOURCE_VERTEX_ID correspondence.");
+    }
     if (hasSourceMap && bodyMesh.sourceVertexIndices.size() != bodyMesh.vertexCount()) {
         return fail("MHCLO body mesh sourceVertexIndices size does not match body vertex count.");
     }
@@ -120,6 +123,9 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         sourceToBodyVertices.reserve(bodyMesh.vertexCount());
         for (std::uint32_t bv = 0; bv < bodyMesh.vertexCount(); ++bv) {
             const std::uint32_t sv = bodyMesh.sourceVertexIndices[bv];
+            if (bodyMesh.sourceVertexCount != 0 && sv >= bodyMesh.sourceVertexCount) {
+                return fail("MHCLO body mesh sourceVertexIndices contains an out-of-range source index.");
+            }
             sourceToBodyVertices[sv].push_back(bv);
             maxSourceVertexId = std::max(maxSourceVertexId, sv);
         }
@@ -159,37 +165,48 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             outBodyIdx[2] = it2->second[0];
             return true;
         }
-        // When UV-seam splitting duplicates vertices, prefer 3 vertices from the same body triangle.
+        // UV/normal seam duplicates must be resolved as one actual body triangle.
+        // Never combine arbitrary first duplicates from unrelated triangles.
+        std::size_t matchingTriangles = 0;
+        std::uint32_t selected[3]{};
         for (std::size_t t = 0; t + 2 < bodyMesh.indices.size(); t += 3) {
-            const std::uint32_t b0 = bodyMesh.indices[t + 0];
-            const std::uint32_t b1 = bodyMesh.indices[t + 1];
-            const std::uint32_t b2 = bodyMesh.indices[t + 2];
-            const std::uint32_t s0 = bodyMesh.sourceVertexIndices[b0];
-            const std::uint32_t s1 = bodyMesh.sourceVertexIndices[b1];
-            const std::uint32_t s2 = bodyMesh.sourceVertexIndices[b2];
-            std::uint32_t matched[3]{};
-            bool ok = true;
-            for (std::size_t k = 0; k < 3; ++k) {
-                if (srcIdx[k] == s0) matched[k] = b0;
-                else if (srcIdx[k] == s1) matched[k] = b1;
-                else if (srcIdx[k] == s2) matched[k] = b2;
-                else { ok = false; break; }
-            }
-            if (ok) {
-                outBodyIdx[0] = matched[0];
-                outBodyIdx[1] = matched[1];
-                outBodyIdx[2] = matched[2];
-                return true;
+            const std::uint32_t tri[3] = {
+                bodyMesh.indices[t], bodyMesh.indices[t + 1], bodyMesh.indices[t + 2]};
+            const std::uint32_t source[3] = {
+                bodyMesh.sourceVertexIndices[tri[0]],
+                bodyMesh.sourceVertexIndices[tri[1]],
+                bodyMesh.sourceVertexIndices[tri[2]]};
+            bool matched = false;
+            do {
+                for (int a = 0; a < 3 && !matched; ++a) {
+                    for (int b = 0; b < 3 && !matched; ++b) {
+                        if (b == a) continue;
+                        const int c = 3 - a - b;
+                        if (c == a || c == b) continue;
+                        if (source[a] == srcIdx[0] && source[b] == srcIdx[1] &&
+                            source[c] == srcIdx[2]) {
+                            selected[0] = tri[a];
+                            selected[1] = tri[b];
+                            selected[2] = tri[c];
+                            matched = true;
+                        }
+                    }
+                }
+            } while (false);
+            if (matched) {
+                ++matchingTriangles;
+                if (matchingTriangles > 1) return false;
             }
         }
-        outBodyIdx[0] = it0->second.front();
-        outBodyIdx[1] = it1->second.front();
-        outBodyIdx[2] = it2->second.front();
+        if (matchingTriangles != 1) return false;
+        outBodyIdx[0] = selected[0];
+        outBodyIdx[1] = selected[1];
+        outBodyIdx[2] = selected[2];
         return true;
     };
 
     std::string declaredBasemesh;
-    std::vector<uvw::asset::ClothingVertexFit> vertexFits;
+    std::vector<uvw::asset::ClothingVertexFit> sourceVertexFits;
     std::unordered_set<std::uint32_t> deletedVertices;
     ParseSection section = ParseSection::None;
     bool sawVertices = false;
@@ -294,7 +311,7 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                     fit.hasSurfaceFrameOffset = true;
                 }
             }
-            vertexFits.push_back(fit);
+            sourceVertexFits.push_back(fit);
             continue;
         }
 
@@ -336,8 +353,27 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     }
 
     if (!sawVertices) return fail("MHCLO file has no 'verts' mapping section.");
-    if (vertexFits.size() != clothingMesh.vertexCount()) {
-        return fail("MHCLO vertex mapping count does not match the imported clothing mesh vertex count.");
+    std::vector<uvw::asset::ClothingVertexFit> vertexFits;
+    if (!clothingMesh.sourceVertexIndices.empty()) {
+        if (clothingMesh.sourceVertexIndices.size() != clothingMesh.vertexCount()) {
+            return fail("MHCLO clothing sourceVertexIndices size does not match clothing vertex count.");
+        }
+        if (clothingMesh.sourceVertexCount == 0 ||
+            sourceVertexFits.size() != clothingMesh.sourceVertexCount) {
+            return fail("MHCLO source mapping record count does not match the companion mesh's exact sourceVertexCount.");
+        }
+        vertexFits.reserve(clothingMesh.vertexCount());
+        for (const std::uint32_t sourceId : clothingMesh.sourceVertexIndices) {
+            if (sourceId >= sourceVertexFits.size()) {
+                return fail("MHCLO clothing sourceVertexIndices references a missing source mapping record.");
+            }
+            vertexFits.push_back(sourceVertexFits[sourceId]);
+        }
+    } else {
+        if (sourceVertexFits.size() != clothingMesh.vertexCount()) {
+            return fail("MHCLO mapping records do not match clothing vertex count and no source vertex correspondence is available.");
+        }
+        vertexFits = std::move(sourceVertexFits);
     }
 
     uvw::asset::AppearanceEntry entry;
@@ -388,7 +424,13 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                 float totalWeight = 0.0f;
                 for (const auto& [joint, weight] : accumulated) {
                     (void)joint;
-                    if (std::isfinite(weight) && weight > 1e-8f) totalWeight += weight;
+                    if (!std::isfinite(weight)) {
+                        return fail("MHCLO signed skinning interpolation produced a non-finite joint weight.");
+                    }
+                    if (weight < -1e-8f) {
+                        return fail("MHCLO signed barycentric interpolation produces a negative joint influence that the current UVW SkinningData contract cannot represent; refusing lossy clamping.");
+                    }
+                    if (weight > 1e-8f) totalWeight += weight;
                 }
                 if (!std::isfinite(totalWeight) || totalWeight <= 1e-8f) {
                     return fail("MHCLO skinning interpolation produced an empty influence set.");

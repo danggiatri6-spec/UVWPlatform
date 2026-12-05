@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -284,6 +285,34 @@ std::optional<AccessorSlice> resolveAccessor(
     slice.ptr = bin.data() + static_cast<std::size_t>(totalOffset);
     slice.stride = static_cast<std::size_t>(stride);
     return slice;
+}
+
+std::optional<std::uint32_t> readUnsignedScalar(
+    const std::uint8_t* p, int componentType) noexcept {
+    if (componentType == 5121) return static_cast<std::uint32_t>(p[0]);
+    if (componentType == 5123) {
+        return static_cast<std::uint32_t>(p[0]) |
+            (static_cast<std::uint32_t>(p[1]) << 8u);
+    }
+    if (componentType == 5125) return readU32LE(p);
+    return std::nullopt;
+}
+
+const JsonNode* firstMetadataValue(
+    const JsonNode* primitiveExtras,
+    const JsonNode* meshExtras,
+    const JsonNode* assetExtras,
+    std::string_view key) noexcept {
+    if (primitiveExtras) {
+        if (const auto* value = primitiveExtras->get(key)) return value;
+    }
+    if (meshExtras) {
+        if (const auto* value = meshExtras->get(key)) return value;
+    }
+    if (assetExtras) {
+        if (const auto* value = assetExtras->get(key)) return value;
+    }
+    return nullptr;
 }
 
 float readFloat(const std::uint8_t* p) noexcept {
@@ -777,6 +806,70 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
 
                 uvw::asset::MeshData meshData;
                 meshData.name = m.get("name") ? m.get("name")->asString("GlbMesh") : "GlbMesh";
+
+                // UVW source topology metadata is deliberately separate from the imported
+                // primitive's local index topology and from the runtime topology fingerprint.
+                const JsonNode* primitiveExtras = prim.get("extras");
+                const JsonNode* meshExtras = m.get("extras");
+                const JsonNode* assetNode = root.get("asset");
+                const JsonNode* assetExtras = assetNode ? assetNode->get("extras") : nullptr;
+                if (const auto* topology = firstMetadataValue(
+                        primitiveExtras, meshExtras, assetExtras, "uvwSourceTopology")) {
+                    meshData.sourceTopologyId = topology->asString();
+                }
+                if (const auto* topologyVersion = firstMetadataValue(
+                        primitiveExtras, meshExtras, assetExtras, "uvwSourceTopologyVersion")) {
+                    meshData.sourceTopologyVersion = topologyVersion->asString();
+                }
+                if (const auto* sourceCount = firstMetadataValue(
+                        primitiveExtras, meshExtras, assetExtras, "uvwSourceVertexCount")) {
+                    const auto count = sourceCount->asInt(0);
+                    if (count <= 0 || count > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-UVW-TOPO-01",
+                            "Invalid uvwSourceVertexCount metadata."});
+                        return fail;
+                    }
+                    meshData.sourceVertexCount = static_cast<std::uint32_t>(count);
+                }
+                if (const auto* sourceIdNode = attrs->get("_UVW_SOURCE_VERTEX_ID")) {
+                    const auto sourceIdSlice = resolveAccessor(root, binChunk, sourceIdNode->asInt(-1));
+                    if (!sourceIdSlice || sourceIdSlice->count != posSlice->count ||
+                        sourceIdSlice->type != "SCALAR" || sourceIdSlice->normalized ||
+                        (sourceIdSlice->componentType != 5121 &&
+                         sourceIdSlice->componentType != 5123 &&
+                         sourceIdSlice->componentType != 5125)) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-UVW-TOPO-02",
+                            "_UVW_SOURCE_VERTEX_ID must be an unnormalized unsigned-integer SCALAR accessor matching POSITION count."});
+                        return fail;
+                    }
+                    meshData.sourceVertexIndices.reserve(sourceIdSlice->count);
+                    std::uint32_t maxSourceId = 0;
+                    for (std::size_t vertex = 0; vertex < sourceIdSlice->count; ++vertex) {
+                        const auto sourceId = readUnsignedScalar(
+                            sourceIdSlice->ptr + vertex * sourceIdSlice->stride,
+                            sourceIdSlice->componentType);
+                        if (!sourceId) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-UVW-TOPO-03",
+                                "Failed to decode _UVW_SOURCE_VERTEX_ID."});
+                            return fail;
+                        }
+                        meshData.sourceVertexIndices.push_back(*sourceId);
+                        maxSourceId = std::max(maxSourceId, *sourceId);
+                    }
+                    if (meshData.sourceVertexCount == 0) {
+                        meshData.sourceVertexCount = maxSourceId + 1u;
+                    }
+                    for (const auto sourceId : meshData.sourceVertexIndices) {
+                        if (sourceId >= meshData.sourceVertexCount) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-UVW-TOPO-04",
+                                "_UVW_SOURCE_VERTEX_ID contains an index outside uvwSourceVertexCount."});
+                            return fail;
+                        }
+                    }
+                } else if (!meshData.sourceTopologyId.empty()) {
+                    // Topology identity without the vertex correspondence is insufficient
+                    // for source-indexed clothing fitting; keep identity but do not guess.
+                }
                 meshData.positions.resize(posSlice->count);
                 for (std::size_t i = 0; i < posSlice->count; ++i) {
                     const auto* p = posSlice->ptr + i * posSlice->stride;
