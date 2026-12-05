@@ -10,6 +10,8 @@ namespace uvw::import {
 /// common weights, forced groups, then the first rig-specific file (including MPFB2 fallbacks).
 class MhwSidecarResolver {
 public:
+    [[nodiscard]] static bool isValidRigType(std::string_view rigType) noexcept;
+
     [[nodiscard]] static std::vector<std::filesystem::path> resolveExisting(
         const std::filesystem::path& mhcloPath,
         std::string_view rigType);
