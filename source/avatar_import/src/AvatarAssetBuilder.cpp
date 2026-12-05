@@ -74,7 +74,7 @@ bool resolveContainedRegularFile(
     const std::filesystem::path relativePath(reference);
     const bool hasWindowsDrivePrefix = reference.size() >= 2 &&
         std::isalpha(static_cast<unsigned char>(reference[0])) && reference[1] == ':';
-    if (reference.empty() || reference.find('\\0') != std::string::npos ||
+    if (reference.empty() || reference.find('\0') != std::string::npos ||
         hasWindowsDrivePrefix || relativePath.is_absolute() ||
         relativePath.has_root_name() || relativePath.has_root_directory()) {
         if (errorOut) *errorOut = std::string(referenceKind) + " must be a relative path inside its owning directory.";
