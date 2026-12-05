@@ -1127,7 +1127,7 @@ TEST_CASE("SkinPackage parser rejects trailing data, duplicate zones and empty t
     const std::string duplicateZones =
         R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png"}},"zones":{"BodySkin":{"baseColorUri":"b.png"}}})";
     REQUIRE_FALSE(parseSkinPackageJson(duplicateZones, parsed, &error));
-    REQUIRE(error.find("duplicate zones") != std::string::npos);
+    REQUIRE(error.find("duplicate JSON key: zones") != std::string::npos);
 
     const std::string emptyTexture =
         R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":""}}})";
