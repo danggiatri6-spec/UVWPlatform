@@ -4,7 +4,7 @@ from pathlib import Path
 from build_mpfb2_body_bundle import GlbContractError, build_manifest, jpeg_dimensions, png_dimensions, inspect_texture, safe_file
 from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
-def make_glb(path: Path, *, morph_id=morph_id, morph_category="Body", morph_max=1.0, include_morph_metadata=True):
+def make_glb(path: Path, *, morph_id="body.height", morph_category="Body", morph_max=1.0, include_morph_metadata=True):
     binary, views, accessors = bytearray(), [], []
     def append(data, component, kind, count):
         while len(binary)%4: binary.append(0)
@@ -74,7 +74,7 @@ class BodyBundleIntegrationTests(unittest.TestCase):
             manifest=build_manifest(inp,out)
             self.assertEqual([v["id"] for v in manifest["variants"]],["female","male"])
             self.assertEqual(len(manifest["shared_morph_sliders"]),1)
-            self.assertEqual(manifest["shared_morph_sliders"][0]["morph_id"],morph_id)
+            self.assertEqual(manifest["shared_morph_sliders"][0]["morph_id"],"body.height")
             self.assertEqual(manifest["variants"][0]["validation"]["morph_target_bindings"],2)
             for gender in ("female","male"):
                 pkg=json.loads((root/f"uvw_skin_{gender}_base.json").read_text(encoding="utf-8"))
