@@ -51,3 +51,8 @@ UVW accepts MPFB2 .mhw JSON as an optional companion input to AvatarAssetBuilder
 For each recognized non-empty group, UVW removes that joint's interpolated assignment from every garment vertex and applies only the listed assignments. This reproduces MPFB2 group-local replacement: vertices omitted from the group lose that joint's influence. Empty groups do not clear existing weights. mhmask-* groups and unresolved names are ignored. Variable influence counts remain supported, and the runtime performs its normal per-vertex normalization during deformation.
 
 The Builder accepts either one MHW JSON document or an ordered span of documents. The asset-loading layer performs sidecar discovery and supplies the layers in MPFB2 order: NAME.mhw, NAME.force.mhw, then the first applicable rig-specific fallback. Each document is applied sequentially, so a later file can replace the same bone group from an earlier file. Sidecar filename discovery remains outside this parser. Groups that do not map to a UVW native deform joint are not converted into foreign runtime bones.
+
+
+### MHW sidecar discovery
+
+`MhwSidecarResolver::resolveExisting(mhcloPath, rigType)` discovers existing sidecars adjacent to the MHCLO file in MPFB2 order: `<stem>.mhw`, `<stem>.force.mhw`, then the first existing rig-specific file. `rigify_generated` is normalized to `rigify`; fallback pairs match MPFB2 (`default_no_toes` → `default`, `rigify.human` ↔ `rigify.human_toes`). Unknown rig types do not load a rig-specific sidecar. The resolver returns paths only; the asset-loading caller remains responsible for reading their contents and passing the ordered JSON layers to `AvatarAssetBuilder`.

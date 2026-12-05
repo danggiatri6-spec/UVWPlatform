@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -18,6 +20,7 @@
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/MhcloClothingImporter.hpp"
 #include "uvw/import/MhwWeightsImporter.hpp"
+#include "uvw/import/MhwSidecarResolver.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
@@ -760,4 +763,42 @@ TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clot
         R"({"weights":{"Hips":[[2,1.0]]}})", 1, skeleton, canonical, skin, nullptr, &error));
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
         R"({"weights":{"Hips":[[0,1.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
+}
+
+
+TEST_CASE("MHW sidecar resolver follows MPFB2 precedence and rig fallbacks", "[mhw][sidecar]") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "uvw_mhw_sidecar_resolver_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root);
+    const auto mhclo = root / "jacket.mhclo";
+    const auto common = root / "jacket.mhw";
+    const auto force = root / "jacket.force.mhw";
+    const auto rigify = root / "jacket.rigify.human_toes.mhw";
+
+    const auto touch = [](const fs::path& path) {
+        std::ofstream stream(path);
+        stream << "{\"weights\":{}}";
+    };
+
+    touch(common);
+    touch(force);
+    touch(rigify);
+    auto resolved = MhwSidecarResolver::resolveExisting(mhclo, "rigify_generated.human");
+    REQUIRE(resolved.size() == 3);
+    REQUIRE(resolved[0].filename() == "jacket.mhw");
+    REQUIRE(resolved[1].filename() == "jacket.force.mhw");
+    REQUIRE(resolved[2].filename() == "jacket.rigify.human_toes.mhw");
+
+    fs::remove(rigify, ec);
+    const auto fallback = root / "jacket.rigify.human.mhw";
+    touch(fallback);
+    resolved = MhwSidecarResolver::resolveExisting(mhclo, "rigify.human_toes");
+    REQUIRE(resolved.size() == 3);
+    REQUIRE(resolved.back().filename() == "jacket.rigify.human.mhw");
+
+    resolved = MhwSidecarResolver::resolveExisting(mhclo, "unknown");
+    REQUIRE(resolved.size() == 2);
+    fs::remove_all(root, ec);
 }
