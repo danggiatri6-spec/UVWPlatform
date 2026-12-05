@@ -1120,6 +1120,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             }
                         }
                         if (targetMetadata) {
+                            morph.extensions["uvw.semanticMapping"] = true;
                             const auto& record=std::get<JsonArray>(targetMetadata->data)[targetIdx];
                             if (!record.isObject()) {
                                 fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,"GLB-UVW-MORPH-02","Morph metadata entry must be an object."});

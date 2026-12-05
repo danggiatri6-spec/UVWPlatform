@@ -1264,6 +1264,10 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     REQUIRE(importedMorph.expressionTags == std::vector<std::string>{"height"});
     REQUIRE(importedMorph.positionDeltas.size() == 3);
     REQUIRE_THAT(importedMorph.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
+    REQUIRE(std::get<bool>(importedMorph.extensions.at("uvw.semanticMapping").data));
+    const auto importedCapabilities = AvatarRuntimeCapabilities::compute(*result.asset);
+    REQUIRE(importedCapabilities.avatar.bodyMorphSliders);
+    REQUIRE_FALSE(importedCapabilities.avatar.genericMorphControls);
 }
 
 
