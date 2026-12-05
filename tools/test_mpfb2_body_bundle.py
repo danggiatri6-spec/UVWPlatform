@@ -20,4 +20,14 @@ class TextureContractTests(unittest.TestCase):
     def test_rejects_unknown_format(self):
         with self.assertRaisesRegex(GlbContractError, "PNG or JPEG"): self.inspect_bytes(b"not an image")
 
+class AtomicJsonTests(unittest.TestCase):
+    def test_writes_valid_json_atomically(self):
+        import json
+        from build_mpfb2_body_bundle import write_json_atomic
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "skin.json"
+            write_json_atomic(path, {"format": "uvw-skin-override-v1", "value": 7})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["value"], 7)
+            self.assertEqual(list(Path(directory).glob("*.tmp")), [])
+
 if __name__ == "__main__": unittest.main()
