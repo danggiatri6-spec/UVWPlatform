@@ -134,14 +134,16 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
                 resource.uri = normalizedResourceUri(texturePath);
                 resource.resourceId = resource.uri;
                 resource.mediaType = textureMediaType(texturePath);
-                resources.push_back(resource);
+                const auto existing = std::find_if(resources.begin(), resources.end(),
+                    [&](const uvw::asset::ResourceRef& item) { return item.resourceId == resource.resourceId; });
+                if (existing == resources.end()) resources.push_back(resource);
                 const uvw::asset::TextureRef texture{resource.resourceId, 0};
                 if (canonical == "diffuseTexture") material.baseColorTexture = texture;
                 else if (canonical == "normalmapTexture") material.normalTexture = texture;
-                else if (canonical == "roughnessmapTexture" || canonical == "metallicmapTexture")
-                    material.metallicRoughnessTexture = texture;
                 else if (canonical == "aomapTexture") material.occlusionTexture = texture;
-                else material.emissiveTexture = texture;
+                else if (canonical == "emissionColorMapTexture") material.emissiveTexture = texture;
+                else if (canonical == "roughnessmapTexture" || canonical == "metallicmapTexture")
+                    material.extensions["mpfb2." + canonical] = resource.uri;
             }
         }
     }
