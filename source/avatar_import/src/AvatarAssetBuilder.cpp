@@ -159,6 +159,10 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
 AvatarAssetBuilder::AvatarAssetBuilder()
     : _asset(std::make_shared<uvw::asset::AvatarAsset>()) {}
 
+AvatarAssetBuilder::AvatarAssetBuilder(const uvw::asset::AvatarAsset& source)
+    : _asset(std::make_shared<uvw::asset::AvatarAsset>(source)),
+      _inverseBindMatrices(source.bindPose.inverseBindMatrices()) {}
+
 void AvatarAssetBuilder::setOrigin(uvw::asset::AvatarOrigin origin) {
     _asset->origin = origin;
 }
