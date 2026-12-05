@@ -738,6 +738,13 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(inst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "skins/f01/skin_body_2048.png");
     REQUIRE(inst.appearanceState().findSkinOverride(2) == nullptr); // Teeth untouched
 
+    // A package must not silently select the first of multiple HeadSkin slots.
+    auto ambiguousAsset = std::make_shared<AvatarAsset>(*bodyAsset);
+    ambiguousAsset->materials.push_back(ambiguousAsset->materials[0]);
+    AvatarInstance ambiguousInstance = AvatarInstance::create(ambiguousAsset);
+    REQUIRE(ambiguousInstance.isReady());
+    REQUIRE_FALSE(applySkinPackage(skin, ambiguousInstance, &err));
+
     // Topology mismatch rejected
     SkinPackageManifest wrongTopo = skin;
     wrongTopo.targetTopology = "other-mesh-v2";
