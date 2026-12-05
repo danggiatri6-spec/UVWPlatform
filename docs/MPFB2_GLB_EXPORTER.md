@@ -9,11 +9,17 @@ the POINT-domain integer attribute _UVW_SOURCE_VERTEX_ID from the authoritative
 mesh vertex indices. Multiple selected objects must already carry the same
 source-ID namespace. The exporter never assumes independent local indices match.
 
-After glTF export, the GLB postprocessor verifies every primitive's source-ID
-accessor: SCALAR, unsigned 8/16/32-bit, not normalized, count equal to POSITION,
-and all IDs below the declared source vertex count. It then writes topology ID,
-version, and exact source count to asset, mesh, and primitive extras, reopens
-the GLB, and repeats validation. Missing or unsafe source attributes fail closed.
+Blender 4.2's glTF exporter writes POINT/INT custom attributes as FLOAT.
+The postprocessor accepts that representation only when every value is finite,
+non-negative, exactly integral, and below the declared source vertex count. It
+rewrites the actual four-byte payload values to UNSIGNED_INT (5125), updates
+accessor metadata, and validates the rewritten GLB. Fractional, non-finite,
+out-of-range, sparse, or shared-with-other-semantics source accessors fail
+closed; it never changes componentType without converting the underlying bytes.
+
+The exporter also includes each selected mesh's referenced Armature modifier
+object (and Armature parent), preventing skin and joint data from being silently
+omitted when only mesh objects were initially selected.
 
 Run pure-Python tests with:
 
