@@ -571,9 +571,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                     << " MorphTargets: " << viewerAsset->morphTargets.size()
                     << " Joints: " << viewerAsset->deformSkeleton.jointCount() << "\n";
             for (std::size_t i = 0; i < viewerAsset->meshes.size(); ++i) {
-                logFile << "Mesh[" << i << "] " << viewerAsset->meshes[i].name
-                        << " vertices=" << viewerAsset->meshes[i].vertexCount()
-                        << " indices=" << viewerAsset->meshes[i].indices.size() << "\n";
+                const auto& mesh = viewerAsset->meshes[i];
+                logFile << "Mesh[" << i << "] " << mesh.name
+                        << " vertices=" << mesh.vertexCount()
+                        << " indices=" << mesh.indices.size()
+                        << " sourceTopology=" << (mesh.sourceTopologyId.empty() ? "<none>" : mesh.sourceTopologyId)
+                        << " sourceTopologyVersion=" << (mesh.sourceTopologyVersion.empty() ? "<none>" : mesh.sourceTopologyVersion)
+                        << " sourceVertexCount=" << mesh.sourceVertexCount
+                        << " sourceMapEntries=" << mesh.sourceVertexIndices.size()
+                        << "\n";
             }
         }
     }
