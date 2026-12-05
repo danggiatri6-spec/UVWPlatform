@@ -439,9 +439,19 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 continue;
             }
             const auto& targetMesh = asset.meshes[hfg.targetMeshIndex];
-            if (static_cast<std::size_t>(hfg.firstIndex) + static_cast<std::size_t>(hfg.indexCount) > targetMesh.indices.size()) {
+            if (hfg.indexCount == 0 || hfg.firstIndex % 3u != 0u || hfg.indexCount % 3u != 0u ||
+                static_cast<std::size_t>(hfg.firstIndex) + static_cast<std::size_t>(hfg.indexCount) > targetMesh.indices.size()) {
                 res.valid = false;
-                res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup index range exceeds mesh indices.");
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup has an invalid triangle index range.");
+            }
+            if (!hfg.targetTopologyId.empty() &&
+                (hfg.targetTopologyId != asset.nativeManifest.topologyStandard ||
+                 hfg.targetVertexCount != targetMesh.vertexCount() ||
+                 hfg.targetIndexCount != targetMesh.indices.size() ||
+                 hfg.targetTopologyFingerprint == 0 ||
+                 hfg.targetTopologyFingerprint != targetMesh.topologyFingerprint())) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' hiddenFaceGroup topology identity mismatch.");
             }
         }
         for (const auto& fit : entry.clothingFits) {
@@ -452,8 +462,18 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit has invalid mesh indices.");
                 continue;
             }
+            const auto& bodyMesh = asset.meshes[fit.bodyMeshIndex];
             const std::size_t clothVCount = asset.meshes[fit.clothingMeshIndex].vertexCount();
-            const std::size_t bodyVCount = asset.meshes[fit.bodyMeshIndex].vertexCount();
+            const std::size_t bodyVCount = bodyMesh.vertexCount();
+            if (!fit.targetTopologyId.empty() &&
+                (fit.targetTopologyId != asset.nativeManifest.topologyStandard ||
+                 fit.targetVertexCount != bodyMesh.vertexCount() ||
+                 fit.targetIndexCount != bodyMesh.indices.size() ||
+                 fit.targetTopologyFingerprint == 0 ||
+                 fit.targetTopologyFingerprint != bodyMesh.topologyFingerprint())) {
+                res.valid = false;
+                res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit topology identity mismatch.");
+            }
             if (fit.vertexFits.size() != clothVCount) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit vertexFits count mismatch.");
@@ -461,7 +481,7 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             }
             for (const auto& vf : fit.vertexFits) {
                 float wSum = 0.0f;
-                bool badVert = !isFiniteVec3(vf.normalOffset);
+                bool badVert = !isFiniteVec3(vf.normalOffset) || !std::isfinite(vf.normalOffsetDistance);
                 for (int k = 0; k < 3; ++k) {
                     if (vf.bodyVertexIndices[k] >= bodyVCount || !std::isfinite(vf.weights[k])) {
                         badVert = true;
