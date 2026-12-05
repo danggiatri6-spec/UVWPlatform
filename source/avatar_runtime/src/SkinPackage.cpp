@@ -397,6 +397,7 @@ std::string serializeSkinPackageJson(const SkinPackageManifest& skin) {
         << "  \"displayName\": \"" << escapeSkinJson(skin.displayName) << "\",\n"
         << "  \"author\": \"" << escapeSkinJson(skin.author) << "\",\n"
         << "  \"targetTopology\": \"" << escapeSkinJson(skin.targetTopology) << "\",\n"
+        << "  \"targetSourceTopology\": \"" << escapeSkinJson(skin.targetSourceTopology) << "\",\n"
         << "  \"zones\": {\n";
     bool firstZone = true;
     if (skin.headSkin.has_value()) {
@@ -433,17 +434,22 @@ bool exportSkinPackageFromInstance(
     pkg.displayName = displayName;
     pkg.author = author;
     pkg.targetTopology = asset.nativeManifest.topologyStandard;
-    if (const auto head = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
-        for (const auto& mesh : asset.meshes) {
-            const bool uses = mesh.submeshes.empty() ? (*head == 0u) :
-                std::any_of(mesh.submeshes.begin(), mesh.submeshes.end(),
-                    [&](const uvw::asset::SubmeshRange& range) { return range.materialIndex == *head; });
-            if (uses && !mesh.sourceTopologyId.empty()) {
-                if (pkg.targetSourceTopology.empty()) pkg.targetSourceTopology = mesh.sourceTopologyId;
-                else if (pkg.targetSourceTopology != mesh.sourceTopologyId) pkg.targetSourceTopology.clear();
-            }
-        }
+    const auto headRole = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
+    const auto bodyRole = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
+    bool sourceTopologyMismatch = false;
+    for (const auto& mesh : asset.meshes) {
+        const auto usesMaterial = [&](std::uint32_t materialIndex) {
+            if (mesh.submeshes.empty()) return materialIndex == 0u;
+            return std::any_of(mesh.submeshes.begin(), mesh.submeshes.end(),
+                [&](const uvw::asset::SubmeshRange& range) { return range.materialIndex == materialIndex; });
+        };
+        const bool isSkinMesh = (headRole && usesMaterial(*headRole)) || (bodyRole && usesMaterial(*bodyRole));
+        if (!isSkinMesh) continue;
+        if (mesh.sourceTopologyId.empty()) { sourceTopologyMismatch = true; break; }
+        if (pkg.targetSourceTopology.empty()) pkg.targetSourceTopology = mesh.sourceTopologyId;
+        else if (pkg.targetSourceTopology != mesh.sourceTopologyId) { sourceTopologyMismatch = true; break; }
     }
+    if (sourceTopologyMismatch) pkg.targetSourceTopology.clear();
 
     if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {

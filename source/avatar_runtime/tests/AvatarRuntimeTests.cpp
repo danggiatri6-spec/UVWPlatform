@@ -693,6 +693,9 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(skin.skinId == "mkt_skin_natural_f01");
     REQUIRE(skin.headSkin.has_value());
     REQUIRE(skin.bodySkin.has_value());
+    REQUIRE(skin.targetSourceTopology == "hm08");
+    REQUIRE(skin.headSkin->texCoordSet == 1u);
+    REQUIRE(skin.bodySkin->texCoordSet == 2u);
 
     auto bodyAsset = makeSharedTestAsset();
     bodyAsset->origin = AvatarOrigin::NativeMakeHuman;
