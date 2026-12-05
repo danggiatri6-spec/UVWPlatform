@@ -90,4 +90,5 @@ existing MpFb2Preview draw path already evaluates ClothingFitBinding entries
 through AvatarInstance::evaluateClothingDeformedMesh; the new CLI connects the
 real MHCLO file loader to that path. This is an integration entry point, not
 visual acceptance: run the viewer and inspect the garment under pose/morph
-changes before calling the feature complete.
+changes before calling the feature complete. The viewer creates the requested
+capture directory and fails early if it cannot open the run log there.
