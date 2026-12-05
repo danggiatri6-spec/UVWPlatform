@@ -973,8 +973,13 @@ TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influe
     REQUIRE_THAT(bindBuffers.normals[0].y, WithinAbs(0.0995037f, 1e-5f));
     REQUIRE_THAT(bindBuffers.normals[0].z, WithinAbs(0.995037f, 1e-5f));
     REQUIRE(bindBuffers.tangents.size() == 3);
-    REQUIRE_THAT(bindBuffers.tangents[0].x, WithinAbs(0.995037f, 1e-5f));
-    REQUIRE_THAT(bindBuffers.tangents[0].y, WithinAbs(0.0995037f, 1e-5f));
+    // The tangent is Gram-Schmidt orthogonalized against the morphed normal.
+    // Expected direction is normalize((1, 0.1, 0) - n * dot(n, (1, 0.1, 0))).
+    REQUIRE_THAT(bindBuffers.tangents[0].x, WithinAbs(0.9950860f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.tangents[0].y, WithinAbs(0.0985234f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.tangents[0].z, WithinAbs(-0.00985234f, 1e-5f));
+    REQUIRE_THAT(glm::dot(glm::vec3(bindBuffers.tangents[0]), bindBuffers.normals[0]),
+                 WithinAbs(0.0f, 1e-5f));
 
     const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
     REQUIRE(head != kInvalidJointIndex);

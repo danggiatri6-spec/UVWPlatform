@@ -420,6 +420,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
 
     GlbVrmImporter importer(AvatarSourceFormat::VrmBinary);
     const ImportResult res = importer.importFromBytes(glb);
+    for (const auto& diagnostic : res.diagnostics) {
+        INFO(diagnostic.code << ": " << diagnostic.message);
+    }
     REQUIRE(res.success);
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
