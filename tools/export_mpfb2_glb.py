@@ -26,19 +26,19 @@ def main():
     if len(objects) > 1 and any(ATTR not in o.data.attributes for o in objects):
         raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
 
-    topology_changing_modifiers = {
-        "NODES", "REMESH", "DECIMATE", "BOOLEAN", "SUBSURF", "MULTIRES",
-        "SKIN", "BUILD", "WELD", "ARRAY", "MIRROR", "SOLIDIFY",
-        "EDGE_SPLIT", "SCREW", "WIREFRAME",
-    }
+    # Keep the initial producer contract intentionally narrow. The MPFB2
+    # reference scene uses ARMATURE deformation and deletion-only MASK.
+    # Any other modifier needs an explicit topology-preservation review before
+    # it can be admitted; export_apply=False is not a sufficient identity proof.
+    allowed_modifiers = {"ARMATURE", "MASK"}
     for obj in objects:
         mesh = obj.data
-        topology_modifiers = [m.name for m in obj.modifiers
-                              if m.type in topology_changing_modifiers]
-        if topology_modifiers:
+        unsupported_modifiers = [f"{m.name} ({m.type})" for m in obj.modifiers
+                                 if m.type not in allowed_modifiers]
+        if unsupported_modifiers:
             raise GlbContractError(
-                f"{obj.name} has topology-changing modifiers {topology_modifiers}; "
-                "apply them in a dedicated source-topology authoring step before export"
+                f"{obj.name} has modifiers outside the audited MPFB2 allowlist "
+                f"{unsupported_modifiers}; bake/re-author source topology before export"
             )
         attr = mesh.attributes.get(ATTR)
         if attr is None:
@@ -70,6 +70,10 @@ def main():
 
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Never let a failed/cancelled Blender operator pass by observing a stale
+    # GLB left by an earlier run at the same destination.
+    if output.exists():
+        output.unlink()
     bpy.ops.object.select_all(action="DESELECT")
     for obj in sorted(export_objects, key=lambda o: (o.type != "ARMATURE", o.name)):
         obj.select_set(True)
