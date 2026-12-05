@@ -41,7 +41,7 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
         float weightSum = 0.0f;
         for (int k = 0; k < 3; ++k) {
             const std::uint32_t bIdx = vf.bodyVertexIndices[k];
-            if (bIdx >= bodyVCount || !std::isfinite(vf.weights[k]) || vf.weights[k] < -1e-4f) return false;
+            if (bIdx >= bodyVCount || !std::isfinite(vf.weights[k])) return false;
             glm::vec3 bPos = bodyMesh.positions[bIdx];
             if (bodyDeltas) bPos += bodyDeltas->positionDeltas[bIdx];
             trianglePositions[k] = bPos;

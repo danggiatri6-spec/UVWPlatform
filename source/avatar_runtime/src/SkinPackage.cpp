@@ -342,7 +342,11 @@ void writeZoneJson(std::ostringstream& oss, const SkinZoneSpec& z) {
 
 SkinZoneSpec zoneFromOverride(const RuntimeSkinOverride& ov, std::uint32_t materialUvSet) {
     SkinZoneSpec spec;
-    spec.texCoordSet = ov.texCoordSet.value_or(materialUvSet);
+    if (ov.texCoordSet) {
+        spec.texCoordSet = ov.texCoordSet;
+    } else if (materialUvSet > 0u) {
+        spec.texCoordSet = materialUvSet;
+    }
     if (ov.baseColorTexture) {
         spec.baseColorUri = ov.baseColorTexture->uri;
         spec.sha256 = ov.baseColorTexture->sha256;

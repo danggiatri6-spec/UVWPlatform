@@ -109,6 +109,86 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         if (index >= bodyMesh.vertexCount()) return fail("MHCLO body mesh contains an out-of-range triangle index.");
     }
 
+    const bool hasSourceMap = !bodyMesh.sourceVertexIndices.empty();
+    if (hasSourceMap && bodyMesh.sourceVertexIndices.size() != bodyMesh.vertexCount()) {
+        return fail("MHCLO body mesh sourceVertexIndices size does not match body vertex count.");
+    }
+
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> sourceToBodyVertices;
+    std::uint32_t maxSourceVertexId = 0;
+    if (hasSourceMap) {
+        sourceToBodyVertices.reserve(bodyMesh.vertexCount());
+        for (std::uint32_t bv = 0; bv < bodyMesh.vertexCount(); ++bv) {
+            const std::uint32_t sv = bodyMesh.sourceVertexIndices[bv];
+            sourceToBodyVertices[sv].push_back(bv);
+            maxSourceVertexId = std::max(maxSourceVertexId, sv);
+        }
+    }
+
+    const auto resolveSourceVertex = [&](std::uint32_t srcIdx, std::uint32_t& outBodyIdx) -> bool {
+        if (!hasSourceMap) {
+            if (srcIdx >= bodyMesh.vertexCount()) return false;
+            outBodyIdx = srcIdx;
+            return true;
+        }
+        const auto it = sourceToBodyVertices.find(srcIdx);
+        if (it == sourceToBodyVertices.end() || it->second.empty()) return false;
+        outBodyIdx = it->second.front();
+        return true;
+    };
+
+    const auto resolveSourceTriangle = [&](
+        const std::array<std::uint32_t, 3>& srcIdx,
+        std::uint32_t outBodyIdx[3]) -> bool {
+        if (!hasSourceMap) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                if (srcIdx[k] >= bodyMesh.vertexCount()) return false;
+                outBodyIdx[k] = srcIdx[k];
+            }
+            return true;
+        }
+        const auto it0 = sourceToBodyVertices.find(srcIdx[0]);
+        const auto it1 = sourceToBodyVertices.find(srcIdx[1]);
+        const auto it2 = sourceToBodyVertices.find(srcIdx[2]);
+        if (it0 == sourceToBodyVertices.end() || it1 == sourceToBodyVertices.end() || it2 == sourceToBodyVertices.end()) {
+            return false;
+        }
+        if (it0->second.size() == 1 && it1->second.size() == 1 && it2->second.size() == 1) {
+            outBodyIdx[0] = it0->second[0];
+            outBodyIdx[1] = it1->second[0];
+            outBodyIdx[2] = it2->second[0];
+            return true;
+        }
+        // When UV-seam splitting duplicates vertices, prefer 3 vertices from the same body triangle.
+        for (std::size_t t = 0; t + 2 < bodyMesh.indices.size(); t += 3) {
+            const std::uint32_t b0 = bodyMesh.indices[t + 0];
+            const std::uint32_t b1 = bodyMesh.indices[t + 1];
+            const std::uint32_t b2 = bodyMesh.indices[t + 2];
+            const std::uint32_t s0 = bodyMesh.sourceVertexIndices[b0];
+            const std::uint32_t s1 = bodyMesh.sourceVertexIndices[b1];
+            const std::uint32_t s2 = bodyMesh.sourceVertexIndices[b2];
+            std::uint32_t matched[3]{};
+            bool ok = true;
+            for (std::size_t k = 0; k < 3; ++k) {
+                if (srcIdx[k] == s0) matched[k] = b0;
+                else if (srcIdx[k] == s1) matched[k] = b1;
+                else if (srcIdx[k] == s2) matched[k] = b2;
+                else { ok = false; break; }
+            }
+            if (ok) {
+                outBodyIdx[0] = matched[0];
+                outBodyIdx[1] = matched[1];
+                outBodyIdx[2] = matched[2];
+                return true;
+            }
+        }
+        outBodyIdx[0] = it0->second.front();
+        outBodyIdx[1] = it1->second.front();
+        outBodyIdx[2] = it2->second.front();
+        return true;
+    };
+
+    std::string declaredBasemesh;
     std::vector<uvw::asset::ClothingVertexFit> vertexFits;
     std::unordered_set<std::uint32_t> deletedVertices;
     ParseSection section = ParseSection::None;
@@ -129,6 +209,17 @@ bool MhcloClothingImporter::buildAppearanceEntry(
 
         // MPFB recognizes name even when it appears between vertex records.
         if (words[0] == "name") continue;
+        if (section == ParseSection::None && words[0] == "basemesh" && words.size() >= 2) {
+            declaredBasemesh = words[1];
+            const std::string& bodyTopo = !bodyMesh.sourceTopologyId.empty()
+                ? bodyMesh.sourceTopologyId
+                : avatar.nativeManifest.topologyStandard;
+            if (!bodyTopo.empty() && bodyTopo != declaredBasemesh) {
+                return fail("MHCLO basemesh '" + declaredBasemesh +
+                            "' mismatches body topology '" + bodyTopo + "'.");
+            }
+            continue;
+        }
         if (section == ParseSection::Vertices &&
             (words[0] == "material" || words[0].starts_with("vertexboneweights"))) continue;
 
@@ -156,12 +247,11 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             }
             uvw::asset::ClothingVertexFit fit;
             if (words.size() == 1) {
-                if (first >= bodyMesh.vertexCount()) {
-                    return fail("MHCLO line " + std::to_string(lineNumber) + ": exact body vertex index is out of range.");
+                if (!resolveSourceVertex(first, fit.bodyVertexIndices[0])) {
+                    return fail("MHCLO line " + std::to_string(lineNumber) + ": exact body vertex index is out of range or unmapped.");
                 }
-                fit.bodyVertexIndices[0] = first;
-                fit.bodyVertexIndices[1] = first;
-                fit.bodyVertexIndices[2] = first;
+                fit.bodyVertexIndices[1] = fit.bodyVertexIndices[0];
+                fit.bodyVertexIndices[2] = fit.bodyVertexIndices[0];
                 fit.weights[0] = 1.0f;
                 fit.weights[1] = 0.0f;
                 fit.weights[2] = 0.0f;
@@ -169,15 +259,19 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                 if (words.size() < 9) {
                     return fail("MHCLO line " + std::to_string(lineNumber) + ": weighted vertex mapping requires 9 fields.");
                 }
+                std::array<std::uint32_t, 3> srcIndices{};
                 for (std::size_t i = 0; i < 3; ++i) {
-                    if (!parseIndex(words[i], fit.bodyVertexIndices[i]) ||
-                        fit.bodyVertexIndices[i] >= bodyMesh.vertexCount()) {
+                    if (!parseIndex(words[i], srcIndices[i])) {
                         return fail("MHCLO line " + std::to_string(lineNumber) + ": invalid body vertex reference.");
                     }
                 }
+                if (!resolveSourceTriangle(srcIndices, fit.bodyVertexIndices)) {
+                    return fail("MHCLO line " + std::to_string(lineNumber) + ": body vertex reference is out of range or unmapped in split topology.");
+                }
                 float weightSum = 0.0f;
                 for (std::size_t i = 0; i < 3; ++i) {
-                    if (!parseFloat(words[3 + i], fit.weights[i]) || fit.weights[i] < 0.0f) {
+                    if (!parseFloat(words[3 + i], fit.weights[i]) ||
+                        !std::isfinite(fit.weights[i])) {
                         return fail("MHCLO line " + std::to_string(lineNumber) + ": invalid barycentric weight.");
                     }
                     weightSum += fit.weights[i];
@@ -223,11 +317,19 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                     }
                     i += 2;
                 }
-                if (last >= bodyMesh.vertexCount()) {
+                if ((!hasSourceMap && last >= bodyMesh.vertexCount()) ||
+                    (hasSourceMap && last > maxSourceVertexId)) {
                     return fail("MHCLO line " + std::to_string(lineNumber) + ": delete_verts index is out of range.");
                 }
                 for (std::uint64_t v = first; v <= last; ++v) {
-                    deletedVertices.insert(static_cast<std::uint32_t>(v));
+                    if (!hasSourceMap) {
+                        deletedVertices.insert(static_cast<std::uint32_t>(v));
+                    } else if (const auto it = sourceToBodyVertices.find(static_cast<std::uint32_t>(v));
+                               it != sourceToBodyVertices.end()) {
+                        for (const std::uint32_t bv : it->second) {
+                            deletedVertices.insert(bv);
+                        }
+                    }
                 }
             }
         }
@@ -273,7 +375,7 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                 std::unordered_map<uvw::avatar::JointIndex, float> accumulated;
                 for (std::size_t corner = 0; corner < 3; ++corner) {
                     const float barycentric = vertexFit.weights[corner];
-                    if (barycentric <= 1e-8f) continue;
+                    if (std::abs(barycentric) <= 1e-8f) continue;
                     const auto influences = bodySkinning->vertexInfluences(vertexFit.bodyVertexIndices[corner]);
                     if (influences.empty()) return fail("MHCLO body vertex has no skinning influences.");
                     for (const auto& influence : influences) {

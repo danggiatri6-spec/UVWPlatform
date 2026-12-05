@@ -70,6 +70,8 @@ struct MeshData {
     std::vector<glm::vec4> vertexColors;
     std::vector<std::uint32_t> indices;
     std::vector<SubmeshRange> submeshes;
+    std::string sourceTopologyId;
+    std::vector<std::uint32_t> sourceVertexIndices;
     BoundingBox boundingBox;
     AssetExtensions extensions;
 

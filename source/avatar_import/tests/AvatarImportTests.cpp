@@ -911,3 +911,174 @@ verts 0
 
     fs::remove_all(root, ec);
 }
+
+TEST_CASE("MHCLO supports signed extrapolated barycentric weights from better_socks_low", "[clothing][mhclo][regression]") {
+    AvatarAssetBuilder builder;
+    builder.setOrigin(AvatarOrigin::NativeMakeHuman);
+    builder.setIdentity({"00000000-0000-4000-8000-0000000000b8", "1.0.0", "1.0.0", "1.0.0"});
+    builder.setMetadata({"SignedWeightTest", "Test", "CC0", {}});
+    builder.setNativeManifest({"signed_test", "hm08", "1.0", "1.0"});
+    const JointIndex hips = builder.addJoint("Hips", kInvalidJointIndex, Transform{{0.0f, 1.0f, 0.0f}});
+    const JointIndex spine = builder.addJoint("Spine", hips, Transform{{0.0f, 0.2f, 0.0f}});
+    const JointIndex head = builder.addJoint("Head", spine, Transform{{0.0f, 0.3f, 0.0f}});
+    const JointIndex lua = builder.addJoint("LeftUpperArm", spine, Transform{{0.2f, 0.2f, 0.0f}});
+    const JointIndex lla = builder.addJoint("LeftLowerArm", lua, Transform{{0.2f, 0.0f, 0.0f}});
+    const JointIndex lh = builder.addJoint("LeftHand", lla, Transform{{0.2f, 0.0f, 0.0f}});
+    const JointIndex rua = builder.addJoint("RightUpperArm", spine, Transform{{-0.2f, 0.2f, 0.0f}});
+    const JointIndex rla = builder.addJoint("RightLowerArm", rua, Transform{{-0.2f, 0.0f, 0.0f}});
+    const JointIndex rh = builder.addJoint("RightHand", rla, Transform{{-0.2f, 0.0f, 0.0f}});
+    const JointIndex lul = builder.addJoint("LeftUpperLeg", hips, Transform{{0.1f, -0.1f, 0.0f}});
+    const JointIndex lll = builder.addJoint("LeftLowerLeg", lul, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex lf = builder.addJoint("LeftFoot", lll, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex rul = builder.addJoint("RightUpperLeg", hips, Transform{{-0.1f, -0.1f, 0.0f}});
+    const JointIndex rll = builder.addJoint("RightLowerLeg", rul, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex rf = builder.addJoint("RightFoot", rll, Transform{{0.0f, -0.4f, 0.0f}});
+    builder.bindCanonicalBone(CanonicalBones::Hips, hips);
+    builder.bindCanonicalBone(CanonicalBones::Spine, spine);
+    builder.bindCanonicalBone(CanonicalBones::Head, head);
+    builder.bindCanonicalBone(CanonicalBones::LeftUpperArm, lua);
+    builder.bindCanonicalBone(CanonicalBones::LeftLowerArm, lla);
+    builder.bindCanonicalBone(CanonicalBones::LeftHand, lh);
+    builder.bindCanonicalBone(CanonicalBones::RightUpperArm, rua);
+    builder.bindCanonicalBone(CanonicalBones::RightLowerArm, rla);
+    builder.bindCanonicalBone(CanonicalBones::RightHand, rh);
+    builder.bindCanonicalBone(CanonicalBones::LeftUpperLeg, lul);
+    builder.bindCanonicalBone(CanonicalBones::LeftLowerLeg, lll);
+    builder.bindCanonicalBone(CanonicalBones::LeftFoot, lf);
+    builder.bindCanonicalBone(CanonicalBones::RightUpperLeg, rul);
+    builder.bindCanonicalBone(CanonicalBones::RightLowerLeg, rll);
+    builder.bindCanonicalBone(CanonicalBones::RightFoot, rf);
+    MaterialData mat; mat.name = "BodyMat";
+    builder.addMaterial(mat);
+    MeshData body; body.name = "Body";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.normals = {{0,0,1}, {0,0,1}, {0,0,1}};
+    body.indices = {0, 1, 2};
+    body.submeshes = {SubmeshRange{0, 3, 0}};
+    body.recomputeBoundingBox();
+    builder.addMesh(body);
+    SkinningData bodySkin; bodySkin.meshIndex = 0;
+    const SkinInfluence inf0[1] = {{hips, 1.0f}};
+    const SkinInfluence inf1[1] = {{spine, 1.0f}};
+    const SkinInfluence inf2[1] = {{hips, 1.0f}};
+    bodySkin.addVertexInfluences(inf0);
+    bodySkin.addVertexInfluences(inf1);
+    bodySkin.addVertexInfluences(inf2);
+    builder.addSkinning(bodySkin);
+    MeshData cloth; cloth.name = "Socks";
+    cloth.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    cloth.normals = {{0,0,1}, {0,0,1}, {0,0,1}};
+    cloth.indices = {0, 1, 2};
+    cloth.submeshes = {SubmeshRange{0, 3, 0}};
+    cloth.recomputeBoundingBox();
+    builder.addMesh(cloth);
+    const std::string mhclo =
+        "basemesh hm08\n"
+        "name better_socks_signed_test\n"
+        "verts 0\n"
+        "0 1 2 0.9681 -0.0192 0.0511 0.0068 0.0026 0.0145\n"
+        "1 0 2 -0.0216 0.0143 1.0072 0.0066 0.0014 0.0064\n"
+        "0 1 2 0.5 0.5 0.0 0.0 0.0 0.0\n";
+
+    std::string err;
+    REQUIRE(builder.addMhcloClothingBinding(mhclo, 1, 0, "socks_signed", &err));
+    const ImportResult res = builder.build();
+    REQUIRE(res.success);
+    REQUIRE(res.asset != nullptr);
+    const auto& fit = res.asset->appearance.entries[0].clothingFits[0];
+    REQUIRE_THAT(fit.vertexFits[0].weights[1], WithinAbs(-0.0192f, 1e-6f));
+    REQUIRE_THAT(fit.vertexFits[1].weights[2], WithinAbs(1.0072f, 1e-6f));
+
+    // Skinning weights remain strictly positive and normalized
+    REQUIRE(res.asset->skinning.size() == 2);
+    for (std::size_t v = 0; v < 3; ++v) {
+        float sum = 0.0f;
+        for (const auto& inf : res.asset->skinning[1].vertexInfluences(v)) {
+            REQUIRE(inf.weight > 0.0f);
+            sum += inf.weight;
+        }
+        REQUIRE_THAT(sum, WithinAbs(1.0f, 1e-4f));
+    }
+
+    AvatarInstance inst = AvatarInstance::create(res.asset);
+    REQUIRE(inst.isReady());
+    std::vector<glm::vec3> positions;
+    REQUIRE(inst.evaluateClothingPositions("socks_signed", 0, positions));
+    REQUIRE(positions.size() == 3);
+}
+
+TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed on topology mismatch", "[clothing][mhclo][topology]") {
+    AvatarAssetBuilder builder;
+    builder.setOrigin(AvatarOrigin::NativeMakeHuman);
+    builder.setIdentity({"00000000-0000-4000-8000-0000000000b9", "1.0.0", "1.0.0", "1.0.0"});
+    builder.setMetadata({"SplitTopoTest", "Test", "CC0", {}});
+    builder.setNativeManifest({"signed_test", "hm08", "1.0", "1.0"});
+    const JointIndex hips = builder.addJoint("Hips", kInvalidJointIndex, Transform{{0.0f, 1.0f, 0.0f}});
+    const JointIndex spine = builder.addJoint("Spine", hips, Transform{{0.0f, 0.2f, 0.0f}});
+    const JointIndex head = builder.addJoint("Head", spine, Transform{{0.0f, 0.3f, 0.0f}});
+    const JointIndex lua = builder.addJoint("LeftUpperArm", spine, Transform{{0.2f, 0.2f, 0.0f}});
+    const JointIndex lla = builder.addJoint("LeftLowerArm", lua, Transform{{0.2f, 0.0f, 0.0f}});
+    const JointIndex lh = builder.addJoint("LeftHand", lla, Transform{{0.2f, 0.0f, 0.0f}});
+    const JointIndex rua = builder.addJoint("RightUpperArm", spine, Transform{{-0.2f, 0.2f, 0.0f}});
+    const JointIndex rla = builder.addJoint("RightLowerArm", rua, Transform{{-0.2f, 0.0f, 0.0f}});
+    const JointIndex rh = builder.addJoint("RightHand", rla, Transform{{-0.2f, 0.0f, 0.0f}});
+    const JointIndex lul = builder.addJoint("LeftUpperLeg", hips, Transform{{0.1f, -0.1f, 0.0f}});
+    const JointIndex lll = builder.addJoint("LeftLowerLeg", lul, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex lf = builder.addJoint("LeftFoot", lll, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex rul = builder.addJoint("RightUpperLeg", hips, Transform{{-0.1f, -0.1f, 0.0f}});
+    const JointIndex rll = builder.addJoint("RightLowerLeg", rul, Transform{{0.0f, -0.4f, 0.0f}});
+    const JointIndex rf = builder.addJoint("RightFoot", rll, Transform{{0.0f, -0.4f, 0.0f}});
+    builder.bindCanonicalBone(CanonicalBones::Hips, hips);
+    builder.bindCanonicalBone(CanonicalBones::Spine, spine);
+    builder.bindCanonicalBone(CanonicalBones::Head, head);
+    builder.bindCanonicalBone(CanonicalBones::LeftUpperArm, lua);
+    builder.bindCanonicalBone(CanonicalBones::LeftLowerArm, lla);
+    builder.bindCanonicalBone(CanonicalBones::LeftHand, lh);
+    builder.bindCanonicalBone(CanonicalBones::RightUpperArm, rua);
+    builder.bindCanonicalBone(CanonicalBones::RightLowerArm, rla);
+    builder.bindCanonicalBone(CanonicalBones::RightHand, rh);
+    builder.bindCanonicalBone(CanonicalBones::LeftUpperLeg, lul);
+    builder.bindCanonicalBone(CanonicalBones::LeftLowerLeg, lll);
+    builder.bindCanonicalBone(CanonicalBones::LeftFoot, lf);
+    builder.bindCanonicalBone(CanonicalBones::RightUpperLeg, rul);
+    builder.bindCanonicalBone(CanonicalBones::RightLowerLeg, rll);
+    builder.bindCanonicalBone(CanonicalBones::RightFoot, rf);
+
+    MaterialData mat; mat.name = "BodyMat";
+    builder.addMaterial(mat);
+
+    // Split body mesh with UV-seam duplicate vertex: source vertex 10 -> split index 0 and 3
+    MeshData splitBody;
+    splitBody.name = "SplitBody";
+    splitBody.sourceTopologyId = "hm08";
+    splitBody.sourceVertexIndices = {10, 11, 12, 10};
+    splitBody.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
+    splitBody.normals = {{0,0,1}, {0,0,1}, {0,0,1}, {0,0,1}};
+    splitBody.indices = {3, 1, 2};
+    splitBody.submeshes = {SubmeshRange{0, 3, 0}};
+    splitBody.recomputeBoundingBox();
+    builder.addMesh(splitBody);
+
+    MeshData cloth;
+    cloth.name = "Cloth";
+    cloth.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    cloth.normals = {{0,0,1}, {0,0,1}, {0,0,1}};
+    cloth.indices = {0, 1, 2};
+    cloth.submeshes = {SubmeshRange{0, 3, 0}};
+    cloth.recomputeBoundingBox();
+    builder.addMesh(cloth);
+
+    const std::string mhcloMatch =
+        "basemesh hm08\nverts 0\n10 11 12 0.5 0.5 0.0 0.0 0.0 0.0\n11\n12\n";
+    std::string err;
+    REQUIRE(builder.addMhcloClothingBinding(mhcloMatch, 1, 0, "split_fit", &err));
+
+    const std::string mhcloMismatch =
+        "basemesh other_topo\nverts 0\n10 11 12 0.5 0.5 0.0 0.0 0.0 0.0\n11\n12\n";
+    REQUIRE_FALSE(builder.addMhcloClothingBinding(mhcloMismatch, 1, 0, "bad_topo", &err));
+    REQUIRE(err.find("mismatches body topology") != std::string::npos);
+
+    const std::string mhcloMissingVert =
+        "basemesh hm08\nverts 0\n999\n11\n12\n";
+    REQUIRE_FALSE(builder.addMhcloClothingBinding(mhcloMissingVert, 1, 0, "missing_vert", &err));
+}

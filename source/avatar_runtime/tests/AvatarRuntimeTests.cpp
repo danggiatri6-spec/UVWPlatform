@@ -1084,7 +1084,7 @@ TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed t
     MorphTargetData tilt;
     tilt.morphId = "body.tilt";
     tilt.name = "Body Tilt";
-    tilt.category = MorphCategory::Body;
+    tilt.category = MorphCategory::Custom;
     tilt.meshIndex = 0;
     tilt.positionDeltas = {{0,0,0}, {0,0,0}, {0,0,1.0f}};
     asset->morphTargets.push_back(tilt);
