@@ -218,7 +218,7 @@ class ExportMetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "test.glb"
             fixture(p, ids=(0, 1, 2, 0), component=5126)
-            with self.assertRaisesRegex(GlbContractError, r"below 2\\^24"):
+            with self.assertRaisesRegex(GlbContractError, r"below 2\^24"):
                 inject(p, p, "hm08", "1.0", 0x1000001)
 
 
