@@ -114,6 +114,22 @@ class BodyBundleIntegrationTests(unittest.TestCase):
             warm=json.loads((root/warm_file).read_text(encoding="utf-8"))
             self.assertEqual(warm["zones"]["HeadSkin"]["baseColorUri"],"female/head_warm.png")
 
+    def test_rejects_duplicate_json_keys(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            input_path=root/"body_bundle_input.json"
+            input_path.write_text('{"format":"uvw-mpfb2-body-bundle-input-v1","format":"uvw-mpfb2-body-bundle-input-v1","variants":[]}',encoding="utf-8")
+            with self.assertRaisesRegex(GlbContractError,"duplicate object key: 'format'"):
+                build_manifest(input_path,root/"bundle.json")
+
+    def test_rejects_non_standard_json_numbers(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            input_path=root/"body_bundle_input.json"
+            input_path.write_text('{"format":"uvw-mpfb2-body-bundle-input-v1","variants":[],"unexpected":NaN}',encoding="utf-8")
+            with self.assertRaisesRegex(GlbContractError,"non-standard numeric constant: NaN"):
+                build_manifest(input_path,root/"bundle.json")
+
     def test_rejects_duplicate_skin_ids(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); input_path=self.make_input(root)
