@@ -201,7 +201,7 @@ def _read_vec4_accessor(doc, binary, accessor_index, allowed_components, semanti
             or start < view_start or end > view_end or end > len(binary)):
         raise GlbContractError(f"{semantic} exceeds bufferView or has invalid stride/count")
     return [
-        struct.unpack_from(fmt * 4, binary, start + index * stride)
+        struct.unpack_from("<4" + fmt[1:], binary, start + index * stride)
         for index in range(count)
     ]
 
