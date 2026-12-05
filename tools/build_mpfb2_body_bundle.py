@@ -52,7 +52,7 @@ def jpeg_dimensions(data):
 def inspect_texture(path, label):
     data = path.read_bytes()
     dims = png_dimensions(data) or jpeg_dimensions(data)
-    if dims is None: raise GlbContractError(f"{label} must be a valid PNG or JPEG image")
+    if dims is None: raise GlbContractError(f"{label} must have a recognized PNG or JPEG header")
     width, height = dims
     if width <= 0 or height <= 0: raise GlbContractError(f"{label} has invalid dimensions")
     if max(width, height) > MAX_TEXTURE_DIMENSION:

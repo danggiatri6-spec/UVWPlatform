@@ -59,7 +59,7 @@ Run:
 This writes release/uvw_mpfb2_body_bundle.json atomically and creates one
 standalone SkinPackage JSON for every skin entry. It validates source-topology
 accessors and metadata, skin/joint attributes, inverse-bind matrices, and skin
-weights in both GLBs, then validates every head/body image and records hashes.
+weights in both GLBs, then checks each head/body image's PNG/JPEG signature and dimensions and records hashes. Actual pixel decoding and GPU upload are verified by the Viewer before a skin is accepted.
 For backward compatibility, variants may still use the legacy top-level
 `head_skin` and `body_skin` fields; these create one `base` skin entry. Do not
 mix those fields with the `skins` array. Skin IDs must be unique lowercase
