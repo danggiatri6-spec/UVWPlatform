@@ -523,6 +523,15 @@ def validate_morph_contract(doc, binary):
                         seen[mid]=(signature,{mi})
     return total
 
+def count_semantic_morph_sliders(doc):
+    return len({
+        item["morphId"]
+        for mesh in doc.get("meshes", [])
+        for item in mesh.get("extras", {}).get("uvwMorphTargets", [])
+        if isinstance(item, dict) and isinstance(item.get("morphId"), str)
+    })
+
+
 def inject_morph_metadata(glb_path, metadata_by_mesh):
     """Attach ordered UVW morph semantics, matching object or mesh datablock names."""
     doc,chunks=read_glb(glb_path); matched=set(); matched_records=[]

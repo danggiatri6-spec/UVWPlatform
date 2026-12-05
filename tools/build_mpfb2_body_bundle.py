@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, struct, sys, tempfile
 from pathlib import Path
 try:
-    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
+    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract, count_semantic_morph_sliders
 except ImportError:
     from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
 
@@ -115,7 +115,8 @@ def build_manifest(input_path, output_path):
             raise GlbContractError(f"{variant_id} GLB has invalid uvwSourceVertexCount")
         primitive_count = validate(doc, binary, count)
         skinned_nodes = validate_skin_contract(doc, binary)
-        morph_target_count = validate_morph_contract(doc, binary)
+        morph_target_bindings = validate_morph_contract(doc, binary)
+        semantic_morph_sliders = count_semantic_morph_sliders(doc)
         skin = {}
         for zone in ("head_skin", "body_skin"):
             path, stored = safe_file(root, item.get(zone), f"{variant_id}.{zone}")
@@ -150,7 +151,8 @@ def build_manifest(input_path, output_path):
             "glb": asset_record(root, glb_rel, f"{variant_id}.glb"), "skin": skin,
             "skin_package": skin_package,
             "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes,
-                           "morph_targets": morph_target_count},
+                           "morph_target_bindings": morph_target_bindings,
+                           "semantic_morph_sliders": semantic_morph_sliders},
         })
     manifest = {"format": OUTPUT_FORMAT, "version": 1, "texture_max_dimension": MAX_TEXTURE_DIMENSION,
                 "texture_layout": "separate-head-and-body", "variants": records}

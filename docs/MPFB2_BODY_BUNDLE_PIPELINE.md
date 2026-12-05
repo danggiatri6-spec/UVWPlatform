@@ -112,3 +112,7 @@ Skin packages also record `targetSourceTopologyVersion`. The runtime checks
 both source topology ID and version against every mesh used by the HeadSkin and
 BodySkin material slots, so a package cannot silently cross an incompatible
 revision that happens to reuse the same topology family ID.
+
+The manifest distinguishes `morph_target_bindings` (primitive-level target
+bindings, which may repeat across material-split primitives) from
+`semantic_morph_sliders` (unique UVW morph IDs exposed as one slider each).
