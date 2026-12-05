@@ -63,7 +63,7 @@ public:
             const unsigned char c = static_cast<unsigned char>(_text[_pos++]);
             if (c == '"') return true;
             if (c < 0x20u) return false;
-            if (c != '\\\\') {
+            if (c != '\\') {
                 out += static_cast<char>(c);
                 continue;
             }
@@ -71,7 +71,7 @@ public:
             const char esc = _text[_pos++];
             switch (esc) {
             case '"': out += '"'; break;
-            case '\\\\': out += '\\\\'; break;
+            case '\\': out += '\\'; break;
             case '/': out += '/'; break;
             case 'b': out += '\\b'; break;
             case 'f': out += '\\f'; break;
@@ -82,7 +82,7 @@ public:
                 std::uint32_t codePoint = 0;
                 if (!parseHex4(codePoint)) return false;
                 if (codePoint >= 0xD800u && codePoint <= 0xDBFFu) {
-                    if (_pos + 2 > _text.size() || _text[_pos] != '\\\\' || _text[_pos + 1] != 'u') return false;
+                    if (_pos + 2 > _text.size() || _text[_pos] != '\\' || _text[_pos + 1] != 'u') return false;
                     _pos += 2;
                     std::uint32_t low = 0;
                     if (!parseHex4(low) || low < 0xDC00u || low > 0xDFFFu) return false;
