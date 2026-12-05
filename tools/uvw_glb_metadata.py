@@ -518,7 +518,7 @@ def validate_morph_contract(doc, binary):
 
 def inject_morph_metadata(glb_path, metadata_by_mesh):
     """Attach ordered UVW morph semantics, matching object or mesh datablock names."""
-    doc,chunks=read_glb(glb_path); matched=set()
+    doc,chunks=read_glb(glb_path); matched=set(); matched_records=[]
     for mesh_index,mesh in enumerate(doc.get("meshes",[])):
         candidates={mesh.get("name","")}
         for node in doc.get("nodes",[]):
@@ -537,7 +537,6 @@ def inject_morph_metadata(glb_path, metadata_by_mesh):
         extras["uvwMorphTargets"]=records
         matched.update(key for key in keys if metadata_by_mesh[key]==records)
         matched_records.append(records)
-    matched_records=[]
     # Object and mesh datablock names are aliases for one authored Shape Key set.
     for key,records in metadata_by_mesh.items():
         if key in matched or records in matched_records: matched.add(key)
