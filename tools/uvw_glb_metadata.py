@@ -165,6 +165,48 @@ def normalize_float_source_accessors(doc, binary, source_count):
     return binary
 
 
+
+def _read_vec4_accessor(doc, binary, accessor_index, allowed_components, semantic):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    if accessor_index < 0 or accessor_index >= len(accessors):
+        raise GlbContractError(f"{semantic} references an invalid accessor")
+    accessor = accessors[accessor_index]
+    component = accessor.get("componentType")
+    formats = {5121: ("<B", 1), 5123: ("<H", 2), 5126: ("<f", 4)}
+    if component not in allowed_components or accessor.get("type") != "VEC4":
+        raise GlbContractError(f"{semantic} has an unsupported accessor format")
+    if component == 5126 and accessor.get("normalized", False):
+        raise GlbContractError(f"{semantic} FLOAT accessor cannot be normalized")
+    if component != 5126 and semantic == "WEIGHTS_0" and not accessor.get("normalized", False):
+        raise GlbContractError("Integer WEIGHTS_0 accessor must be normalized")
+    if semantic == "JOINTS_0" and accessor.get("normalized", False):
+        raise GlbContractError("JOINTS_0 accessor must not be normalized")
+    if "bufferView" not in accessor or "sparse" in accessor:
+        raise GlbContractError(f"{semantic} sparse or implicit accessors are unsupported")
+    view_index = int(accessor["bufferView"])
+    if view_index < 0 or view_index >= len(views):
+        raise GlbContractError(f"{semantic} references an invalid bufferView")
+    view = views[view_index]
+    if int(view.get("buffer", 0)) != 0:
+        raise GlbContractError(f"{semantic} must use embedded buffer 0")
+    fmt, width = formats[component]
+    element_width = width * 4
+    stride = int(view.get("byteStride", element_width))
+    view_start = int(view.get("byteOffset", 0))
+    start = view_start + int(accessor.get("byteOffset", 0))
+    count = int(accessor.get("count", 0))
+    end = start + (count - 1) * stride + element_width
+    view_end = view_start + int(view.get("byteLength", 0))
+    if (count <= 0 or stride < element_width or stride % width
+            or start < view_start or end > view_end or end > len(binary)):
+        raise GlbContractError(f"{semantic} exceeds bufferView or has invalid stride/count")
+    return [
+        struct.unpack_from(fmt * 4, binary, start + index * stride)
+        for index in range(count)
+    ]
+
+
+
 def validate_skin_contract(doc, binary):
     """Require exported mesh nodes to retain glTF skinning and bind matrices."""
     skins = doc.get("skins", [])
@@ -233,6 +275,15 @@ def validate_skin_contract(doc, binary):
                 raise GlbContractError("Skinned primitive has invalid POSITION accessor")
             if int(ja.get("count", 0)) != int(accessors[position_index].get("count", -1)):
                 raise GlbContractError("Skinning attribute count != POSITION count")
+            joint_values = _read_vec4_accessor(doc, binary, joints_accessor, (5121, 5123), "JOINTS_0")
+            weight_values = _read_vec4_accessor(doc, binary, weights_accessor, (5121, 5126), "WEIGHTS_0")
+            for vertex_index, (joint_tuple, weight_tuple) in enumerate(zip(joint_values, weight_values)):
+                if any(int(value) < 0 or int(value) >= len(joints) for value in joint_tuple):
+                    raise GlbContractError(f"JOINTS_0 vertex {vertex_index} references a joint outside the skin")
+                if any(not math.isfinite(float(value)) or float(value) < 0 for value in weight_tuple):
+                    raise GlbContractError(f"WEIGHTS_0 vertex {vertex_index} contains invalid weights")
+                if sum(float(value) for value in weight_tuple) <= 0:
+                    raise GlbContractError(f"WEIGHTS_0 vertex {vertex_index} has zero total weight")
         skinned_mesh_nodes.append(node_index)
         skinned_mesh_indices.add(mesh_index)
     if not skinned_mesh_nodes:
