@@ -80,8 +80,14 @@ bool MpFb2Preview::initialize(const AvatarAsset& asset, const AvatarInstance& av
         if (findOrUpload(resource) != 0) ++uploaded;
     }
     for (const auto& [materialIndex, overrideState] : avatar.appearanceState().skinOverrides()) {
-        (void)materialIndex;
-        if (overrideState.baseColorTexture && findOrUpload(*overrideState.baseColorTexture) != 0) ++uploaded;
+        if (!overrideState.baseColorTexture) continue;
+        if (findOrUpload(*overrideState.baseColorTexture) == 0) {
+            message = "Failed to decode or upload SkinPackage base-color texture for material " +
+                      std::to_string(materialIndex) + ": " + overrideState.baseColorTexture->uri;
+            shutdown();
+            return false;
+        }
+        ++uploaded;
     }
     message = "Embedded and runtime skin image textures uploaded: " + std::to_string(uploaded);
     return true;
