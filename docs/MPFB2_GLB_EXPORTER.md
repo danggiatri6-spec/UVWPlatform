@@ -19,7 +19,17 @@ closed; it never changes componentType without converting the underlying bytes.
 
 The exporter also includes each selected mesh's referenced Armature modifier
 object (and Armature parent), preventing skin and joint data from being silently
-omitted when only mesh objects were initially selected.
+omitted when only mesh objects were initially selected. Before writing topology
+metadata, it validates that the GLB contains skins, joint nodes, FLOAT MAT4
+inverse-bind matrices with matching counts, and JOINTS_0 / WEIGHTS_0 VEC4
+attributes matching each skinned primitive's POSITION count. Every mesh carrying
+UVW source-topology IDs must be attached to a skin. A structurally valid GLB
+without real skinning is rejected.
+
+The FLOAT-to-UINT32 bridge is deliberately limited to source counts at or below
+2^24. Beyond that boundary, IEEE-754 single precision cannot represent every
+integer source ID; use an exporter path that writes unsigned integer accessors
+directly instead of risking silent ID collisions.
 
 Run pure-Python tests with:
 
