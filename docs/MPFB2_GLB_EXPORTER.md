@@ -22,9 +22,11 @@ object (and Armature parent), preventing skin and joint data from being silently
 omitted when only mesh objects were initially selected. Before writing topology
 metadata, it validates that the GLB contains skins, joint nodes, FLOAT MAT4
 inverse-bind matrices with matching counts, and JOINTS_0 / WEIGHTS_0 VEC4
-attributes matching each skinned primitive's POSITION count. Every mesh carrying
-UVW source-topology IDs must be attached to a skin. A structurally valid GLB
-without real skinning is rejected.
+attributes matching each skinned primitive's POSITION count. The validator
+also reads the binary JOINTS_0 / WEIGHTS_0 payloads, checks joint indices against
+the skin's joint table, and rejects negative, non-finite, or zero-total vertex
+weights. Every node using a source-topology mesh must reference a skin. A
+structurally valid GLB without real skinning is rejected.
 
 The FLOAT-to-UINT32 bridge is deliberately limited to source counts at or below
 2^24. Beyond that boundary, IEEE-754 single precision cannot represent every
