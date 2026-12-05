@@ -161,15 +161,16 @@ private:
     std::size_t _pos = 0;
 };
 
-std::optional<std::uint32_t> findMaterialByRole(
+std::optional<std::uint32_t> findUniqueMaterialByRole(
     const uvw::asset::AvatarAsset& asset,
     uvw::asset::MaterialSemanticRole role) noexcept {
+    std::optional<std::uint32_t> match;
     for (std::uint32_t i = 0; i < asset.materials.size(); ++i) {
-        if (asset.materials[i].semanticRole == role) {
-            return i;
-        }
+        if (asset.materials[i].semanticRole != role) continue;
+        if (match.has_value()) return std::nullopt;
+        match = i;
     }
-    return std::nullopt;
+    return match;
 }
 
 bool materialHasSourceTopology(
@@ -493,8 +494,8 @@ bool exportSkinPackageFromInstance(
     pkg.displayName = displayName;
     pkg.author = author;
     pkg.targetTopology = asset.nativeManifest.topologyStandard;
-    const auto headRole = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
-    const auto bodyRole = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
+    const auto headRole = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
+    const auto bodyRole = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
     bool sourceTopologyMismatch = false;
     for (const auto& mesh : asset.meshes) {
         const auto usesMaterial = [&](std::uint32_t materialIndex) {
@@ -519,14 +520,14 @@ bool exportSkinPackageFromInstance(
         pkg.targetSourceTopologyVersion.clear();
     }
 
-    if (const auto headIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
+    if (const auto headIdx = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*headIdx)) {
             if (ov->baseColorTexture) {
                 pkg.headSkin = zoneFromOverride(*ov, asset.materials[*headIdx].baseColorTexture.texCoordSet);
             }
         }
     }
-    if (const auto bodyIdx = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin)) {
+    if (const auto bodyIdx = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin)) {
         if (const auto* ov = source.appearanceState().findSkinOverride(*bodyIdx)) {
             if (ov->baseColorTexture) {
                 pkg.bodySkin = zoneFromOverride(*ov, asset.materials[*bodyIdx].baseColorTexture.texCoordSet);
@@ -602,9 +603,9 @@ bool applySkinPackage(
     }
 
     const auto headMat = skin.headSkin
-        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin) : std::nullopt;
+        ? findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin) : std::nullopt;
     const auto bodyMat = skin.bodySkin
-        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
+        ? findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
     if (!skin.targetSourceTopology.empty()) {
         if ((headMat && !materialHasSourceTopology(asset, *headMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion)) ||
             (bodyMat && !materialHasSourceTopology(asset, *bodyMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion))) {
