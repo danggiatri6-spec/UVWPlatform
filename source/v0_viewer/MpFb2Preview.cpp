@@ -223,7 +223,9 @@ void MpFb2Preview::draw(const AvatarAsset& asset, const AvatarInstance& avatar) 
             glm::vec4 color = material
                 ? material->baseColorFactor
                 : glm::vec4(0.72f, 0.66f, 0.60f, 1.0f);
-            if (texture == 0 && material) color *= fallbackColor(material->semanticRole);
+            if (texture == 0 && material &&
+                !material->extensions.contains("mpfb2.explicitDiffuseColor"))
+                color *= fallbackColor(material->semanticRole);
             glColor4f(color.r, color.g, color.b, color.a);
 
             const auto& bodyMask = avatar.appearanceState().bodyTriangleMask(meshIndex);

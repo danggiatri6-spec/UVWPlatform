@@ -96,6 +96,7 @@ bool loadMhmat(const std::filesystem::path& path, uvw::asset::MaterialData& mate
                 if (errorOut) *errorOut = "MHMAT diffuseColor contains an invalid number.";
                 return false;
             }
+            material.extensions["mpfb2.explicitDiffuseColor"] = true;
         } else if (key == "metallic" && (words >> a)) {
             if (!parseFloatToken(a, material.metallicFactor)) {
                 if (errorOut) *errorOut = "MHMAT metallic contains an invalid number.";
