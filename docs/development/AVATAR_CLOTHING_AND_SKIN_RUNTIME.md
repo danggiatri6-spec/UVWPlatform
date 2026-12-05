@@ -57,7 +57,7 @@ The Builder accepts either one MHW JSON document or an ordered span of documents
 
 ### MHW sidecar discovery
 
-`MhwSidecarResolver::resolveExisting(mhcloPath, rigType)` discovers existing sidecars adjacent to the MHCLO file in MPFB2 order: `<stem>.mhw`, `<stem>.force.mhw`, then the first existing rig-specific file. `rigify_generated` is normalized to `rigify`; fallback pairs match MPFB2 (`default_no_toes` → `default`, `rigify.human` ↔ `rigify.human_toes`). Unknown rig types do not load a rig-specific sidecar. The resolver returns paths only; the asset-loading caller remains responsible for reading their contents and passing the ordered JSON layers to `AvatarAssetBuilder`.
+`MhwSidecarResolver::resolveExisting(mhcloPath, rigType)` discovers existing sidecars adjacent to the MHCLO file in MPFB2 order: `<stem>.mhw`, `<stem>.force.mhw`, then the first existing rig-specific file. `rigify_generated` is normalized to `rigify`; fallback pairs match MPFB2 (`default_no_toes` → `default`, `rigify.human` ↔ `rigify.human_toes`). Unknown rig types do not load a rig-specific sidecar. Rig type tokens are restricted to ASCII letters, digits, underscore, hyphen and dot, and any `..` sequence or path separator is rejected. File-backed Builder entry points fail closed for invalid rig tokens; direct resolver calls retain valid common `.mhw` and `.force.mhw` layers but never construct a rig-specific path from an invalid token. The resolver returns paths only; the asset-loading caller remains responsible for reading their contents and passing the ordered JSON layers to `AvatarAssetBuilder`.
 
 
 ### File-backed MHCLO import entry
