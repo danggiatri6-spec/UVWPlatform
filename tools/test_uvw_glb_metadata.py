@@ -23,9 +23,9 @@ def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False, shared_att
         "accessors": [
             {"bufferView": 0, "componentType": 5126, "count": len(ids), "type": "VEC3"},
             {"bufferView": 1, "componentType": component, "count": len(ids),
-             "type": "SCALAR", **({"normalized": True} if normalized else {})}],
-        **({"accessors": [{"bufferView": 1, "componentType": 5126,
-                            "count": len(ids), "type": "VEC3"}]} if shared_attribute else {}),
+             "type": "SCALAR", **({"normalized": True} if normalized else {})},
+        ] + ([{"bufferView": 1, "componentType": 5126,
+               "count": len(ids), "type": "VEC3"}] if shared_attribute else []),
         "meshes": [{"primitives": [{"attributes": {
             "POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1,
             **({"NORMAL": 2} if shared_attribute else {})
