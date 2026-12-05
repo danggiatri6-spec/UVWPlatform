@@ -142,13 +142,11 @@ def normalize_float_source_accessors(doc, binary, source_count):
         # The rewrite changes four bytes per source element in place. Refuse
         # shared bufferViews until exact byte-range alias analysis is available;
         # otherwise another attribute could be silently corrupted.
-        for other_id in other_accessor_ids:
-            if 0 <= other_id < len(accessors):
-                other = accessors[other_id]
-                if other.get("bufferView") == view_id:
-                    raise GlbContractError(
-                        "FLOAT source-ID bufferView is shared with a non-source accessor"
-                    )
+        for other_id, other in enumerate(accessors):
+            if other_id != accessor_id and other.get("bufferView") == view_id:
+                raise GlbContractError(
+                    "FLOAT source-ID bufferView is shared with another accessor"
+                )
         count = int(accessor.get("count", 0))
         stride = int(view.get("byteStride", 4))
         view_start = int(view.get("byteOffset", 0))
