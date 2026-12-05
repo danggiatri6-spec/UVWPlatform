@@ -120,11 +120,20 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
     extras = {"uvwSourceTopology": str(topology_id),
               "uvwSourceTopologyVersion": str(topology_version),
               "uvwSourceVertexCount": int(source_count)}
-    doc.setdefault("asset", {}).setdefault("extras", {}).update(extras)
-    for mesh in doc.get("meshes", []):
-        mesh.setdefault("extras", {}).update(extras)
-        for primitive in mesh.get("primitives", []):
-            primitive.setdefault("extras", {}).update(extras)
+    def apply_extras(owner, label):
+        target = owner.setdefault("extras", {})
+        for key, value in extras.items():
+            if key in target and target[key] != value:
+                raise GlbContractError(
+                    f"Conflicting {key} in {label}: existing={target[key]!r}, requested={value!r}"
+                )
+        target.update(extras)
+
+    apply_extras(doc.setdefault("asset", {}), "asset.extras")
+    for mesh_index, mesh in enumerate(doc.get("meshes", [])):
+        apply_extras(mesh, f"mesh[{mesh_index}].extras")
+        for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+            apply_extras(primitive, f"mesh[{mesh_index}].primitive[{primitive_index}].extras")
     payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
     payload += b" " * ((-len(payload)) % 4)
     out, seen = bytearray(struct.pack("<III", MAGIC, VERSION, 0)), False
