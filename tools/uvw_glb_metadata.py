@@ -1,6 +1,8 @@
 """Strict GLB v2 source-topology metadata writer and validator."""
 from __future__ import annotations
 import json
+import math
+import os
 import struct
 from pathlib import Path
 
@@ -145,7 +147,7 @@ def normalize_float_source_accessors(doc, binary, source_count):
         converted = []
         for i in range(count):
             value = struct.unpack_from("<f", binary, start + i * stride)[0]
-            if (!math.isfinite(value) or value < 0
+            if (not math.isfinite(value) or value < 0
                     or value >= source_count or not value.is_integer()
                     or value > 0xFFFFFFFF):
                 raise GlbContractError(
@@ -226,9 +228,16 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
     if not seen:
         raise GlbContractError("JSON chunk missing during rewrite")
     struct.pack_into("<I", out, 8, len(out))
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    Path(output_path).write_bytes(out)
-    check_doc, check_chunks = read_glb(output_path)
-    if validate(check_doc, get_binary(check_doc, check_chunks), int(source_count)) != count:
-        raise GlbContractError("GLB primitive count changed during rewrite")
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".uvw-tmp")
+    try:
+        temporary.write_bytes(out)
+        check_doc, check_chunks = read_glb(temporary)
+        if validate(check_doc, get_binary(check_doc, check_chunks), int(source_count)) != count:
+            raise GlbContractError("GLB primitive count changed during rewrite")
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     return count
