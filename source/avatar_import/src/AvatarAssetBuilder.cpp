@@ -321,6 +321,10 @@ bool AvatarAssetBuilder::addMhcloClothingAssetFromFiles(
     const std::filesystem::path& mhcloPath, std::string_view rigType,
     std::uint32_t bodyMeshIndex, std::string itemId,
     std::uint32_t* meshIndexOut, std::string* errorOut) {
+    if (!MhwSidecarResolver::isValidRigType(rigType)) {
+        if (errorOut) *errorOut = "MHCLO rig type contains invalid path characters.";
+        return false;
+    }
     if (bodyMeshIndex >= _asset->meshes.size()) {
         if (errorOut) *errorOut = "MHCLO bodyMeshIndex is out of range.";
         return false;
@@ -414,6 +418,11 @@ bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
     std::uint32_t bodyMeshIndex,
     std::string itemId,
     std::string* errorOut) {
+    if (!MhwSidecarResolver::isValidRigType(rigType)) {
+        if (errorOut) *errorOut = "MHCLO rig type contains invalid path characters.";
+        return false;
+    }
+
     std::string mhcloText;
     if (!readTextFile(mhcloPath, mhcloText)) {
         if (errorOut) *errorOut = "Failed to read MHCLO file: " + mhcloPath.string();
