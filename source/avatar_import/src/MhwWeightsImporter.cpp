@@ -324,9 +324,7 @@ bool MhwWeightsImporter::applyOverrides(
     std::vector<std::vector<uvw::asset::SkinInfluence>> perVertex(meshVertexCount);
     for (std::size_t vertex = 0; vertex < meshVertexCount; ++vertex) {
         const auto influences = inOutSkinning.vertexInfluences(vertex);
-        if (influences.empty()) {
-            return fail("MHW base SkinningData contains an empty or invalid vertex influence range.");
-        }
+        // A preceding sidecar can temporarily clear a vertex; a later MPFB2 layer may restore it.
         perVertex[vertex].assign(influences.begin(), influences.end());
     }
 
@@ -373,9 +371,6 @@ bool MhwWeightsImporter::applyOverrides(
     }
 
     for (const auto& influences : perVertex) {
-        if (influences.empty()) {
-            return fail("MHW replacement would leave a garment vertex without any deforming influence.");
-        }
         float totalWeight = 0.0f;
         for (const auto& influence : influences) {
             if (influence.jointIndex < 0 ||

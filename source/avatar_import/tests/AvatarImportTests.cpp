@@ -781,6 +781,33 @@ TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affin
     REQUIRE_THAT(normalized[0].weight + normalized[1].weight, WithinAbs(1.0f, 1e-5f));
 }
 
+
+
+TEST_CASE("MHW sidecar layers may temporarily clear a vertex before a later layer restores it", "[mhw][clothing][layers]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    const auto arm = skeleton.addJoint("LeftUpperArm", hips, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    REQUIRE(canonical.bind(CanonicalBones::LeftUpperArm, arm));
+
+    SkinningData skin;
+    skin.meshIndex = 2;
+    const std::array<SkinInfluence, 1> armOnly{{{arm, 1.0f}}};
+    skin.addVertexInfluences(armOnly);
+    skin.addVertexInfluences(armOnly);
+    std::string error;
+    const std::string firstLayer = R"({"weights":{"LeftUpperArm":[[0,0.5]]}})";
+    const std::string secondLayer = R"({"weights":{"Hips":[[1,0.7]]}})";
+    REQUIRE(MhwWeightsImporter::applyOverrides(firstLayer, 2, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE(skin.vertexInfluences(1).empty());
+    REQUIRE(MhwWeightsImporter::applyOverrides(secondLayer, 2, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE(skin.vertexInfluences(1).size() == 1);
+    REQUIRE(MhwWeightsImporter::normalizeFinalWeights(2, skin, &error));
+    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(1.0f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[0].weight, WithinAbs(1.0f, 1e-5f));
+}
+
 TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clothing]") {
     SkeletonDefinition skeleton;
     const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
