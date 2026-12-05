@@ -1129,6 +1129,40 @@ TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed
 }
 
 
+TEST_CASE("MHCLO source-triangle index rejects ambiguous duplicate body triangles", "[clothing][mhclo][topology]") {
+    AvatarAsset asset;
+    MeshData body;
+    body.name = "SplitBody";
+    body.sourceTopologyId = "hm08";
+    body.sourceTopologyVersion = "1.0";
+    body.sourceVertexCount = 13;
+    body.sourceVertexIndices = {10, 11, 12, 10};
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
+    body.normals = {{0,0,1}, {0,0,1}, {0,0,1}, {0,0,1}};
+    // Two render triangles collapse to the same source-topology triangle.
+    body.indices = {3, 1, 2, 0, 1, 2};
+    body.submeshes = {SubmeshRange{0, 6, 0}};
+    body.recomputeBoundingBox();
+    asset.meshes.push_back(body);
+
+    MeshData clothing;
+    clothing.name = "Garment";
+    clothing.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    clothing.normals = {{0,0,1}, {0,0,1}, {0,0,1}};
+    clothing.indices = {0, 1, 2};
+    clothing.submeshes = {SubmeshRange{0, 3, 0}};
+    clothing.recomputeBoundingBox();
+    asset.meshes.push_back(clothing);
+
+    const std::string mhclo =
+        "basemesh hm08\nverts 0\n10 11 12 0.5 0.5 0.0 0.0 0.0 0.0\n";
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "ambiguous_garment", entry, &error));
+    REQUIRE(error.find("unmapped in split topology") != std::string::npos);
+}
+
 TEST_CASE("OBJ importer preserves raw source vertex identity across UV seam splits", "[import][obj][topology]") {
     const std::string obj = R"(v 0 0 0
 v 1 0 0
