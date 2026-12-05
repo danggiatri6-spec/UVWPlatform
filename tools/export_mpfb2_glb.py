@@ -47,18 +47,38 @@ def main():
             if int(item.value) < 0 or int(item.value) >= args.source_vertex_count:
                 raise GlbContractError(f"{obj.name} has source ID outside declared source topology")
 
+    # Export the skinning armatures referenced by the selected meshes as well.
+    # Selecting only meshes silently strips the glTF skin/joint hierarchy.
+    export_objects = set(objects)
+    for obj in objects:
+        for modifier in obj.modifiers:
+            if modifier.type == "ARMATURE" and modifier.object is not None:
+                if modifier.object.type != "ARMATURE":
+                    raise GlbContractError(
+                        f"{obj.name} ARMATURE modifier references a non-armature object"
+                    )
+                export_objects.add(modifier.object)
+        parent = obj.parent
+        if parent is not None and parent.type == "ARMATURE":
+            export_objects.add(parent)
+
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects:
+    for obj in sorted(export_objects, key=lambda o: (o.type != "ARMATURE", o.name)):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
-    if "export_attributes" not in props:
-        raise GlbContractError("Installed glTF exporter does not support custom attributes")
+    required = {"export_attributes", "export_extras", "use_selection"}
+    missing = required - props
+    if missing:
+        raise GlbContractError(
+            "Installed glTF exporter lacks required options: " + ", ".join(sorted(missing))
+        )
     options = {
         "filepath": str(output), "export_format": "GLB", "use_selection": True,
         "export_extras": True, "export_attributes": True, "export_apply": False,
+        "export_skins": True,
     }
     result = bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in props})
     if "FINISHED" not in result or not output.exists():
