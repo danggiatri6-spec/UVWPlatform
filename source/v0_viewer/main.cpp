@@ -15,6 +15,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -447,7 +448,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
             if (!token.empty()) commandTokens.push_back(std::move(token));
         }
     }
-    const auto readArguments = [&commandTokens](const char* key) {
+    bool invalidCommandLine = false;
+    const auto readArguments = [&commandTokens, &invalidCommandLine](const char* key) {
         std::vector<std::string> values;
         if (!key || !*key) return values;
         const std::string prefix = std::string(key) + "=";
@@ -456,6 +458,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 if (i + 1 < commandTokens.size() &&
                     commandTokens[i + 1].rfind("--", 0) != 0) {
                     values.push_back(commandTokens[++i]);
+                } else {
+                    invalidCommandLine = true;
                 }
             } else if (commandTokens[i].rfind(prefix, 0) == 0) {
                 values.push_back(commandTokens[i].substr(prefix.size()));
@@ -475,6 +479,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     const std::string clothingRigType = readArgument("--rig-type");
     const std::string bodyMeshIndexText = readArgument("--body-mesh-index");
     const std::vector<std::string> clothingItemIds = readArguments("--clothing-item-id");
+    if (invalidCommandLine) return 12;
     if (!skinPackagePath.empty() && glbPath.empty()) return 11;
 
     std::ofstream logFile;
