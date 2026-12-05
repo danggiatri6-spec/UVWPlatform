@@ -730,9 +730,9 @@ TEST_CASE("MHW custom garment weights replace matching interpolated bone groups"
     REQUIRE(skin.vertexInfluences(1).size() == 2);
     REQUIRE(skin.vertexInfluences(2).size() == 1);
     REQUIRE(skin.vertexInfluences(0)[0].jointIndex == hips);
-    REQUIRE_THAT(skin.vertexInfluences(0)[1].weight, WithinAbs(0.8f / 1.3f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.25f / 0.75f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(2)[0].weight, WithinAbs(1.0f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(0)[1].weight, WithinAbs(0.8f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.25f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(2)[0].weight, WithinAbs(0.5f, 1e-5f));
     REQUIRE(skin.vertexInfluences(2)[0].jointIndex == hips);
 
     const std::string laterRigSpecificLayer = R"({
@@ -746,9 +746,9 @@ TEST_CASE("MHW custom garment weights replace matching interpolated bone groups"
     REQUIRE(skin.vertexInfluences(0).size() == 1);
     REQUIRE(skin.vertexInfluences(1).size() == 2);
     REQUIRE(skin.vertexInfluences(2).size() == 2);
-    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(1.0f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.9f / 1.4f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(2)[1].weight, WithinAbs(0.3f / 0.8f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(0.5f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.9f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(2)[1].weight, WithinAbs(0.3f, 1e-5f));
 }
 
 
@@ -772,9 +772,13 @@ TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affin
     REQUIRE(skin.allowSignedWeights);
     const auto influences = skin.vertexInfluences(0);
     REQUIRE(influences.size() == 2);
-    REQUIRE_THAT(influences[0].weight, WithinAbs(-2.0f / 3.0f, 1e-5f));
-    REQUIRE_THAT(influences[1].weight, WithinAbs(5.0f / 3.0f, 1e-5f));
-    REQUIRE_THAT(influences[0].weight + influences[1].weight, WithinAbs(1.0f, 1e-5f));
+    REQUIRE_THAT(influences[0].weight, WithinAbs(-0.2f, 1e-5f));
+    REQUIRE_THAT(influences[1].weight, WithinAbs(0.5f, 1e-5f));
+    REQUIRE(MhwWeightsImporter::normalizeFinalWeights(1, skin, &error));
+    const auto normalized = skin.vertexInfluences(0);
+    REQUIRE_THAT(normalized[0].weight, WithinAbs(-2.0f / 3.0f, 1e-5f));
+    REQUIRE_THAT(normalized[1].weight, WithinAbs(5.0f / 3.0f, 1e-5f));
+    REQUIRE_THAT(normalized[0].weight + normalized[1].weight, WithinAbs(1.0f, 1e-5f));
 }
 
 TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clothing]") {

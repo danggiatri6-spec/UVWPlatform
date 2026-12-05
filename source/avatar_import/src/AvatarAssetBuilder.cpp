@@ -291,8 +291,10 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
         return false;
     }
 
+    bool hasMhwOverrideLayer = false;
     for (const auto layer : mhwJsonLayers) {
         if (layer.empty()) continue;
+        hasMhwOverrideLayer = true;
         if (clothingSkinning.vertexCount() == 0) {
             if (errorOut) *errorOut = "MHW overrides require body SkinningData for interpolated garment weights.";
             return false;
@@ -302,6 +304,10 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
                 _asset->deformSkeleton, _asset->canonicalRig, clothingSkinning, nullptr, errorOut)) {
             return false;
         }
+    }
+    if (hasMhwOverrideLayer && !MhwWeightsImporter::normalizeFinalWeights(
+            _asset->meshes[clothingMeshIndex].vertexCount(), clothingSkinning, errorOut)) {
+        return false;
     }
 
     _asset->appearance.entries.push_back(std::move(entry));

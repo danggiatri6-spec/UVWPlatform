@@ -386,13 +386,8 @@ bool MhwWeightsImporter::applyOverrides(
             }
             totalWeight += influence.weight;
         }
-        if (!std::isfinite(totalWeight) || std::abs(totalWeight) <= 1.0e-8f) {
-            return fail("MHW result contains a zero-total-weight garment vertex.");
-        }
-        // Match the runtime LBS contract: preserve relative group weights but
-        // store a normalized algebraic sum, including signed MHCLO extrapolation.
-        for (auto& influence : const_cast<std::vector<uvw::asset::SkinInfluence>&>(influences)) {
-            influence.weight /= totalWeight;
+        if (!std::isfinite(totalWeight)) {
+            return fail("MHW result contains a non-finite total garment weight.");
         }
     }
 
@@ -411,6 +406,55 @@ bool MhwWeightsImporter::applyOverrides(
 
     inOutSkinning = std::move(result);
     if (statsOut) *statsOut = stats;
+    if (errorOut) errorOut->clear();
+    return true;
+}
+
+
+bool MhwWeightsImporter::normalizeFinalWeights(
+    std::size_t meshVertexCount,
+    uvw::asset::SkinningData& inOutSkinning,
+    std::string* errorOut) {
+    const auto fail = [&](std::string message) {
+        if (errorOut) *errorOut = std::move(message);
+        return false;
+    };
+    if (meshVertexCount == 0 || inOutSkinning.vertexCount() != meshVertexCount ||
+        inOutSkinning.vertexInfluenceOffsets.size() != meshVertexCount + 1) {
+        return fail("MHW final normalization target does not match the garment mesh vertex count.");
+    }
+    std::vector<std::vector<uvw::asset::SkinInfluence>> perVertex(meshVertexCount);
+    for (std::size_t vertex = 0; vertex < meshVertexCount; ++vertex) {
+        const auto source = inOutSkinning.vertexInfluences(vertex);
+        if (source.empty()) return fail("MHW final normalization found an empty vertex influence range.");
+        auto& influences = perVertex[vertex];
+        influences.assign(source.begin(), source.end());
+        float total = 0.0f;
+        for (const auto& influence : influences) {
+            if (influence.jointIndex < 0 || !std::isfinite(influence.weight) ||
+                (!inOutSkinning.allowSignedWeights && influence.weight < 0.0f)) {
+                return fail("MHW final normalization found an invalid influence.");
+            }
+            total += influence.weight;
+        }
+        if (!std::isfinite(total) || std::abs(total) <= 1.0e-8f) {
+            return fail("MHW final normalization found a zero-total-weight garment vertex.");
+        }
+        for (auto& influence : influences) influence.weight /= total;
+    }
+    uvw::asset::SkinningData normalized;
+    normalized.meshIndex = inOutSkinning.meshIndex;
+    normalized.resourceId = inOutSkinning.resourceId;
+    normalized.inverseBindMatrices = inOutSkinning.inverseBindMatrices;
+    normalized.allowSignedWeights = inOutSkinning.allowSignedWeights;
+    normalized.extensions = inOutSkinning.extensions;
+    for (auto& influences : perVertex) {
+        std::sort(influences.begin(), influences.end(),
+            [](const auto& lhs, const auto& rhs) { return lhs.jointIndex < rhs.jointIndex; });
+        normalized.addVertexInfluences(
+            std::span<const uvw::asset::SkinInfluence>(influences.data(), influences.size()));
+    }
+    inOutSkinning = std::move(normalized);
     if (errorOut) errorOut->clear();
     return true;
 }
