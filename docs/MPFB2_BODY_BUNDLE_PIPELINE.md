@@ -28,8 +28,8 @@ The validator accepts PNG/JPEG and rejects a texture whose largest dimension
 exceeds 2048 pixels. It records dimensions and SHA-256. All paths must remain
 inside the bundle input directory.
 
-The initial contract is two base-color images per variant, not one oversized
-head-to-toe atlas. Normal and packed maps remain governed by the existing skin
+The contract is two base-color images per skin variant, not one oversized
+head-to-toe atlas. A gender may publish many independent skin variants. Normal and packed maps remain governed by the existing skin
 package contract and are not inferred by this tool.
 
 ## Build the release manifest
@@ -105,13 +105,14 @@ confusing an import-stage source ID with the UVW runtime topology namespace.
 
 ## Viewer launch
 
-The V0 Viewer accepts `--skin-package` together with `--glb`. SkinPackage
-texture paths are resolved relative to the package JSON file, not the process
+The V0 Viewer accepts `--skin-package` together with `--glb`. Select the desired
+`skin_package_file` from the gender's `skins` array in the bundle manifest.
+SkinPackage texture paths are resolved relative to the package JSON file, not the process
 working directory, and every referenced local image must exist before the
 package is applied. This keeps a released bundle usable when launched from a
 different working directory. For example:
 
-    uvw_v0_viewer.exe --glb "release/female/body.glb" --skin-package "release/uvw_skin_female_base.json"
+    uvw_v0_viewer.exe --glb "release/female/body.glb" --skin-package "release/uvw_skin_female_base_<content-hash>.json"
 
 The skin package's source-topology binding is checked against the imported GLB
 mesh before the runtime appearance override is accepted.

@@ -4,7 +4,7 @@ from pathlib import Path
 from build_mpfb2_body_bundle import GlbContractError, build_manifest, jpeg_dimensions, png_dimensions, inspect_texture, safe_file
 from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
-def make_glb(path: Path, *, morph_category="Body", morph_max=1.0, include_morph_metadata=True):
+def make_glb(path: Path, *, morph_id=morph_id, morph_category="Body", morph_max=1.0, include_morph_metadata=True):
     binary, views, accessors = bytearray(), [], []
     def append(data, component, kind, count):
         while len(binary)%4: binary.append(0)
@@ -20,8 +20,8 @@ def make_glb(path: Path, *, morph_category="Body", morph_max=1.0, include_morph_
     weights=append(struct.pack("<12f",*([1,0,0,0]*3)),5126,"VEC4",3)
     ibm=append(struct.pack("<16f",1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1),5126,"MAT4",1)
     delta=append(struct.pack("<9f",0,.1,0,0,.1,0,0,.1,0),5126,"VEC3",3)
-    meta=[{"name":"body.height","morphId":"body.height","category":morph_category,"defaultWeight":0.0,"minWeight":0.0,"maxWeight":morph_max,"expressionTags":["height"]}]
-    extras={"targetNames":["body.height"]}
+    meta=[{"name":morph_id,"morphId":morph_id,"category":morph_category,"defaultWeight":0.0,"minWeight":0.0,"maxWeight":morph_max,"expressionTags":["height"]}]
+    extras={"targetNames":[morph_id]}
     if include_morph_metadata: extras["uvwMorphTargets"]=meta
     attrs={"POSITION":pos,"_UVW_SOURCE_VERTEX_ID":source,"TEXCOORD_0":uv,"JOINTS_0":joints,"WEIGHTS_0":weights}
     def primitive(material): return {"attributes":dict(attrs),"indices":indices,"material":material,"targets":[{"POSITION":delta}]}
@@ -74,7 +74,7 @@ class BodyBundleIntegrationTests(unittest.TestCase):
             manifest=build_manifest(inp,out)
             self.assertEqual([v["id"] for v in manifest["variants"]],["female","male"])
             self.assertEqual(len(manifest["shared_morph_sliders"]),1)
-            self.assertEqual(manifest["shared_morph_sliders"][0]["morph_id"],"body.height")
+            self.assertEqual(manifest["shared_morph_sliders"][0]["morph_id"],morph_id)
             self.assertEqual(manifest["variants"][0]["validation"]["morph_target_bindings"],2)
             for gender in ("female","male"):
                 pkg=json.loads((root/f"uvw_skin_{gender}_base.json").read_text(encoding="utf-8"))
@@ -123,6 +123,14 @@ class BodyBundleIntegrationTests(unittest.TestCase):
                 {"id":"base","head_skin":"female/head.png","body_skin":"female/body.png"}]
             input_path.write_text(json.dumps(source),encoding="utf-8")
             with self.assertRaisesRegex(GlbContractError,"duplicate skin id"):
+                build_manifest(input_path,root/"bundle.json")
+
+
+    def test_rejects_gender_bundles_without_a_shared_slider_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); input_path=self.make_input(root)
+            make_glb(root/"male"/"body.glb",morph_id="body.height.male")
+            with self.assertRaisesRegex(GlbContractError,"must share at least one stable UVW morph slider"):
                 build_manifest(input_path,root/"bundle.json")
 
     def test_rejects_missing_requested_uv_channel(self):

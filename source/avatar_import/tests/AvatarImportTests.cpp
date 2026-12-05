@@ -1217,8 +1217,7 @@ TEST_CASE("MHCLO expands source-order fit records to every split clothing vertex
     AvatarAsset asset;
     asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000e1";
     asset.identity.schemaVersion = "1.0.0";
-    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
-
+    // The imported source topology ID/version is sufficient for MHCLO binding.
     MeshData body;
     body.name = "HM08SplitBody";
     body.sourceTopologyId = "hm08";
