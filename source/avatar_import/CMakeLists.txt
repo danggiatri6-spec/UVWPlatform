@@ -10,6 +10,7 @@ endif()
 add_library(uvw_avatar_import STATIC
     src/AvatarAssetBuilder.cpp
     src/GlbVrmImporter.cpp
+    src/MhcloClothingImporter.cpp
     src/MockAvatarImporters.cpp
     src/ObjImporter.cpp
 )

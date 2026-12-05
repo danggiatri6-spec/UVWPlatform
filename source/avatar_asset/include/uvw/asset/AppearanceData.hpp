@@ -41,9 +41,13 @@ struct HiddenFaceGroup {
 struct ClothingVertexFit {
     std::uint32_t bodyVertexIndices[3] = {0, 0, 0};
     float weights[3] = {1.0f, 0.0f, 0.0f};
-    // Legacy fixed vector offset; new .mhclo bindings use normalOffsetDistance.
+    // Legacy fixed world-space offset.
     glm::vec3 normalOffset{0.0f, 0.0f, 0.0f};
+    // Optional UVW-authored offset along the current deformed surface normal.
     float normalOffsetDistance = 0.0f;
+    // .mhclo's 3D offset encoded in the base triangle's tangent/bitangent/normal frame.
+    glm::vec3 surfaceFrameOffset{0.0f, 0.0f, 0.0f};
+    bool hasSurfaceFrameOffset = false;
 };
 
 struct ClothingFitBinding {

@@ -15,6 +15,7 @@
 #include "uvw/import/AvatarAssetBuilder.hpp"
 #include "uvw/import/GlbVrmImporter.hpp"
 #include "uvw/import/MockAvatarImporters.hpp"
+#include "uvw/import/MhcloClothingImporter.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 
@@ -485,4 +486,74 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(inst.isReady());
     REQUIRE(inst.canUseAnimation());
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
+}
+
+
+TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body Mask", "[mhclo][clothing]") {
+    AvatarAsset asset;
+    asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000c1";
+    asset.identity.schemaVersion = "1.0.0";
+    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
+
+    MeshData body;
+    body.name = "BaseBody";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    body.recomputeBoundingBox();
+
+    MeshData clothing;
+    clothing.name = "Jacket";
+    clothing.positions = {{0,0,0}, {0.5f,0.25f,0.0f}, {1,0,0}};
+    clothing.indices = {0,1,2};
+    clothing.submeshes = {SubmeshRange{0,3,0}};
+    clothing.recomputeBoundingBox();
+    asset.meshes = {body, clothing};
+
+    const std::string mhclo = R"(name jacket
+verts 0
+0
+0 1 2 0.5 0.25 0.25 0.01 0.02 0.03
+1
+
+delete_verts
+0 - 2
+)";
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(mhclo, asset, 1, 0, "jacket_01", entry, &error));
+    REQUIRE(entry.itemId == "jacket_01");
+    REQUIRE(entry.meshIndices == std::vector<std::uint32_t>{1});
+    REQUIRE(entry.clothingFits.size() == 1);
+    REQUIRE(entry.clothingFits[0].vertexFits.size() == 3);
+    REQUIRE(entry.clothingFits[0].targetTopologyId == "makehuman-hm08-v1");
+    REQUIRE(entry.clothingFits[0].targetTopologyFingerprint == asset.meshes[0].topologyFingerprint());
+    REQUIRE(entry.clothingFits[0].vertexFits[1].hasSurfaceFrameOffset);
+    expectVec3Near(entry.clothingFits[0].vertexFits[1].surfaceFrameOffset, glm::vec3{0.01f,0.02f,0.03f});
+    REQUIRE(entry.hiddenFaceGroups.size() == 1);
+    REQUIRE(entry.hiddenFaceGroups[0].targetMeshIndex == 0);
+    REQUIRE(entry.hiddenFaceGroups[0].firstIndex == 0);
+    REQUIRE(entry.hiddenFaceGroups[0].indexCount == 3);
+    REQUIRE(entry.hiddenFaceGroups[0].targetTopologyFingerprint == asset.meshes[0].topologyFingerprint());
+}
+
+TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric weights", "[mhclo][clothing]") {
+    AvatarAsset asset;
+    asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000c2";
+    asset.identity.schemaVersion = "1.0.0";
+    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
+    MeshData body;
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    body.recomputeBoundingBox();
+    MeshData clothing = body;
+    asset.meshes = {body, clothing};
+
+    AppearanceEntry entry;
+    std::string error;
+    const std::string tooFew = "verts 0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(tooFew, asset, 1, 0, "bad", entry, &error));
+    const std::string badWeights = "verts 0\n0 1 2 0.8 0.8 0.0 0 0 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(badWeights, asset, 1, 0, "bad", entry, &error));
 }

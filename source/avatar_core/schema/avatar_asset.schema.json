@@ -164,7 +164,9 @@
                           "bodyVertexIndices": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 0 } },
                           "weights": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
                           "normalOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                          "normalOffsetDistance": { "type": "number" }
+                          "normalOffsetDistance": { "type": "number" },
+                          "surfaceFrameOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "hasSurfaceFrameOffset": { "type": "boolean" }
                         },
                         "additionalProperties": true
                       }

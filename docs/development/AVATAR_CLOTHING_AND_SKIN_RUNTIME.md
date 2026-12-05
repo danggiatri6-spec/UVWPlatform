@@ -15,9 +15,9 @@ Recommended mapping: legacy MakeHuman Skin = UV0; UVW HeadSkin = UV1; UVW BodySk
 
 `ClothingFitBinding` remains appearance metadata and does not modify `MeshData` or `SkinningData`. Each garment vertex references three body vertices and barycentric weights. New bindings carry target topology ID, vertex/index counts and a 64-bit FNV-1a fingerprint over vertex count, index count and ordered index values. The fingerprint identifies topology, not vertex positions.
 
-New .mhclo-derived bindings should use `normalOffsetDistance`, applied along the referenced triangle's current deformed normal after body Morph POSITION deltas and barycentric interpolation. Legacy vector `normalOffset` remains additive. Degenerate triangles, invalid indices, non-finite offsets or invalid barycentric weights fail refit.
+The MHCLO importer reads exact one-index mappings and weighted nine-field mappings. Its source offset is a 3D vector, not merely a normal distance. The importer projects that vector into the base triangle's tangent/bitangent/normal frame and stores the coefficients in `surfaceFrameOffset`; refit reconstructs the offset in the deformed triangle frame after body Morph POSITION deltas and barycentric interpolation. UVW-authored `normalOffsetDistance` remains available as an additional normal-only offset. Legacy world-space `normalOffset` remains additive.
 
-The current evaluator is morph-aware. Full pose/skinning-aware garment deformation and importer-side .mhclo conversion remain subsequent work.
+The importer converts `delete_verts` into contiguous triangle-index ranges only when all three vertices of a body triangle are in the deletion set. This conservative face-selection rule avoids hiding boundary triangles which still contain visible vertices. Each generated fit and mask carries topology identity and fingerprint metadata. Degenerate triangles, invalid indices, non-finite offsets or invalid barycentric weights fail import/refit.
 
 ## Body Mask
 

@@ -481,7 +481,8 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             }
             for (const auto& vf : fit.vertexFits) {
                 float wSum = 0.0f;
-                bool badVert = !isFiniteVec3(vf.normalOffset) || !std::isfinite(vf.normalOffsetDistance);
+                bool badVert = !isFiniteVec3(vf.normalOffset) ||
+                    !std::isfinite(vf.normalOffsetDistance) || !isFiniteVec3(vf.surfaceFrameOffset);
                 for (int k = 0; k < 3; ++k) {
                     if (vf.bodyVertexIndices[k] >= bodyVCount || !std::isfinite(vf.weights[k])) {
                         badVert = true;

@@ -49,17 +49,46 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             weightSum += vf.weights[k];
         }
         if (!std::isfinite(weightSum) || std::abs(weightSum - 1.0f) > 1e-3f ||
-            !std::isfinite(vf.normalOffsetDistance)) return false;
+            !std::isfinite(vf.normalOffsetDistance) ||
+            !std::isfinite(vf.surfaceFrameOffset.x) ||
+            !std::isfinite(vf.surfaceFrameOffset.y) ||
+            !std::isfinite(vf.surfaceFrameOffset.z)) return false;
+
+        glm::vec3 dynamicOffset{0.0f};
+        const glm::vec3 baseEdge = bodyMesh.positions[vf.bodyVertexIndices[1]] -
+                                   bodyMesh.positions[vf.bodyVertexIndices[0]];
+        const glm::vec3 baseCross = glm::cross(
+            baseEdge,
+            bodyMesh.positions[vf.bodyVertexIndices[2]] - bodyMesh.positions[vf.bodyVertexIndices[0]]);
+        const float baseEdgeLength = glm::length(baseEdge);
+        const float baseNormalLength = glm::length(baseCross);
+        if (vf.hasSurfaceFrameOffset) {
+            if (baseEdgeLength <= 1e-8f || baseNormalLength <= 1e-8f) return false;
+            const glm::vec3 baseTangent = baseEdge / baseEdgeLength;
+            const glm::vec3 baseNormal = baseCross / baseNormalLength;
+            const glm::vec3 baseBitangent = glm::cross(baseNormal, baseTangent);
+
+            const glm::vec3 deformedEdge = trianglePositions[1] - trianglePositions[0];
+            const glm::vec3 deformedCross = glm::cross(
+                deformedEdge, trianglePositions[2] - trianglePositions[0]);
+            const float tangentLength = glm::length(deformedEdge);
+            const float normalLength = glm::length(deformedCross);
+            if (tangentLength <= 1e-8f || normalLength <= 1e-8f) return false;
+            const glm::vec3 tangent = deformedEdge / tangentLength;
+            const glm::vec3 normal = deformedCross / normalLength;
+            const glm::vec3 bitangent = glm::cross(normal, tangent);
+            dynamicOffset += tangent * vf.surfaceFrameOffset.x +
+                             bitangent * vf.surfaceFrameOffset.y +
+                             normal * vf.surfaceFrameOffset.z;
+        }
         if (std::abs(vf.normalOffsetDistance) > 1e-8f) {
             glm::vec3 normal = glm::cross(trianglePositions[1] - trianglePositions[0],
                                           trianglePositions[2] - trianglePositions[0]);
             const float normalLength = glm::length(normal);
             if (normalLength <= 1e-8f) return false;
-            normal /= normalLength;
-            outPositions[v] = fitted + normal * vf.normalOffsetDistance + vf.normalOffset;
-        } else {
-            outPositions[v] = fitted + vf.normalOffset;
+            dynamicOffset += (normal / normalLength) * vf.normalOffsetDistance;
         }
+        outPositions[v] = fitted + dynamicOffset + vf.normalOffset;
     }
 
     return true;
