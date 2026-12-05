@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from uvw_glb_metadata import GlbContractError, inject  # noqa: E402
+from uvw_glb_metadata import GlbContractError, inject, read_glb, get_binary, validate_skin_contract  # noqa: E402
 
 ATTR = "_UVW_SOURCE_VERTEX_ID"
 
@@ -83,9 +83,12 @@ def main():
     result = bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in props})
     if "FINISHED" not in result or not output.exists():
         raise GlbContractError(f"Blender GLB export failed: {result}")
+    raw_doc, raw_chunks = read_glb(output)
+    skinned_mesh_nodes = validate_skin_contract(raw_doc, get_binary(raw_doc, raw_chunks))
     primitive_count = inject(output, output, args.topology_id, args.topology_version,
                              args.source_vertex_count)
-    print(f"UVW_EXPORT_OK objects={len(objects)} primitives={primitive_count} "
+    print(f"UVW_EXPORT_OK objects={len(objects)} skinned_nodes={skinned_mesh_nodes} "
+          f"primitives={primitive_count} "
           f"topology={args.topology_id}@{args.topology_version} "
           f"source_vertices={args.source_vertex_count} output={output}")
 
