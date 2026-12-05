@@ -87,7 +87,7 @@ def main():
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
-    required = {"export_attributes", "export_extras", "export_skins", "export_apply", "use_selection"}
+    required = {"export_attributes", "export_extras", "export_skins", "export_morph", "export_apply", "use_selection"}
     missing = required - props
     if missing:
         raise GlbContractError(
@@ -96,7 +96,7 @@ def main():
     options = {
         "filepath": str(output), "export_format": "GLB", "use_selection": True,
         "export_extras": True, "export_attributes": True, "export_apply": True,
-        "export_skins": True,
+        "export_skins": True, "export_morph": True,
     }
     result = bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in props})
     if "FINISHED" not in result or not output.exists():
@@ -128,7 +128,9 @@ def main():
             records.append({"name":name,"morphId":mid,"category":category,"defaultWeight":default,"minWeight":minimum,"maxWeight":maximum,"expressionTags":list(tags)})
         morph_metadata[obj.name]=records
         morph_metadata[obj.data.name]=records
-    if morph_metadata: inject_morph_metadata(output,morph_metadata)
+    if not morph_metadata:
+        raise GlbContractError("MPFB2 body export requires at least one authored semantic Shape Key")
+    inject_morph_metadata(output,morph_metadata)
     print(f"UVW_EXPORT_OK objects={len(objects)} skinned_nodes={skinned_mesh_nodes} "
           f"primitives={primitive_count} "
           f"topology={args.topology_id}@{args.topology_version} "
