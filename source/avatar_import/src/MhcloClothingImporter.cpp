@@ -113,6 +113,9 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     if (!bodyMesh.sourceTopologyId.empty() && !hasSourceMap) {
         return fail("MHCLO body mesh declares a source topology but has no _UVW_SOURCE_VERTEX_ID correspondence.");
     }
+    if (hasSourceMap && (bodyMesh.sourceTopologyId.empty() || bodyMesh.sourceVertexCount == 0)) {
+        return fail("MHCLO source correspondence requires sourceTopologyId and exact sourceVertexCount metadata.");
+    }
     if (hasSourceMap && bodyMesh.sourceVertexIndices.size() != bodyMesh.vertexCount()) {
         return fail("MHCLO body mesh sourceVertexIndices size does not match body vertex count.");
     }
@@ -347,6 +350,9 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     }
 
     if (!sawVertices) return fail("MHCLO file has no 'verts' mapping section.");
+    if (hasSourceMap && declaredBasemesh.empty()) {
+        return fail("MHCLO source-indexed fitting requires an explicit basemesh declaration.");
+    }
     std::vector<uvw::asset::ClothingVertexFit> vertexFits;
     if (!clothingMesh.sourceVertexIndices.empty()) {
         if (clothingMesh.sourceVertexIndices.size() != clothingMesh.vertexCount()) {

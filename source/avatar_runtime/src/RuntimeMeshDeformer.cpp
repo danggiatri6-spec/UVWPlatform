@@ -101,7 +101,7 @@ bool RuntimeMeshDeformer::evaluate(
             if (influence.jointIndex < 0 ||
                 static_cast<std::size_t>(influence.jointIndex) >= skinMatrices.size() ||
                 !std::isfinite(influence.weight) ||
-                (!skin->allowSignedWeights && influence.weight < 0.0f)) {
+                (!skin->allowSignedWeights && (influence.weight < 0.0f || influence.weight > 1.0f))) {
                 return false;
             }
             if (std::abs(influence.weight) <= 1.0e-8f) continue;

@@ -1062,6 +1062,7 @@ TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed
     MeshData splitBody;
     splitBody.name = "SplitBody";
     splitBody.sourceTopologyId = "hm08";
+    splitBody.sourceVertexCount = 13;
     splitBody.sourceVertexIndices = {10, 11, 12, 10};
     splitBody.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
     splitBody.normals = {{0,0,1}, {0,0,1}, {0,0,1}, {0,0,1}};
