@@ -18,6 +18,8 @@ namespace uvw::import {
 class AvatarAssetBuilder {
 public:
     AvatarAssetBuilder();
+    /// Clones an existing imported asset so additional native resources (such as MHCLO garments) can be appended without losing its rig, skinning, or metadata.
+    explicit AvatarAssetBuilder(const uvw::asset::AvatarAsset& source);
 
     void setOrigin(uvw::asset::AvatarOrigin origin);
     void setIdentity(uvw::asset::AssetIdentity identity);
