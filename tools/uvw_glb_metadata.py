@@ -452,8 +452,10 @@ def validate_morph_contract(doc, binary):
     for mi, mesh in enumerate(doc.get("meshes", [])):
         extras = mesh.get("extras", {})
         names, metadata = extras.get("targetNames"), extras.get("uvwMorphTargets")
-        if names is not None and not isinstance(names, list): raise GlbContractError(f"Mesh {mi} targetNames must be an array")
-        if metadata is not None and not isinstance(metadata, list): raise GlbContractError(f"Mesh {mi} uvwMorphTargets must be an array")
+        if names is not None and (not isinstance(names, list) or any(not isinstance(n,str) or not n for n in names)):
+            raise GlbContractError(f"Mesh {mi} targetNames must be an array of non-empty strings")
+        if metadata is not None and not isinstance(metadata, list):
+            raise GlbContractError(f"Mesh {mi} uvwMorphTargets must be an array")
         expected = None
         for pi, primitive in enumerate(mesh.get("primitives", [])):
             targets = primitive.get("targets", [])
@@ -485,10 +487,21 @@ def validate_morph_contract(doc, binary):
         if expected is not None and (names is not None or metadata is not None):
             if names is not None and len(names)!=expected: raise GlbContractError(f"Mesh {mi} targetNames count mismatch")
             if metadata is not None and len(metadata)!=expected: raise GlbContractError(f"Mesh {mi} uvwMorphTargets count mismatch")
+            if "weights" in mesh:
+                weights=mesh["weights"]
+                if not isinstance(weights,list) or len(weights)!=expected or any(isinstance(w,bool) or not isinstance(w,(int,float)) or not math.isfinite(w) for w in weights):
+                    raise GlbContractError(f"Mesh {mi} default morph weights are invalid")
+            for node_index,node in enumerate(doc.get("nodes",[])):
+                if node.get("mesh")==mi and "weights" in node:
+                    weights=node["weights"]
+                    if not isinstance(weights,list) or len(weights)!=expected or any(isinstance(w,bool) or not isinstance(w,(int,float)) or not math.isfinite(w) for w in weights):
+                        raise GlbContractError(f"Node {node_index} morph weight override is invalid")
             if metadata is not None:
-                for item in metadata:
+                for target_index,item in enumerate(metadata):
                     if not isinstance(item,dict): raise GlbContractError("Morph metadata entry must be an object")
                     mid,cat=item.get("morphId"),item.get("category")
+                    if names is not None and "name" in item and item["name"] != names[target_index]:
+                        raise GlbContractError("Morph metadata name does not match targetNames order")
                     if not isinstance(mid,str) or not mid.strip() or mid in seen: raise GlbContractError("Morph metadata empty or duplicate morphId")
                     seen.add(mid)
                     if cat not in MORPH_CATEGORIES: raise GlbContractError(f"Unsupported morph category: {cat!r}")
@@ -523,6 +536,10 @@ def inject_morph_metadata(glb_path, metadata_by_mesh):
         if "uvwMorphTargets" in extras and extras["uvwMorphTargets"]!=records: raise GlbContractError(f"Mesh {mesh_index} conflicting morph metadata")
         extras["uvwMorphTargets"]=records
         matched.update(key for key in keys if metadata_by_mesh[key]==records)
+    matched_records=[]
+    # Object and mesh datablock names are aliases for one authored Shape Key set.
+    for key,records in metadata_by_mesh.items():
+        if key in matched or records in matched_records: matched.add(key)
     missing=set(metadata_by_mesh)-matched
     if missing: raise GlbContractError("Exported meshes missing: "+", ".join(sorted(missing)))
     payload=json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode(); payload+=b" "*((-len(payload))%4)
