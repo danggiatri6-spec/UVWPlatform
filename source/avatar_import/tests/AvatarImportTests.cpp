@@ -1268,6 +1268,13 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     const auto importedCapabilities = AvatarRuntimeCapabilities::compute(*result.asset);
     REQUIRE(importedCapabilities.avatar.bodyMorphSliders);
     REQUIRE_FALSE(importedCapabilities.avatar.genericMorphControls);
+    AvatarInstance importedInstance = AvatarInstance::create(result.asset);
+    REQUIRE(importedInstance.isReady());
+    REQUIRE(importedInstance.canShowBodyMorphUI());
+    REQUIRE(importedInstance.morphState().setMorphWeight("body.height", 1.0f));
+    MeshMorphDeltaBuffer importedDeltas;
+    REQUIRE(importedInstance.evaluateMorphDeltas(0, importedDeltas));
+    REQUIRE_THAT(importedDeltas.positionDeltas[0].y, WithinAbs(0.1f, 1e-6f));
 }
 
 

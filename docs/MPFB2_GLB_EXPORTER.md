@@ -106,3 +106,11 @@ body./face./muscle./expression./expr. prefixes are recognized; otherwise the
 morph remains Custom. Stable IDs default to mesh-name plus shape-key name.
 The importer restores this metadata to MorphTargetData. Legacy GLBs without
 UVW metadata remain importable as Custom morphs.
+
+### Runtime capability behavior
+
+When UVW semantic metadata is present, imported MPFB2 Body/Face/Muscle morphs
+activate their corresponding slider capability groups even though the asset
+origin remains ImportedExternal. Legacy third-party morphs without the UVW
+semantic marker remain in the generic morph panel. This does not reclassify an
+external GLB as NativeMakeHuman or grant it native skeleton capabilities.
