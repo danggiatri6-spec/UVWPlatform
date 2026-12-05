@@ -1249,8 +1249,9 @@ TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source v
     const auto result = importer.importFromBytes(glb);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
-    REQUIRE(result.asset->meshes.size() == 1);
+    REQUIRE(result.asset->meshes.size() == 2);
     const auto& mesh = result.asset->meshes[0];
+    const auto& bodyMaterialMesh = result.asset->meshes[1];
     REQUIRE(mesh.sourceTopologyId == "hm08");
     REQUIRE(mesh.sourceTopologyVersion == "1.0");
     REQUIRE(mesh.sourceVertexCount == 13);
