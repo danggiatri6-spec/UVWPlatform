@@ -122,3 +122,8 @@ the explicit UVW semantic marker, and agree on category, name, weight range,
 default, and expression tags. RuntimeMorphState exposes one slider entry per
 shared ID, and RuntimeMorphEvaluator applies its weight to every participating
 mesh. This avoids duplicate HeadMat/BodyMat sliders for one body measurement.
+
+For male/female shape keys intended to represent the same creator-facing
+slider, author the same `uvw_morph_id` custom property on both Shape Keys.
+The default ID includes the mesh name to prevent accidental cross-mesh coupling;
+explicit shared IDs are the opt-in mechanism for a gender-neutral slider name.

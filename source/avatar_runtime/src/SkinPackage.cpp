@@ -1,5 +1,6 @@
 #include "uvw/runtime/avatar/SkinPackage.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstdint>
