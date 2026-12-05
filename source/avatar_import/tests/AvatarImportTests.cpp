@@ -1082,3 +1082,144 @@ TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed
         "basemesh hm08\nverts 0\n999\n11\n12\n";
     REQUIRE_FALSE(builder.addMhcloClothingBinding(mhcloMissingVert, 1, 0, "missing_vert", &err));
 }
+
+
+TEST_CASE("OBJ importer preserves raw source vertex identity across UV seam splits", "[import][obj][topology]") {
+    const std::string obj = R"(v 0 0 0
+v 1 0 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 0 1
+vt 0.5 0.5
+f 1/1 2/2 3/3
+f 1/4 3/3 2/2
+)";
+    ObjImporter importer;
+    const auto result = importer.importFromMemory(obj);
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->meshes.size() == 1);
+    const auto& mesh = result.asset->meshes[0];
+    REQUIRE(mesh.vertexCount() == 4);
+    REQUIRE(mesh.sourceVertexCount == 3);
+    REQUIRE(mesh.sourceVertexIndices == std::vector<std::uint32_t>{0, 1, 2, 0});
+}
+
+TEST_CASE("MHCLO expands source-order fit records to every split clothing vertex", "[mhclo][clothing][topology]") {
+    AvatarAsset asset;
+    asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000e1";
+    asset.identity.schemaVersion = "1.0.0";
+    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
+
+    MeshData body;
+    body.name = "HM08SplitBody";
+    body.sourceTopologyId = "hm08";
+    body.sourceTopologyVersion = "1.0";
+    body.sourceVertexCount = 13;
+    body.sourceVertexIndices = {10, 11, 12, 10};
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
+    body.indices = {3, 1, 2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    body.recomputeBoundingBox();
+
+    MeshData clothing;
+    clothing.name = "SplitGarment";
+    clothing.sourceVertexCount = 3;
+    clothing.sourceVertexIndices = {0, 1, 2, 0};
+    clothing.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
+    clothing.indices = {0,1,2, 3,2,1};
+    clothing.submeshes = {SubmeshRange{0,6,0}};
+    clothing.recomputeBoundingBox();
+    asset.meshes = {body, clothing};
+
+    const std::string mhclo = R"(basemesh hm08
+verts 0
+10 11 12 0.5 0.25 0.25 0 0 0
+11
+12
+
+)";
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "split_garment", entry, &error));
+    REQUIRE(entry.clothingFits.size() == 1);
+    REQUIRE(entry.clothingFits[0].vertexFits.size() == 4);
+    REQUIRE(entry.clothingFits[0].vertexFits[0].bodyVertexIndices[0] == 3);
+    REQUIRE(entry.clothingFits[0].vertexFits[1].bodyVertexIndices[0] == 1);
+    REQUIRE(entry.clothingFits[0].vertexFits[2].bodyVertexIndices[0] == 2);
+    REQUIRE(entry.clothingFits[0].vertexFits[3].bodyVertexIndices[0] == 3);
+    REQUIRE_THAT(entry.clothingFits[0].vertexFits[0].weights[0],
+                 WithinAbs(entry.clothingFits[0].vertexFits[3].weights[0], 1e-6f));
+}
+
+TEST_CASE("GLB importer reads UVW source topology metadata and unsigned source vertex IDs", "[import][glb][topology]") {
+    std::vector<std::uint8_t> bin;
+    const auto append = [&](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const std::uint8_t*>(data);
+        bin.insert(bin.end(), bytes, bytes + size);
+    };
+    const float positions[9] = {0,0,0, 1,0,0, 0,1,0};
+    const std::size_t posOffset = bin.size();
+    append(positions, sizeof(positions));
+    const std::uint16_t sourceIds[3] = {10, 11, 12};
+    const std::size_t sourceOffset = bin.size();
+    append(sourceIds, sizeof(sourceIds));
+    const std::uint16_t indices[3] = {0, 1, 2};
+    const std::size_t indexOffset = bin.size();
+    append(indices, sizeof(indices));
+    while (bin.size() % 4u != 0u) bin.push_back(0u);
+
+    std::string json = R"({
+      "asset":{"version":"2.0","extras":{
+        "uvwSourceTopology":"hm08",
+        "uvwSourceTopologyVersion":"1.0",
+        "uvwSourceVertexCount":13
+      }},
+      "buffers":[{"byteLength":)" + std::to_string(bin.size()) + R"(}],
+      "bufferViews":[
+        {"buffer":0,"byteOffset":)" + std::to_string(posOffset) + R"(,"byteLength":36},
+        {"buffer":0,"byteOffset":)" + std::to_string(sourceOffset) + R"(,"byteLength":6},
+        {"buffer":0,"byteOffset":)" + std::to_string(indexOffset) + R"(,"byteLength":6}
+      ],
+      "accessors":[
+        {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+        {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
+        {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}
+      ],
+      "meshes":[{"name":"HM08Body","primitives":[{
+        "attributes":{"POSITION":0,"_UVW_SOURCE_VERTEX_ID":1},
+        "indices":2
+      }]}]
+    })";
+    while (json.size() % 4u != 0u) json.push_back(' ');
+    std::vector<std::uint8_t> glb;
+    const auto appendU32 = [&](std::uint32_t value) {
+        glb.push_back(static_cast<std::uint8_t>(value & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xffu));
+    };
+    const std::uint32_t totalLength = static_cast<std::uint32_t>(12u + 8u + json.size() + 8u + bin.size());
+    appendU32(0x46546C67u);
+    appendU32(2u);
+    appendU32(totalLength);
+    appendU32(static_cast<std::uint32_t>(json.size()));
+    appendU32(0x4E4F534Au);
+    glb.insert(glb.end(), json.begin(), json.end());
+    appendU32(static_cast<std::uint32_t>(bin.size()));
+    appendU32(0x004E4942u);
+    glb.insert(glb.end(), bin.begin(), bin.end());
+
+    GlbVrmImporter importer;
+    const auto result = importer.importFromBytes(glb);
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->meshes.size() == 1);
+    const auto& mesh = result.asset->meshes[0];
+    REQUIRE(mesh.sourceTopologyId == "hm08");
+    REQUIRE(mesh.sourceTopologyVersion == "1.0");
+    REQUIRE(mesh.sourceVertexCount == 13);
+    REQUIRE(mesh.sourceVertexIndices == std::vector<std::uint32_t>{10, 11, 12});
+}

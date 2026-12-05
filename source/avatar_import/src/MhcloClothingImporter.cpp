@@ -159,12 +159,6 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         if (it0 == sourceToBodyVertices.end() || it1 == sourceToBodyVertices.end() || it2 == sourceToBodyVertices.end()) {
             return false;
         }
-        if (it0->second.size() == 1 && it1->second.size() == 1 && it2->second.size() == 1) {
-            outBodyIdx[0] = it0->second[0];
-            outBodyIdx[1] = it1->second[0];
-            outBodyIdx[2] = it2->second[0];
-            return true;
-        }
         // UV/normal seam duplicates must be resolved as one actual body triangle.
         // Never combine arbitrary first duplicates from unrelated triangles.
         std::size_t matchingTriangles = 0;

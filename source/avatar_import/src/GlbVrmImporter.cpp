@@ -843,7 +843,6 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         return fail;
                     }
                     meshData.sourceVertexIndices.reserve(sourceIdSlice->count);
-                    std::uint32_t maxSourceId = 0;
                     for (std::size_t vertex = 0; vertex < sourceIdSlice->count; ++vertex) {
                         const auto sourceId = readUnsignedScalar(
                             sourceIdSlice->ptr + vertex * sourceIdSlice->stride,
@@ -854,10 +853,6 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             return fail;
                         }
                         meshData.sourceVertexIndices.push_back(*sourceId);
-                        maxSourceId = std::max(maxSourceId, *sourceId);
-                    }
-                    if (meshData.sourceVertexCount == 0) {
-                        meshData.sourceVertexCount = maxSourceId + 1u;
                     }
                     for (const auto sourceId : meshData.sourceVertexIndices) {
                         if (sourceId >= meshData.sourceVertexCount) {
