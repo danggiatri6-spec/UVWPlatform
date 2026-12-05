@@ -220,7 +220,6 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             }
         }
         return false;
-        return true;
     };
 
     std::string declaredBasemesh;
