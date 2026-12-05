@@ -68,8 +68,9 @@ relative to the MHCLO file by AvatarAssetBuilder.
     uvw_v0_viewer.exe --glb body_uvw.glb --mhclo better_socks_low.mhclo --rig-type hm08 --body-mesh-index 2 --clothing-item-id better_socks_low --verify-screenshots output/viewer-check
 
 The body mesh index is the imported AvatarAsset mesh index, not a glTF primitive
-index. Inspect the GLB import log first and select the mesh whose source topology
-matches the MHCLO basemesh declaration. The rig type is passed to the existing
+index. The Viewer import log now prints each mesh's sourceTopology,
+sourceTopologyVersion, sourceVertexCount, and sourceMapEntries; use those fields
+to select the body mesh whose source topology matches the MHCLO basemesh declaration. The rig type is passed to the existing
 MHW sidecar resolver. If clothing is requested without a base GLB, or without
 rig type/body mesh index, the viewer exits with an error rather than silently
 ignoring the garment.
