@@ -448,7 +448,7 @@ MORPH_CATEGORIES = {"Body", "Face", "Expression", "Custom", "Muscle"}
 
 def validate_morph_contract(doc, binary):
     accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
-    total, seen = 0, set()
+    total, seen = 0, {}
     for mi, mesh in enumerate(doc.get("meshes", [])):
         extras = mesh.get("extras", {})
         names, metadata = extras.get("targetNames"), extras.get("uvwMorphTargets")
@@ -502,8 +502,7 @@ def validate_morph_contract(doc, binary):
                     mid,cat=item.get("morphId"),item.get("category")
                     if names is not None and "name" in item and item["name"] != names[target_index]:
                         raise GlbContractError("Morph metadata name does not match targetNames order")
-                    if not isinstance(mid,str) or not mid.strip() or mid in seen: raise GlbContractError("Morph metadata empty or duplicate morphId")
-                    seen.add(mid)
+                    if not isinstance(mid,str) or not mid.strip(): raise GlbContractError("Morph metadata has empty morphId")
                     if cat not in MORPH_CATEGORIES: raise GlbContractError(f"Unsupported morph category: {cat!r}")
                     vals=[]
                     for key,default in (("defaultWeight",0.0),("minWeight",0.0),("maxWeight",1.0)):
@@ -514,6 +513,14 @@ def validate_morph_contract(doc, binary):
                     if lo>hi or d<lo or d>hi: raise GlbContractError("Morph metadata has invalid weight range")
                     tags=item.get("expressionTags",[])
                     if not isinstance(tags,list) or any(not isinstance(t,str) or not t for t in tags): raise GlbContractError("Morph expressionTags invalid")
+                    signature=(item.get("name"),cat,d,lo,hi,tuple(tags))
+                    if mid in seen:
+                        previous_signature, mesh_indices = seen[mid]
+                        if mi in mesh_indices or previous_signature != signature:
+                            raise GlbContractError("Morph ID is duplicated without identical cross-mesh semantics")
+                        mesh_indices.add(mi)
+                    else:
+                        seen[mid]=(signature,{mi})
     return total
 
 def inject_morph_metadata(glb_path, metadata_by_mesh):
