@@ -1,0 +1,143 @@
+"""Strict GLB v2 source-topology metadata writer and validator."""
+from __future__ import annotations
+import json
+import struct
+from pathlib import Path
+
+MAGIC, VERSION = 0x46546C67, 2
+JSON_CHUNK, BIN_CHUNK = 0x4E4F534A, 0x004E4942
+ATTRIBUTE = "_UVW_SOURCE_VERTEX_ID"
+WIDTH = {5121: 1, 5123: 2, 5125: 4}
+FORMAT = {5121: "<B", 5123: "<H", 5125: "<I"}
+
+
+class GlbContractError(ValueError):
+    pass
+
+
+def read_glb(path):
+    data = Path(path).read_bytes()
+    if len(data) < 20:
+        raise GlbContractError("GLB is too small")
+    magic, version, total = struct.unpack_from("<III", data)
+    if magic != MAGIC or version != VERSION or total != len(data):
+        raise GlbContractError("Invalid GLB v2 header or total length")
+    chunks, offset, doc = [], 12, None
+    while offset < len(data):
+        if offset + 8 > len(data):
+            raise GlbContractError("Truncated GLB chunk header")
+        size, kind = struct.unpack_from("<II", data, offset)
+        offset += 8
+        if size % 4 or offset + size > len(data):
+            raise GlbContractError("Invalid GLB chunk size")
+        payload = data[offset:offset + size]
+        offset += size
+        chunks.append((kind, payload))
+        if kind == JSON_CHUNK:
+            if doc is not None:
+                raise GlbContractError("Multiple GLB JSON chunks")
+            try:
+                doc = json.loads(payload.rstrip(b" \t\r\n\0").decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise GlbContractError(f"Invalid GLB JSON: {exc}") from exc
+    if doc is None:
+        raise GlbContractError("Missing GLB JSON chunk")
+    return doc, chunks
+
+
+def get_binary(doc, chunks):
+    bins = [p for kind, p in chunks if kind == BIN_CHUNK]
+    buffers = doc.get("buffers", [])
+    if not buffers:
+        return b""
+    if len(bins) != 1 or len(buffers) != 1:
+        raise GlbContractError("Expected one embedded GLB buffer")
+    size = int(buffers[0].get("byteLength", -1))
+    if size < 0 or size > len(bins[0]):
+        raise GlbContractError("Invalid GLB buffer byteLength")
+    return bins[0][:size]
+
+
+def resolve_source_accessor(doc, binary, index):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    if index < 0 or index >= len(accessors):
+        raise GlbContractError("Invalid source-ID accessor index")
+    acc = accessors[index]
+    component = acc.get("componentType")
+    if acc.get("type") != "SCALAR" or component not in WIDTH:
+        raise GlbContractError("Source IDs must be SCALAR UNSIGNED_BYTE/SHORT/INT")
+    if acc.get("normalized", False):
+        raise GlbContractError("Source IDs must not be normalized")
+    if "bufferView" not in acc:
+        raise GlbContractError("Sparse or implicit source-ID accessors are not supported")
+    vi = int(acc["bufferView"])
+    if vi < 0 or vi >= len(views):
+        raise GlbContractError("Invalid source-ID bufferView")
+    view = views[vi]
+    if int(view.get("buffer", 0)) != 0:
+        raise GlbContractError("Source IDs must use embedded buffer 0")
+    width, count = WIDTH[component], int(acc.get("count", 0))
+    stride = int(view.get("byteStride", width))
+    start = int(view.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+    end = start + (count - 1) * stride + width
+    if count <= 0 or stride < width or stride % width or end > len(binary) or end > int(view.get("byteOffset", 0)) + int(view.get("byteLength", 0)):
+        raise GlbContractError("Source-ID accessor exceeds bufferView or has invalid stride/count")
+    return component, count, stride, start
+
+
+def validate(doc, binary, source_count):
+    if source_count <= 0:
+        raise GlbContractError("source vertex count must be positive")
+    total = 0
+    for mi, mesh in enumerate(doc.get("meshes", [])):
+        for pi, primitive in enumerate(mesh.get("primitives", [])):
+            attrs = primitive.get("attributes", {})
+            if "POSITION" not in attrs or ATTRIBUTE not in attrs:
+                raise GlbContractError(f"Mesh {mi} primitive {pi} lacks POSITION or {ATTRIBUTE}")
+            accessors = doc.get("accessors", [])
+            pos = int(attrs["POSITION"])
+            if pos < 0 or pos >= len(accessors):
+                raise GlbContractError("Invalid POSITION accessor")
+            pos_count = int(accessors[pos].get("count", 0))
+            component, count, stride, start = resolve_source_accessor(doc, binary, int(attrs[ATTRIBUTE]))
+            if count != pos_count:
+                raise GlbContractError(f"Source ID count {count} != POSITION count {pos_count}")
+            for i in range(count):
+                value = struct.unpack_from(FORMAT[component], binary, start + i * stride)[0]
+                if value >= source_count:
+                    raise GlbContractError(f"Source ID {value} outside [0, {source_count})")
+            total += 1
+    if total == 0:
+        raise GlbContractError("No mesh primitives found")
+    return total
+
+
+def inject(input_path, output_path, topology_id, topology_version, source_count):
+    if not str(topology_id).strip() or not str(topology_version).strip():
+        raise GlbContractError("Topology ID and version are required")
+    doc, chunks = read_glb(input_path)
+    count = validate(doc, get_binary(doc, chunks), int(source_count))
+    extras = {"uvwSourceTopology": str(topology_id),
+              "uvwSourceTopologyVersion": str(topology_version),
+              "uvwSourceVertexCount": int(source_count)}
+    doc.setdefault("asset", {}).setdefault("extras", {}).update(extras)
+    for mesh in doc.get("meshes", []):
+        mesh.setdefault("extras", {}).update(extras)
+        for primitive in mesh.get("primitives", []):
+            primitive.setdefault("extras", {}).update(extras)
+    payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
+    payload += b" " * ((-len(payload)) % 4)
+    out, seen = bytearray(struct.pack("<III", MAGIC, VERSION, 0)), False
+    for kind, chunk in chunks:
+        if kind == JSON_CHUNK:
+            chunk, seen = payload, True
+        out += struct.pack("<II", len(chunk), kind) + chunk
+    if not seen:
+        raise GlbContractError("JSON chunk missing during rewrite")
+    struct.pack_into("<I", out, 8, len(out))
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(output_path).write_bytes(out)
+    check_doc, check_chunks = read_glb(output_path)
+    if validate(check_doc, get_binary(check_doc, check_chunks), int(source_count)) != count:
+        raise GlbContractError("GLB primitive count changed during rewrite")
+    return count
