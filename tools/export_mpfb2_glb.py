@@ -29,7 +29,8 @@ def main():
     # Keep the initial producer contract intentionally narrow. The MPFB2
     # reference scene uses ARMATURE deformation and deletion-only MASK.
     # Any other modifier needs an explicit topology-preservation review before
-    # it can be admitted; export_apply=False is not a sufficient identity proof.
+    # it can be admitted. The glTF exporter applies MASK but excludes ARMATURE
+    # from modifier baking, retaining source IDs on surviving evaluated points.
     allowed_modifiers = {"ARMATURE", "MASK"}
     for obj in objects:
         mesh = obj.data
