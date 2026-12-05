@@ -9,7 +9,7 @@ from uvw_glb_metadata import (
 )
 
 
-def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False):
+def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False, shared_attribute=False):
     width, fmt = {5121: (1, "<B"), 5123: (2, "<H"), 5125: (4, "<I"), 5126: (4, "<f")}[component]
     pos = bytes(len(ids) * 12)
     src = b"".join(struct.pack(fmt, x) for x in ids)
@@ -24,7 +24,12 @@ def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False):
             {"bufferView": 0, "componentType": 5126, "count": len(ids), "type": "VEC3"},
             {"bufferView": 1, "componentType": component, "count": len(ids),
              "type": "SCALAR", **({"normalized": True} if normalized else {})}],
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1}}]}],
+        **({"accessors": [{"bufferView": 1, "componentType": 5126,
+                            "count": len(ids), "type": "VEC3"}]} if shared_attribute else {}),
+        "meshes": [{"primitives": [{"attributes": {
+            "POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1,
+            **({"NORMAL": 2} if shared_attribute else {})
+        }}]}],
     }
     binary += b"\0" * ((-len(binary)) % 4)
     js = json.dumps(doc, separators=(",", ":")).encode()
@@ -188,6 +193,13 @@ class ExportMetadataTests(unittest.TestCase):
                                           0.0, 0.0, 0.0, 1.0]))
         with self.assertRaisesRegex(GlbContractError, "JOINTS_0/WEIGHTS_0"):
             validate_skin_contract(doc, ibm_data)
+
+    def test_rejects_float_source_accessor_sharing_buffer_view(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "shared.glb"
+            fixture(p, ids=(0, 1, 2, 0), component=5126, shared_attribute=True)
+            with self.assertRaisesRegex(GlbContractError, "bufferView is shared"):
+                inject(p, p, "hm08", "1.0", 4)
 
     def test_integer_accessor_supports_topology_above_float_exact_range(self):
         with tempfile.TemporaryDirectory() as d:
