@@ -443,3 +443,88 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
         if temporary.exists():
             temporary.unlink()
     return count
+
+MORPH_CATEGORIES = {"Body", "Face", "Expression", "Custom", "Muscle"}
+
+def validate_morph_contract(doc, binary):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    total, seen = 0, set()
+    for mi, mesh in enumerate(doc.get("meshes", [])):
+        extras = mesh.get("extras", {})
+        names, metadata = extras.get("targetNames"), extras.get("uvwMorphTargets")
+        if names is not None and not isinstance(names, list): raise GlbContractError(f"Mesh {mi} targetNames must be an array")
+        if metadata is not None and not isinstance(metadata, list): raise GlbContractError(f"Mesh {mi} uvwMorphTargets must be an array")
+        expected = None
+        for pi, primitive in enumerate(mesh.get("primitives", [])):
+            targets = primitive.get("targets", [])
+            if not isinstance(targets, list): raise GlbContractError(f"Mesh {mi} primitive {pi} targets must be an array")
+            if expected is None: expected = len(targets)
+            elif expected != len(targets): raise GlbContractError(f"Mesh {mi} primitives have inconsistent morph target counts")
+            pos = primitive.get("attributes", {}).get("POSITION", -1)
+            if not isinstance(pos, int) or pos < 0 or pos >= len(accessors): raise GlbContractError("Morph base POSITION invalid")
+            base = accessors[pos]
+            if base.get("type") != "VEC3" or base.get("componentType") != 5126: raise GlbContractError("Morph base POSITION must be FLOAT VEC3")
+            for ti, target in enumerate(targets):
+                if not isinstance(target, dict) or "POSITION" not in target: raise GlbContractError(f"Mesh {mi} morph {ti} lacks POSITION")
+                for semantic in ("POSITION", "NORMAL", "TANGENT"):
+                    if semantic not in target: continue
+                    ai = target[semantic]
+                    if not isinstance(ai, int) or ai < 0 or ai >= len(accessors): raise GlbContractError("Morph delta accessor invalid")
+                    acc = accessors[ai]
+                    if acc.get("type") != "VEC3" or acc.get("componentType") != 5126 or acc.get("normalized",False) or "bufferView" not in acc or "sparse" in acc or int(acc.get("count",0)) != int(base.get("count",0)):
+                        raise GlbContractError(f"Morph {semantic} must be dense FLOAT VEC3 matching POSITION count")
+                    vi=int(acc["bufferView"])
+                    if vi<0 or vi>=len(views): raise GlbContractError("Morph delta bufferView invalid")
+                    view=views[vi]
+                    if int(view.get("buffer",0))!=0: raise GlbContractError("Morph delta must use embedded buffer 0")
+                    count=int(acc["count"]); vs=int(view.get("byteOffset",0)); start=vs+int(acc.get("byteOffset",0)); stride=int(view.get("byteStride",12)); end=start+(count-1)*stride+12; ve=vs+int(view.get("byteLength",0))
+                    if count<=0 or stride<12 or stride%4 or start%4 or start<vs or end>ve or end>len(binary): raise GlbContractError("Morph delta exceeds bufferView")
+                    for v in range(count):
+                        if any(not math.isfinite(x) for x in struct.unpack_from("<3f",binary,start+v*stride)): raise GlbContractError("Morph delta contains non-finite values")
+                total+=1
+        if expected is not None and (names is not None or metadata is not None):
+            if names is not None and len(names)!=expected: raise GlbContractError(f"Mesh {mi} targetNames count mismatch")
+            if metadata is not None and len(metadata)!=expected: raise GlbContractError(f"Mesh {mi} uvwMorphTargets count mismatch")
+            if metadata is not None:
+                for item in metadata:
+                    if not isinstance(item,dict): raise GlbContractError("Morph metadata entry must be an object")
+                    mid,cat=item.get("morphId"),item.get("category")
+                    if not isinstance(mid,str) or not mid.strip() or mid in seen: raise GlbContractError("Morph metadata empty or duplicate morphId")
+                    seen.add(mid)
+                    if cat not in MORPH_CATEGORIES: raise GlbContractError(f"Unsupported morph category: {cat!r}")
+                    vals=[]
+                    for key,default in (("defaultWeight",0.0),("minWeight",0.0),("maxWeight",1.0)):
+                        val=item.get(key,default)
+                        if isinstance(val,bool) or not isinstance(val,(int,float)) or not math.isfinite(val): raise GlbContractError(f"Morph {key} must be finite")
+                        vals.append(float(val))
+                    d,lo,hi=vals
+                    if lo>hi or d<lo or d>hi: raise GlbContractError("Morph metadata has invalid weight range")
+                    tags=item.get("expressionTags",[])
+                    if not isinstance(tags,list) or any(not isinstance(t,str) or not t for t in tags): raise GlbContractError("Morph expressionTags invalid")
+    return total
+
+def inject_morph_metadata(glb_path, metadata_by_mesh):
+    doc,chunks=read_glb(glb_path); matched=set()
+    for mesh in doc.get("meshes",[]):
+        name=mesh.get("name","")
+        if name not in metadata_by_mesh: continue
+        records=metadata_by_mesh[name]; extras=mesh.setdefault("extras",{}); names=extras.get("targetNames")
+        if names is None: names=[r.get("name") for r in records]; extras["targetNames"]=names
+        if not isinstance(names,list) or len(names)!=len(records): raise GlbContractError(f"{name} targetNames count mismatch")
+        if any(r.get("name")!=names[i] for i,r in enumerate(records)): raise GlbContractError(f"{name} shape-key order mismatch")
+        if "uvwMorphTargets" in extras and extras["uvwMorphTargets"]!=records: raise GlbContractError(f"{name} conflicting morph metadata")
+        extras["uvwMorphTargets"]=records; matched.add(name)
+    missing=set(metadata_by_mesh)-matched
+    if missing: raise GlbContractError("Exported meshes missing: "+", ".join(sorted(missing)))
+    payload=json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode(); payload+=b" "*((-len(payload))%4)
+    out,seen=bytearray(struct.pack("<III",MAGIC,VERSION,0)),False
+    for kind,chunk in chunks:
+        if kind==JSON_CHUNK: chunk,seen=payload,True
+        out+=struct.pack("<II",len(chunk),kind)+chunk
+    if not seen: raise GlbContractError("GLB JSON chunk missing")
+    struct.pack_into("<I",out,8,len(out))
+    dst=Path(glb_path); tmp=dst.with_name(dst.name+".morph-tmp")
+    try:
+        tmp.write_bytes(out); checked,cs=read_glb(tmp); validate_morph_contract(checked,get_binary(checked,cs)); os.replace(tmp,dst)
+    finally:
+        if tmp.exists(): tmp.unlink()

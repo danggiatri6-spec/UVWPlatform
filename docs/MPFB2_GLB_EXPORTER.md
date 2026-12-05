@@ -92,3 +92,17 @@ real MHCLO file loader to that path. This is an integration entry point, not
 visual acceptance: run the viewer and inspect the garment under pose/morph
 changes before calling the feature complete. The viewer creates the requested
 capture directory and fails early if it cannot open the run log there.
+
+## Shape-key / Morph Target contract
+
+Blender Shape Keys are exported as glTF morph targets and annotated in
+`mesh.extras.uvwMorphTargets`, in the exact order of `extras.targetNames`.
+Each record contains name, stable morphId, category, default/min/max weight,
+and expressionTags. Supported categories are Body, Face, Expression, Muscle,
+and Custom. Shape Key custom properties `uvw_morph_id`, `uvw_morph_category`,
+`uvw_default_weight`, `uvw_min_weight`, `uvw_max_weight`, and
+`uvw_expression_tags` override defaults. Without a category property,
+body./face./muscle./expression./expr. prefixes are recognized; otherwise the
+morph remains Custom. Stable IDs default to mesh-name plus shape-key name.
+The importer restores this metadata to MorphTargetData. Legacy GLBs without
+UVW metadata remain importable as Custom morphs.

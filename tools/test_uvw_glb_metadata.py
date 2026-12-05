@@ -223,5 +223,33 @@ class ExportMetadataTests(unittest.TestCase):
 
 
 
+class MorphContractTests(unittest.TestCase):
+    def fixture_doc(self):
+        binary=struct.pack("<18f",*([0.0]*18))
+        doc={"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"}],
+             "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36}],
+             "meshes":[{"extras":{"targetNames":["body.height"],"uvwMorphTargets":[{"name":"body.height","morphId":"body.height","category":"Body","defaultWeight":0.0,"minWeight":0.0,"maxWeight":1.0,"expressionTags":[]}]},
+                        "primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":1}]}]}]}
+        return doc,binary
+    def test_valid_morph(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc(); self.assertEqual(validate_morph_contract(doc,binary),1)
+    def test_metadata_count_mismatch(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc(); doc["meshes"][0]["extras"]["uvwMorphTargets"]=[]
+        with self.assertRaisesRegex(GlbContractError,"count mismatch"): validate_morph_contract(doc,binary)
+    def test_invalid_category(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc(); doc["meshes"][0]["extras"]["uvwMorphTargets"][0]["category"]="Alien"
+        with self.assertRaisesRegex(GlbContractError,"Unsupported morph category"): validate_morph_contract(doc,binary)
+    def test_invalid_weight_range(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc(); doc["meshes"][0]["extras"]["uvwMorphTargets"][0]["minWeight"]=1.5
+        with self.assertRaisesRegex(GlbContractError,"invalid weight range"): validate_morph_contract(doc,binary)
+    def test_nonfinite_delta(self):
+        from uvw_glb_metadata import validate_morph_contract
+        doc,binary=self.fixture_doc(); bad=bytearray(binary); struct.pack_into("<f",bad,36,float("nan"))
+        with self.assertRaisesRegex(GlbContractError,"non-finite"): validate_morph_contract(doc,bad)
+
 if __name__ == "__main__":
     unittest.main()

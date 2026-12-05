@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from uvw_glb_metadata import GlbContractError, inject, read_glb, get_binary, validate_skin_contract  # noqa: E402
+from uvw_glb_metadata import (GlbContractError, inject, inject_morph_metadata, read_glb, get_binary, validate_skin_contract)  # noqa: E402
 
 ATTR = "_UVW_SOURCE_VERTEX_ID"
 
@@ -105,6 +105,29 @@ def main():
     skinned_mesh_nodes = validate_skin_contract(raw_doc, get_binary(raw_doc, raw_chunks))
     primitive_count = inject(output, output, args.topology_id, args.topology_version,
                              args.source_vertex_count)
+    import math
+    morph_metadata = {}
+    for obj in objects:
+        keys = obj.data.shape_keys
+        if keys is None or len(keys.key_blocks) <= 1: continue
+        records = []
+        for key in list(keys.key_blocks)[1:]:
+            name=key.name.strip()
+            if not name: raise GlbContractError(f"{obj.name} has unnamed shape key")
+            category=str(key.get("uvw_morph_category","")).strip()
+            if not category:
+                lower=name.lower()
+                category=next((c for p,c in (("body.","Body"),("face.","Face"),("muscle.","Muscle"),("expression.","Expression"),("expr.","Expression")) if lower.startswith(p)),"Custom")
+            if category not in {"Body","Face","Expression","Muscle","Custom"}: raise GlbContractError(f"Unsupported morph category: {category}")
+            default=float(key.get("uvw_default_weight",key.value)); minimum=float(key.get("uvw_min_weight",key.slider_min)); maximum=float(key.get("uvw_max_weight",key.slider_max))
+            if not all(math.isfinite(v) for v in (default,minimum,maximum)) or minimum>default or default>maximum: raise GlbContractError(f"{obj.name}.{name} invalid weight range")
+            tags=key.get("uvw_expression_tags",[])
+            if not isinstance(tags,(list,tuple)) or any(not isinstance(t,str) or not t for t in tags): raise GlbContractError(f"{obj.name}.{name} invalid expression tags")
+            mid=str(key.get("uvw_morph_id",f"{obj.name}::{name}")).strip()
+            if not mid: raise GlbContractError(f"{obj.name}.{name} empty morph ID")
+            records.append({"name":name,"morphId":mid,"category":category,"defaultWeight":default,"minWeight":minimum,"maxWeight":maximum,"expressionTags":list(tags)})
+        morph_metadata[obj.name]=records
+    if morph_metadata: inject_morph_metadata(output,morph_metadata)
     print(f"UVW_EXPORT_OK objects={len(objects)} skinned_nodes={skinned_mesh_nodes} "
           f"primitives={primitive_count} "
           f"topology={args.topology_id}@{args.topology_version} "

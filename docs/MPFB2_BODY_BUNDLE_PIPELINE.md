@@ -64,3 +64,12 @@ Structural validation does not establish visual skin quality, anatomical
 correctness, morph quality, clothing fit, animation deformation, or actual
 Blender ARMATURE/MASK export behavior. Those still require end-of-batch local
 acceptance.
+
+## Morph production contract
+
+Shape Keys remain source morphs but carry UVW semantic category, stable ID,
+weight range, and expression tags. The bundle validator checks morph accessor
+type/count/bounds/finiteness and metadata consistency, then records morph count
+per gender. Shared cross-body slider presets are separately versioned UVW
+authoring data; they are not inferred merely because two shape keys have similar
+names.

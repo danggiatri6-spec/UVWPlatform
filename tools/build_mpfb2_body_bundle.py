@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, struct, sys, tempfile
 from pathlib import Path
 try:
-    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract
+    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract, validate_morph_contract
 except ImportError:
     from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract
 
@@ -97,6 +97,7 @@ def build_manifest(input_path, output_path):
             raise GlbContractError(f"{variant_id} GLB has invalid uvwSourceVertexCount")
         primitive_count = validate(doc, binary, count)
         skinned_nodes = validate_skin_contract(doc, binary)
+        morph_target_count = validate_morph_contract(doc, binary)
         skin = {}
         for zone in ("head_skin", "body_skin"):
             path, stored = safe_file(root, item.get(zone), f"{variant_id}.{zone}")
@@ -107,7 +108,8 @@ def build_manifest(input_path, output_path):
             "id": variant_id, "display_name": str(item.get("display_name") or variant_id.title()),
             "topology": {"id": topology_id, "version": topology_version, "source_vertex_count": count},
             "glb": asset_record(root, glb_rel, f"{variant_id}.glb"), "skin": skin,
-            "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes},
+            "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes,
+                           "morph_targets": morph_target_count},
         })
     manifest = {"format": OUTPUT_FORMAT, "version": 1, "texture_max_dimension": MAX_TEXTURE_DIMENSION,
                 "texture_layout": "separate-head-and-body", "variants": records}
