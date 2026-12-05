@@ -165,9 +165,14 @@ bool resolveSkinPackageUri(std::string& uri, const std::filesystem::path& packag
 bool resolveSkinPackagePaths(SkinPackageManifest& skin,
                              const std::filesystem::path& packageFile,
                              std::string& errorOut) {
+    std::error_code directoryError;
     const auto directory = packageFile.has_parent_path()
-        ? std::filesystem::absolute(packageFile.parent_path()).lexically_normal()
-        : std::filesystem::current_path();
+        ? std::filesystem::absolute(packageFile.parent_path(), directoryError).lexically_normal()
+        : std::filesystem::current_path(directoryError);
+    if (directoryError) {
+        errorOut = "Failed to resolve SkinPackage directory: " + directoryError.message();
+        return false;
+    }
     const auto resolveZone = [&](std::optional<SkinZoneSpec>& zone) {
         if (!zone) return true;
         return resolveSkinPackageUri(zone->baseColorUri, directory, errorOut) &&
