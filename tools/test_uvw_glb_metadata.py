@@ -140,8 +140,8 @@ class ExportMetadataTests(unittest.TestCase):
             "accessors": [
                 {"bufferView": 0, "componentType": 5126, "type": "MAT4", "count": 1},
                 {"componentType": 5126, "type": "VEC3", "count": 3},
-                {"bufferView": 0, "componentType": 5123, "type": "VEC4", "count": 3},
-                {"bufferView": 1, "componentType": 5126, "type": "VEC4", "count": 3},
+                {"bufferView": 1, "componentType": 5123, "type": "VEC4", "count": 3},
+                {"bufferView": 2, "componentType": 5126, "type": "VEC4", "count": 3},
             ],
         }
         ibm_data = struct.pack("<16f", *([1.0, 0.0, 0.0, 0.0,
