@@ -146,6 +146,12 @@ class ExportMetadataTests(unittest.TestCase):
         joint_data = struct.pack("<12H", *([0] * 12))
         weight_data = struct.pack("<12f", *([1.0, 0.0, 0.0, 0.0] * 3))
         self.assertEqual(validate_skin_contract(doc, joint_data + weight_data), 1)
+        invalid_joint_data = struct.pack("<12H", *([1] + [0] * 11))
+        with self.assertRaisesRegex(GlbContractError, "outside the skin"):
+            validate_skin_contract(doc, invalid_joint_data + weight_data)
+        invalid_weight_data = struct.pack("<12f", *([-0.1, 0.0, 0.0, 1.1] + [1.0, 0.0, 0.0, 0.0] * 2))
+        with self.assertRaisesRegex(GlbContractError, "invalid weights"):
+            validate_skin_contract(doc, joint_data + invalid_weight_data)
 
     def test_skin_contract_rejects_missing_skin(self):
         doc = {"nodes": [{"mesh": 0}], "meshes": [{"primitives": []}]}
