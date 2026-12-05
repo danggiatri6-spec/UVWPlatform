@@ -1,0 +1,66 @@
+# MPFB2 male/female body bundle production
+
+The Blender exporter produces one validated GLB per authoritative body topology.
+This bundle builder packages female and male variants in one release manifest,
+while keeping their topology declarations independent. It never assumes both
+bodies share vertex order, topology IDs, or source-vertex counts.
+
+## Export each body
+
+Open each authoritative MPFB2 .blend file and select the complete body mesh.
+The exporter discovers its armature and writes topology metadata:
+
+    blender --background female.blend --python tools/export_mpfb2_glb.py -- --output release/female/body.glb --topology-id hm08-female --topology-version 1.0 --source-vertex-count 19158
+    blender --background male.blend --python tools/export_mpfb2_glb.py -- --output release/male/body.glb --topology-id hm08-male --topology-version 1.0 --source-vertex-count 19158
+
+Counts above are illustrative. Use each actual MPFB2 basemesh's authoritative raw
+source vertex count. Do not copy a count or topology ID between variants without
+proving their source topology is identical.
+
+## Separate head and body skins
+
+Provide one head skin and one body skin per variant. Face detail can evolve
+independently, and the body atlas does not need to carry the face's pixel density.
+The validator accepts PNG/JPEG and rejects a texture whose largest dimension
+exceeds 2048 pixels. It records dimensions and SHA-256. All paths must remain
+inside the bundle input directory.
+
+The initial contract is two base-color images per variant, not one oversized
+head-to-toe atlas. Normal and packed maps remain governed by the existing skin
+package contract and are not inferred by this tool.
+
+## Build the release manifest
+
+Create release/body_bundle_input.json:
+
+    {
+      "format": "uvw-mpfb2-body-bundle-input-v1",
+      "variants": [
+        {"id":"female","display_name":"Female","glb":"female/body.glb",
+         "head_skin":"female/head.png","body_skin":"female/body.png"},
+        {"id":"male","display_name":"Male","glb":"male/body.glb",
+         "head_skin":"male/head.png","body_skin":"male/body.png"}
+      ]
+    }
+
+Run:
+
+    python tools/build_mpfb2_body_bundle.py --input release/body_bundle_input.json
+
+This writes release/uvw_mpfb2_body_bundle.json atomically. It validates source
+topology accessors and metadata, skin/joint attributes, inverse-bind matrices,
+and skin weights in both GLBs, then validates all four images and records hashes.
+Missing/duplicate variants, missing files, path traversal, invalid GLBs, or
+oversized textures fail the entire build; no partial manifest is emitted.
+
+## Runtime boundary
+
+This is a production/release index, not a runtime interchange format. The Viewer
+still imports UVW-validated GLB assets and applies the existing UVW skin package.
+GLB remains an import-stage artifact; runtime assets use UVW's canonical rig and
+native asset model.
+
+Structural validation does not establish visual skin quality, anatomical
+correctness, morph quality, clothing fit, animation deformation, or actual
+Blender ARMATURE/MASK export behavior. Those still require end-of-batch local
+acceptance.

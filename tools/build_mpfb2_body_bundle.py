@@ -1,0 +1,141 @@
+"""Build a deterministic MPFB2 male/female body bundle manifest."""
+from __future__ import annotations
+import argparse, hashlib, json, os, struct, sys, tempfile
+from pathlib import Path
+try:
+    from uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract
+except ImportError:
+    from tools.uvw_glb_metadata import GlbContractError, get_binary, read_glb, validate, validate_skin_contract
+
+INPUT_FORMAT = "uvw-mpfb2-body-bundle-input-v1"
+OUTPUT_FORMAT = "uvw-mpfb2-body-bundle-v1"
+VARIANTS = ("female", "male")
+MAX_TEXTURE_DIMENSION = 2048
+
+def safe_file(root, relative, label):
+    if not isinstance(relative, str) or not relative.strip() or Path(relative).is_absolute():
+        raise GlbContractError(f"{label} path must be a non-empty relative path")
+    base, path = root.resolve(), (root.resolve() / relative).resolve()
+    try: stored = path.relative_to(base).as_posix()
+    except ValueError as exc: raise GlbContractError(f"{label} path escapes bundle directory") from exc
+    if not path.is_file(): raise GlbContractError(f"{label} file does not exist: {relative}")
+    return path, stored
+
+def png_dimensions(data):
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return struct.unpack_from(">II", data, 16)
+    return None
+
+def jpeg_dimensions(data):
+    if len(data) < 4 or data[:2] != b"\xff\xd8": return None
+    offset = 2
+    sof = {0xC0,0xC1,0xC2,0xC3,0xC5,0xC6,0xC7,0xC9,0xCA,0xCB,0xCD,0xCE,0xCF}
+    while offset + 4 <= len(data):
+        if data[offset] != 0xFF: offset += 1; continue
+        while offset < len(data) and data[offset] == 0xFF: offset += 1
+        if offset >= len(data): break
+        marker = data[offset]; offset += 1
+        if marker in (0xD8,0xD9,0x01) or 0xD0 <= marker <= 0xD7: continue
+        if offset + 2 > len(data): break
+        length = struct.unpack_from(">H", data, offset)[0]
+        if length < 2 or offset + length > len(data): break
+        if marker in sof:
+            if length < 7: break
+            height, width = struct.unpack_from(">HH", data, offset + 3)
+            return width, height
+        offset += length
+    return None
+
+def inspect_texture(path, label):
+    data = path.read_bytes()
+    dims = png_dimensions(data) or jpeg_dimensions(data)
+    if dims is None: raise GlbContractError(f"{label} must be a valid PNG or JPEG image")
+    width, height = dims
+    if width <= 0 or height <= 0: raise GlbContractError(f"{label} has invalid dimensions")
+    if max(width, height) > MAX_TEXTURE_DIMENSION:
+        raise GlbContractError(f"{label} is {width}x{height}; maximum supported dimension is 2048px")
+    return {"width": width, "height": height, "sha256": hashlib.sha256(data).hexdigest(),
+            "mime_type": "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"}
+
+def asset_record(root, relative, label):
+    path, stored = safe_file(root, relative, label)
+    data = path.read_bytes()
+    return {"path": stored, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+
+def build_manifest(input_path, output_path):
+    input_path = input_path.resolve()
+    root = input_path.parent
+    try: source = json.loads(input_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GlbContractError(f"Cannot read input JSON: {exc}") from exc
+    if not isinstance(source, dict) or source.get("format") != INPUT_FORMAT:
+        raise GlbContractError(f"Input format must be {INPUT_FORMAT}")
+    items = source.get("variants")
+    if not isinstance(items, list): raise GlbContractError("variants must be an array")
+    by_id = {}
+    for item in items:
+        if not isinstance(item, dict): raise GlbContractError("Each variant must be an object")
+        key = item.get("id")
+        if key not in VARIANTS or key in by_id:
+            raise GlbContractError("Provide one unique female and one unique male entry")
+        by_id[key] = item
+    if set(by_id) != set(VARIANTS): raise GlbContractError("Bundle requires female and male variants")
+    records = []
+    for variant_id in VARIANTS:
+        item = by_id[variant_id]
+        glb_path, glb_rel = safe_file(root, item.get("glb"), f"{variant_id}.glb")
+        doc, chunks = read_glb(glb_path)
+        binary = get_binary(doc, chunks)
+        extras = doc.get("asset", {}).get("extras", {})
+        topology_id, topology_version = extras.get("uvwSourceTopology"), extras.get("uvwSourceTopologyVersion")
+        count = extras.get("uvwSourceVertexCount")
+        if not isinstance(topology_id, str) or not topology_id.strip():
+            raise GlbContractError(f"{variant_id} GLB missing uvwSourceTopology metadata")
+        if not isinstance(topology_version, str) or not topology_version.strip():
+            raise GlbContractError(f"{variant_id} GLB missing uvwSourceTopologyVersion metadata")
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+            raise GlbContractError(f"{variant_id} GLB has invalid uvwSourceVertexCount")
+        primitive_count = validate(doc, binary, count)
+        skinned_nodes = validate_skin_contract(doc, binary)
+        skin = {}
+        for zone in ("head_skin", "body_skin"):
+            path, stored = safe_file(root, item.get(zone), f"{variant_id}.{zone}")
+            record = inspect_texture(path, f"{variant_id}.{zone}")
+            record["path"] = stored
+            skin[zone] = record
+        records.append({
+            "id": variant_id, "display_name": str(item.get("display_name") or variant_id.title()),
+            "topology": {"id": topology_id, "version": topology_version, "source_vertex_count": count},
+            "glb": asset_record(root, glb_rel, f"{variant_id}.glb"), "skin": skin,
+            "validation": {"source_topology_primitives": primitive_count, "skinned_mesh_nodes": skinned_nodes},
+        })
+    manifest = {"format": OUTPUT_FORMAT, "version": 1, "texture_max_dimension": MAX_TEXTURE_DIMENSION,
+                "texture_layout": "separate-head-and-body", "variants": records}
+    output_path = output_path.resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    fd, temporary = tempfile.mkstemp(prefix=output_path.name + ".", suffix=".tmp", dir=str(output_path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(payload); stream.flush(); os.fsync(stream.fileno())
+        json.loads(Path(temporary).read_text(encoding="utf-8"))
+        os.replace(temporary, output_path)
+    except Exception:
+        try: os.unlink(temporary)
+        except OSError: pass
+        raise
+    return manifest
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    output = args.output or args.input.with_name("uvw_mpfb2_body_bundle.json")
+    try: manifest = build_manifest(args.input, output)
+    except (GlbContractError, OSError, ValueError) as exc:
+        print(f"UVW_BUNDLE_ERROR: {exc}", file=sys.stderr); return 2
+    print(f"UVW_BUNDLE_OK variants=2 textures=4 output={output.resolve()}")
+    return 0
+
+if __name__ == "__main__": raise SystemExit(main())

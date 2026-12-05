@@ -1,0 +1,23 @@
+from __future__ import annotations
+import struct, tempfile, unittest
+from pathlib import Path
+from build_mpfb2_body_bundle import GlbContractError, jpeg_dimensions, png_dimensions, inspect_texture
+
+class TextureContractTests(unittest.TestCase):
+    def inspect_bytes(self, data):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "texture.bin"; path.write_bytes(data)
+            return inspect_texture(path, "fixture")
+    def test_png_dimensions(self):
+        data = b"\x89PNG\r\n\x1a\n" + b"\0"*4 + b"IHDR" + struct.pack(">II",1024,2048)
+        self.assertEqual(png_dimensions(data), (1024,2048))
+    def test_jpeg_dimensions(self):
+        data = b"\xff\xd8\xff\xc0" + struct.pack(">H",17) + bytes([8]) + struct.pack(">HH",768,1024) + bytes([3]) + b"\x01\x11\0\x02\x11\0\x03\x11\0"
+        self.assertEqual(jpeg_dimensions(data), (1024,768))
+    def test_rejects_oversized_texture(self):
+        data = b"\x89PNG\r\n\x1a\n" + b"\0"*4 + b"IHDR" + struct.pack(">II",4096,2048)
+        with self.assertRaisesRegex(GlbContractError, "maximum supported dimension"): self.inspect_bytes(data)
+    def test_rejects_unknown_format(self):
+        with self.assertRaisesRegex(GlbContractError, "PNG or JPEG"): self.inspect_bytes(b"not an image")
+
+if __name__ == "__main__": unittest.main()
