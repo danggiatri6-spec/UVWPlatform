@@ -28,6 +28,9 @@ rewrites the actual four-byte payload values to UNSIGNED_INT (5125), updates
 accessor metadata, and validates the rewritten GLB. Fractional, non-finite,
 out-of-range, sparse, or shared-with-other-semantics source accessors fail
 closed; it never changes componentType without converting the underlying bytes.
+For the in-place FLOAT conversion, the source accessor must also have a dedicated
+bufferView; shared bufferViews are rejected to prevent accidental mutation of
+another vertex attribute.
 
 The exporter also includes each selected mesh's referenced Armature modifier
 object (and Armature parent), preventing skin and joint data from being silently
