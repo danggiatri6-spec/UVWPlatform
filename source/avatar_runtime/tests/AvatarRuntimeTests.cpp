@@ -1111,6 +1111,30 @@ TEST_CASE("SkinPackage preserves explicit UV channel while legacy packages retai
 }
 
 
+TEST_CASE("SkinPackage parser rejects trailing data, duplicate zones and empty texture references", "[runtime][skin_package][validation]") {
+    std::string error;
+    SkinPackageManifest parsed;
+    const std::string valid = R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+
+    REQUIRE_FALSE(parseSkinPackageJson(valid + " garbage", parsed, &error));
+    REQUIRE(error.find("trailing data") != std::string::npos);
+
+    const std::string duplicateZone =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png"},"HeadSkin":{"baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateZone, parsed, &error));
+    REQUIRE(error.find("duplicate HeadSkin") != std::string::npos);
+
+    const std::string duplicateZones =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png"}},"zones":{"BodySkin":{"baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateZones, parsed, &error));
+    REQUIRE(error.find("duplicate zones") != std::string::npos);
+
+    const std::string emptyTexture =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":""}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(emptyTexture, parsed, &error));
+    REQUIRE(error.find("baseColorUri") != std::string::npos);
+}
+
 TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed triangle", "[runtime][clothing][morph]") {
     auto asset = makeSharedTestAsset();
     MorphTargetData tilt;
