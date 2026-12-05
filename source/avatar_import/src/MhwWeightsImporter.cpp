@@ -380,13 +380,19 @@ bool MhwWeightsImporter::applyOverrides(
         for (const auto& influence : influences) {
             if (influence.jointIndex < 0 ||
                 static_cast<std::size_t>(influence.jointIndex) >= skeleton.jointCount() ||
-                !std::isfinite(influence.weight) || influence.weight < 0.0f) {
+                !std::isfinite(influence.weight) ||
+                (!inOutSkinning.allowSignedWeights && influence.weight < 0.0f)) {
                 return fail("MHW result contains an invalid UVW joint influence.");
             }
             totalWeight += influence.weight;
         }
-        if (!std::isfinite(totalWeight) || totalWeight <= 1.0e-8f) {
+        if (!std::isfinite(totalWeight) || std::abs(totalWeight) <= 1.0e-8f) {
             return fail("MHW result contains a zero-total-weight garment vertex.");
+        }
+        // Match the runtime LBS contract: preserve relative group weights but
+        // store a normalized algebraic sum, including signed MHCLO extrapolation.
+        for (auto& influence : const_cast<std::vector<uvw::asset::SkinInfluence>&>(influences)) {
+            influence.weight /= totalWeight;
         }
     }
 
@@ -394,6 +400,7 @@ bool MhwWeightsImporter::applyOverrides(
     result.meshIndex = inOutSkinning.meshIndex;
     result.resourceId = inOutSkinning.resourceId;
     result.inverseBindMatrices = inOutSkinning.inverseBindMatrices;
+    result.allowSignedWeights = inOutSkinning.allowSignedWeights;
     result.extensions = inOutSkinning.extensions;
     for (auto& influences : perVertex) {
         std::sort(influences.begin(), influences.end(),

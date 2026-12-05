@@ -22,7 +22,8 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
     const bool nativeTopologyMismatch = !fit.targetTopologyId.empty() && fit.targetTopologyId != asset.nativeManifest.topologyStandard;
     const bool sourceTopologyMismatch = !fit.targetSourceTopologyId.empty() &&
         (fit.targetSourceTopologyId != bodyMesh.sourceTopologyId ||
-         (!fit.targetSourceTopologyVersion.empty() && fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion));
+         fit.targetSourceTopologyVersion.empty() ||
+         fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion);
     if (nativeTopologyMismatch || sourceTopologyMismatch ||
         ((!fit.targetTopologyId.empty() || !fit.targetSourceTopologyId.empty()) &&
          (fit.targetVertexCount != bodyMesh.vertexCount() || fit.targetIndexCount != bodyMesh.indices.size() ||

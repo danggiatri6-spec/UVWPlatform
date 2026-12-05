@@ -730,8 +730,9 @@ TEST_CASE("MHW custom garment weights replace matching interpolated bone groups"
     REQUIRE(skin.vertexInfluences(1).size() == 2);
     REQUIRE(skin.vertexInfluences(2).size() == 1);
     REQUIRE(skin.vertexInfluences(0)[0].jointIndex == hips);
-    REQUIRE_THAT(skin.vertexInfluences(0)[1].weight, WithinAbs(0.8f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.25f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(0)[1].weight, WithinAbs(0.8f / 1.3f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.25f / 0.75f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(2)[0].weight, WithinAbs(1.0f, 1e-5f));
     REQUIRE(skin.vertexInfluences(2)[0].jointIndex == hips);
 
     const std::string laterRigSpecificLayer = R"({
@@ -745,8 +746,35 @@ TEST_CASE("MHW custom garment weights replace matching interpolated bone groups"
     REQUIRE(skin.vertexInfluences(0).size() == 1);
     REQUIRE(skin.vertexInfluences(1).size() == 2);
     REQUIRE(skin.vertexInfluences(2).size() == 2);
-    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.9f, 1e-5f));
-    REQUIRE_THAT(skin.vertexInfluences(2)[1].weight, WithinAbs(0.3f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(1.0f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(1)[1].weight, WithinAbs(0.9f / 1.4f, 1e-5f));
+    REQUIRE_THAT(skin.vertexInfluences(2)[1].weight, WithinAbs(0.3f / 0.8f, 1e-5f));
+}
+
+
+
+TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affine weights", "[mhw][clothing][signed]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    const auto arm = skeleton.addJoint("LeftUpperArm", hips, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    REQUIRE(canonical.bind(CanonicalBones::LeftUpperArm, arm));
+
+    SkinningData skin;
+    skin.meshIndex = 0;
+    skin.allowSignedWeights = true;
+    const std::array<SkinInfluence, 2> initial{{{hips, -0.2f}, {arm, 1.2f}}};
+    skin.addVertexInfluences(initial);
+    const std::string mhw = R"({"weights":{"LeftUpperArm":[[0,0.5]]}})";
+    std::string error;
+    REQUIRE(MhwWeightsImporter::applyOverrides(mhw, 1, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE(skin.allowSignedWeights);
+    const auto influences = skin.vertexInfluences(0);
+    REQUIRE(influences.size() == 2);
+    REQUIRE_THAT(influences[0].weight, WithinAbs(-2.0f / 3.0f, 1e-5f));
+    REQUIRE_THAT(influences[1].weight, WithinAbs(5.0f / 3.0f, 1e-5f));
+    REQUIRE_THAT(influences[0].weight + influences[1].weight, WithinAbs(1.0f, 1e-5f));
 }
 
 TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clothing]") {
@@ -1062,6 +1090,7 @@ TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed
     MeshData splitBody;
     splitBody.name = "SplitBody";
     splitBody.sourceTopologyId = "hm08";
+    splitBody.sourceTopologyVersion = "1.0";
     splitBody.sourceVertexCount = 13;
     splitBody.sourceVertexIndices = {10, 11, 12, 10};
     splitBody.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};

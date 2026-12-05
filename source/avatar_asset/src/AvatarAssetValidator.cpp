@@ -495,7 +495,8 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 hfg.targetTopologyId != asset.nativeManifest.topologyStandard;
             const bool sourceTopologyMismatch = !hfg.targetSourceTopologyId.empty() &&
                 (hfg.targetSourceTopologyId != targetMesh.sourceTopologyId ||
-                 (!hfg.targetSourceTopologyVersion.empty() && hfg.targetSourceTopologyVersion != targetMesh.sourceTopologyVersion));
+                 hfg.targetSourceTopologyVersion.empty() ||
+                 hfg.targetSourceTopologyVersion != targetMesh.sourceTopologyVersion);
             if (nativeTopologyMismatch || sourceTopologyMismatch ||
                 ((!hfg.targetTopologyId.empty() || !hfg.targetSourceTopologyId.empty()) &&
                  (hfg.targetVertexCount != targetMesh.vertexCount() || hfg.targetIndexCount != targetMesh.indices.size() ||
@@ -519,7 +520,8 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 fit.targetTopologyId != asset.nativeManifest.topologyStandard;
             const bool sourceTopologyMismatch = !fit.targetSourceTopologyId.empty() &&
                 (fit.targetSourceTopologyId != bodyMesh.sourceTopologyId ||
-                 (!fit.targetSourceTopologyVersion.empty() && fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion));
+                 fit.targetSourceTopologyVersion.empty() ||
+                 fit.targetSourceTopologyVersion != bodyMesh.sourceTopologyVersion);
             if (nativeTopologyMismatch || sourceTopologyMismatch ||
                 ((!fit.targetTopologyId.empty() || !fit.targetSourceTopologyId.empty()) &&
                  (fit.targetVertexCount != bodyMesh.vertexCount() || fit.targetIndexCount != bodyMesh.indices.size() ||

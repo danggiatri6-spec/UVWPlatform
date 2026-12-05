@@ -17,7 +17,8 @@ bool isValidHiddenFaceGroup(
     if (!group.targetTopologyId.empty() && group.targetTopologyId != asset.nativeManifest.topologyStandard) return false;
     if (!group.targetSourceTopologyId.empty() &&
         (group.targetSourceTopologyId != mesh.sourceTopologyId ||
-         (!group.targetSourceTopologyVersion.empty() && group.targetSourceTopologyVersion != mesh.sourceTopologyVersion))) return false;
+         group.targetSourceTopologyVersion.empty() ||
+         group.targetSourceTopologyVersion != mesh.sourceTopologyVersion)) return false;
     const std::uint64_t end = static_cast<std::uint64_t>(group.firstIndex) + group.indexCount;
     return group.targetVertexCount == mesh.vertexCount() &&
         group.targetIndexCount == mesh.indices.size() &&
