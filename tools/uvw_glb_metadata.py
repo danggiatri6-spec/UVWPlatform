@@ -173,6 +173,12 @@ def validate_skin_contract(doc, binary):
     nodes = doc.get("nodes", [])
     meshes = doc.get("meshes", [])
     accessors = doc.get("accessors", [])
+    source_mesh_indices = {
+        mesh_index for mesh_index, mesh in enumerate(meshes)
+        if any(ATTRIBUTE in primitive.get("attributes", {})
+               for primitive in mesh.get("primitives", []))
+    }
+    skinned_mesh_indices = set()
     skinned_mesh_nodes = []
     for node_index, node in enumerate(nodes):
         if "mesh" not in node:
@@ -228,8 +234,15 @@ def validate_skin_contract(doc, binary):
             if int(ja.get("count", 0)) != int(accessors[position_index].get("count", -1)):
                 raise GlbContractError("Skinning attribute count != POSITION count")
         skinned_mesh_nodes.append(node_index)
+        skinned_mesh_indices.add(mesh_index)
     if not skinned_mesh_nodes:
         raise GlbContractError("No mesh node references a glTF skin")
+    missing_skin = source_mesh_indices - skinned_mesh_indices
+    if missing_skin:
+        raise GlbContractError(
+            "Source-topology meshes are not attached to a glTF skin: "
+            + ", ".join(str(index) for index in sorted(missing_skin))
+        )
     return len(skinned_mesh_nodes)
 
 
