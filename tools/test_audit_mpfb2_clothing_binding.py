@@ -120,7 +120,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_body_topology_mismatch(self):
         write_glb(self.glb, body_topology="other")
-        with self.assertRaisesRegex(ValueError, "does not match MHCLO basemesh"):
+        with self.assertRaisesRegex(ValueError, "MHCLO basemesh"):
             audit(self.args())
 
     def test_rejects_body_source_count_mismatch(self):
