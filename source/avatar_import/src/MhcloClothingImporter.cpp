@@ -253,8 +253,12 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             continue;
         }
 
-        // MPFB recognizes name even when it appears between vertex records.
-        if (words[0] == "name") continue;
+        // MPFB recognizes material and vertex-bone-weight declarations before
+        // processing the active section, so these lines never terminate it.
+        if (words[0] == "material" || words[0].starts_with("vertexboneweights")) continue;
+        // A name declaration is metadata only outside a vertex/delete section.
+        // Inside a section it is the first non-numeric terminator and is discarded.
+        if (section == ParseSection::None && words[0] == "name") continue;
         if (section == ParseSection::None && words[0] == "uuid") {
             if (words.size() != 2 || words[1].empty() || !mhcloUuid.empty()) {
                 return fail("MHCLO uuid declaration must contain one non-empty value and appear only once.");
@@ -320,12 +324,20 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             }
             continue;
         }
-        if (section == ParseSection::Vertices &&
-            (words[0] == "material" || words[0].starts_with("vertexboneweights"))) continue;
-
         if (section == ParseSection::None) {
             if (words[0] == "verts") {
-                if (words.size() < 2) return fail("MHCLO line " + std::to_string(lineNumber) + ": 'verts' requires an argument.");
+                if (words.size() < 2) {
+                    return fail("MHCLO line " + std::to_string(lineNumber) + ": 'verts' requires an integer argument.");
+                }
+                // The integer is a reserved starting-index field. MPFB2 parses
+                // it but currently ignores it and always numbers fit rows from 0.
+                std::int64_t ignoredStartIndex = 0;
+                const auto parsedStart = std::from_chars(
+                    words[1].data(), words[1].data() + words[1].size(), ignoredStartIndex);
+                if (parsedStart.ec != std::errc{} ||
+                    parsedStart.ptr != words[1].data() + words[1].size()) {
+                    return fail("MHCLO line " + std::to_string(lineNumber) + ": invalid verts argument.");
+                }
                 section = ParseSection::Vertices;
                 sawVertices = true;
                 continue;
