@@ -8,7 +8,7 @@ This directory contains the versioned Overte host-side integration overlay and t
 - Required commit: `3b8f0feff1ef95a14d8d18030dee7601826138ba`
 - Host patches, applied in order:
   1. `patches/0001-inmemory-geometry-entrypoint.patch`
-  2. `patches/0002-static-avatar-hfm-adapter-target.patch` (also adds the EntityTree target under `libraries/entities`)
+  2. `patches/0002-static-avatar-hfm-adapter-target.patch` (also adds the EntityTree target under `libraries/entities` and the Player/Avatar resolver source to Interface)
 
 The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
@@ -38,17 +38,17 @@ The second patch adds an optional `uvw::overte_avatar_adapter` CMake target. Con
 cmake -S "K:\UVW\reference\overte" -B "<existing-overte-build-dir>" -DUVW_SOURCE_ROOT="K:\UVW"
 ```
 
-Then build the integration target together with the host libraries:
+Then build the integration targets together with the host libraries:
 
 ```powershell
-cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter model-networking render-utils
+cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter uvw_overte_entity_tree_adapter interface model-networking render-utils
 ```
 
 The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It publicly links to Overte's existing `model-baker`, `model-networking` and `render-utils` targets so consumers of the adapter also receive the HFM, ModelCache, Model and Scene interfaces. If the configured Overte build does not expose these targets at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
 
 ## UVW world entity lifecycle adapter
 
-The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte's `entities` target is defined. Its source is:
+The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte's `entities` target is defined. This target includes `OvertePlayerSessionRegistry.cpp` so the same identity bridge tested by standalone CI is present in the host integration. Its source is:
 
 - `include/uvw/overte/OverteEntityTreeAdapter.hpp`
 - `src/OverteEntityTreeAdapter.cpp`
@@ -64,6 +64,18 @@ cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte
 ```
 
 This target is compiled against the real Qt-backed Overte `entities` library, not the standalone UVW CI. The standalone Ubuntu/Windows workspace tests cover the Qt-free coordinate and UUID primitives; a successful host build and a live EntityTree create/update/delete test are still required before calling this end-to-end integration verified.
+
+## Player ↔ AvatarManager session resolver
+
+The Interface overlay compiles `src/OverteAvatarSessionResolver.cpp` into the existing `interface` executable. Its public header is `include/uvw/overte/OverteAvatarSessionResolver.hpp`.
+
+- `resolvePlayer()` looks up the current session in `OvertePlayerSessionRegistry`, then calls the existing `AvatarManager::getAvatarBySessionID()`.
+- `resolveSession()` converts the 16 RFC 4122 bytes to `QUuid` and performs the same native lookup.
+- `localAvatar()` returns `AvatarManager::getMyAvatar()` directly.
+- All calls reject access from outside `AvatarManager::thread()`.
+- The resolver is read-only: AvatarManager/AvatarHashMap/AvatarMixer continue to own avatar creation, replication, updates, and removal.
+
+A null session UUID is rejected for remote lookups because the registry reserves it as the local/self sentinel. The resolver returns an empty pointer when the PlayerId is unbound, the remote Avatar is not currently present, or the call is made from the wrong thread. This is a presentation lookup only; UVW Region Authority remains authoritative for gameplay state.
 
 ## Region-local coordinate boundary
 

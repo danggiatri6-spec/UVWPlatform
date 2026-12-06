@@ -54,7 +54,7 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
 --- a/libraries/entities/CMakeLists.txt
 +++ b/libraries/entities/CMakeLists.txt
-@@ -17,6 +17,41 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
+@@ -17,6 +17,42 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
  include_hifi_library_headers(procedural)
  link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
 +
@@ -72,7 +72,8 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 +    add_library(uvw_overte_entity_tree_adapter STATIC
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteRegionCoordinates.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityId.cpp"
-+        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeAdapter.cpp")
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeAdapter.cpp"
+        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerSessionRegistry.cpp")
 +    add_library(uvw::overte_entity_tree_adapter ALIAS uvw_overte_entity_tree_adapter)
 +    target_compile_features(uvw_overte_entity_tree_adapter PUBLIC cxx_std_20)
 +    set_target_properties(uvw_overte_entity_tree_adapter PROPERTIES
