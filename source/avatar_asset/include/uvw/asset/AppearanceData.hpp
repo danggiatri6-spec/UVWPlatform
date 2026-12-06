@@ -55,7 +55,7 @@ struct ClothingVertexFit {
     glm::vec3 normalOffset{0.0f, 0.0f, 0.0f};
     // Optional UVW-authored offset along the current deformed surface normal.
     float normalOffsetDistance = 0.0f;
-    // .mhclo's 3D offset encoded in the base triangle's tangent/bitangent/normal frame.
+    // Optional local surface-frame offset for authored fits; MHCLO source offsets are retained separately in object space.
     glm::vec3 surfaceFrameOffset{0.0f, 0.0f, 0.0f};
     bool hasSurfaceFrameOffset = false;
     glm::vec3 mhcloSourceOffset{0.0f};
