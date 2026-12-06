@@ -7,6 +7,10 @@ if(NOT TARGET uvw::avatar_runtime)
     add_subdirectory(../../source/avatar_runtime avatar_runtime)
 endif()
 
+if(NOT TARGET uvw::world_core)
+    add_subdirectory(../../source/world_core world_core)
+endif()
+
 add_library(uvw_overte_pose_bridge STATIC
     src/OvertePoseBridge.cpp
 )
@@ -49,4 +53,26 @@ if(UVW_OVERTE_POSE_BRIDGE_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_overte_adapter_tests COMMAND uvw_overte_adapter_tests)
+endif()
+
+add_library(uvw_overte_world_adapter STATIC
+    src/OverteRegionCoordinates.cpp
+)
+add_library(uvw::overte_world_adapter ALIAS uvw_overte_world_adapter)
+target_compile_features(uvw_overte_world_adapter PUBLIC cxx_std_20)
+target_include_directories(uvw_overte_world_adapter
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_link_libraries(uvw_overte_world_adapter PUBLIC uvw::world_core)
+if(MSVC)
+    target_compile_options(uvw_overte_world_adapter PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(uvw_overte_world_adapter PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(UVW_OVERTE_POSE_BRIDGE_BUILD_TESTS)
+    add_executable(uvw_overte_world_adapter_tests tests/OverteRegionCoordinatesTests.cpp)
+    target_link_libraries(uvw_overte_world_adapter_tests
+        PRIVATE uvw::overte_world_adapter Catch2::Catch2WithMain)
+    target_compile_features(uvw_overte_world_adapter_tests PRIVATE cxx_std_20)
+    add_test(NAME uvw_overte_world_adapter_tests COMMAND uvw_overte_world_adapter_tests)
 endif()
