@@ -440,7 +440,9 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             auto& target = fit.mhcloScaleReferences[axis];
             if (!resolveSourceVertex(source.v0, target.bodyVertexIndices[0]) || !resolveSourceVertex(source.v1, target.bodyVertexIndices[1])) return fail("MHCLO scale reference points to an unmapped body vertex.");
             target.referenceDistance = source.distance;
-            target.coordinateAxis = static_cast<std::uint8_t>(axis);
+            // MHCLO records are named in Blender XYZ, while the imported MakeHuman
+            // mesh basis is XZY relative to Blender: Y/Z are exchanged.
+            target.coordinateAxis = static_cast<std::uint8_t>(axis == 1u ? 2u : (axis == 2u ? 1u : 0u));
         }
         fit.hasMhcloScaleReferences = true;
     }
