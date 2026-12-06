@@ -108,6 +108,16 @@ bool OverteEntityTreeAdapter::validateDescriptor(
         return false;
     }
 
+    // EntityItemProperties::setPosition clamps to +/- HALF_TREE_SCALE.
+    // Reject out-of-tree bounds here rather than silently accepting a clamped pose.
+    const float halfExtent = static_cast<float>(HALF_TREE_SCALE);
+    if (std::abs(converted->x) + dimensions.x * 0.5f > halfExtent ||
+        std::abs(converted->y) + dimensions.y * 0.5f > halfExtent ||
+        std::abs(converted->z) + dimensions.z * 0.5f > halfExtent) {
+        setError(errorOut, "Entity bounds exceed Overte's finite EntityTree coordinate extent.");
+        return false;
+    }
+
     localPosition = *converted;
     return true;
 }
