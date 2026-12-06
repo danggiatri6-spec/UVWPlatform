@@ -1,6 +1,9 @@
 #include <uvw/overte/OverteRegionCoordinates.hpp>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <glm/geometric.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -17,9 +20,9 @@ TEST_CASE("Overte region coordinates preserve local offsets at huge world cells"
 
     const auto local = toOverteLocalPosition(position, origin, 512.0);
     REQUIRE(local.has_value());
-    REQUIRE(local->x == Approx(144.0f));
-    REQUIRE(local->y == Approx(10.0f));
-    REQUIRE(local->z == Approx(12.0f));
+    REQUIRE(local->x == Catch::Approx(144.0f));
+    REQUIRE(local->y == Catch::Approx(10.0f));
+    REQUIRE(local->z == Catch::Approx(12.0f));
 
     const auto world = fromOverteLocalPosition(*local, origin);
     REQUIRE(world.has_value());
@@ -37,7 +40,7 @@ TEST_CASE("Overte region conversion rejects positions outside the region bound")
 
 TEST_CASE("Overte region conversion enforces the requested float precision budget") {
     const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
-    const WorldPosition position{{0, 0, 0}, {100000.0, 0.0, 0.0}};
+    const WorldPosition position{{0, 0, 0}, {100000.1, 0.0, 0.0}};
 
     REQUIRE_FALSE(toOverteLocalPosition(position, origin, 200000.0, 0.001).has_value());
     REQUIRE(toOverteLocalPosition(position, origin, 200000.0, 1.0).has_value());
