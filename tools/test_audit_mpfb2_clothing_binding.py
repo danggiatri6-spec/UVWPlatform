@@ -11,7 +11,8 @@ from audit_mpfb2_clothing_binding import audit
 from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
 
-def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3, body_primitive_count=1):
+def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3,
+              body_primitive_count=1, body_source_ids=(0, 1, 2), body_indices=(0, 1, 2)):
     binary = bytearray()
     views, accessors = [], []
 
@@ -31,8 +32,10 @@ def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=
         ("Shirt", "shirt-v1", clothing_count),
     ):
         position = append(struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0), 5126, "VEC3", 3)
-        source = append(struct.pack("<3H", 0, 1, 2), 5123, "SCALAR", 3)
-        indices = append(struct.pack("<3H", 0, 1, 2), 5123, "SCALAR", 3)
+        source_values = body_source_ids if name == "BodyMat" else (0, 1, 2)
+        index_values = body_indices if name == "BodyMat" else (0, 1, 2)
+        source = append(struct.pack("<3H", *source_values), 5123, "SCALAR", 3)
+        indices = append(struct.pack("<3H", *index_values), 5123, "SCALAR", 3)
         contract = {"uvwSourceTopology": topology, "uvwSourceTopologyVersion": "v1",
                     "uvwSourceVertexCount": source_count}
         primitive = {"attributes": {"POSITION": position, "_UVW_SOURCE_VERTEX_ID": source},
@@ -125,6 +128,46 @@ class ClothingBindingAuditTests(unittest.TestCase):
         report = audit(args)
         self.assertEqual(report["glb_mesh_indices"], {"body": 0, "clothing": 1})
         self.assertEqual(report["glb_primitive_indices"], {"body": 1, "clothing": 0})
+
+    def test_accepts_weighted_fits_and_delete_vertex_ranges(self):
+        rows = "0 1 2 0.2 0.3 0.5 0 0 0\\n" * 3
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 3\\n" + rows + "delete_verts\\n0 - 2\\n",
+            encoding="utf-8",
+        )
+        report = audit(self.args())
+        self.assertEqual(report["mhclo"]["fit_record_count"], 3)
+        self.assertEqual(report["mhclo"]["delete_vertex_count"], 3)
+
+    def test_rejects_malformed_weighted_body_reference(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 3\\n"
+            "0 nope 2 0.2 0.3 0.5 0 0 0\\n1\\n2\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "malformed weighted fit"):
+            audit(self.args())
+
+    def test_rejects_malformed_delete_vertex_list(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 3\\n0\\n1\\n2\\n"
+            "delete_verts\\n0 nope\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "malformed delete_verts list"):
+            audit(self.args())
+
+    def test_rejects_body_reference_missing_from_selected_render_mesh(self):
+        write_glb(self.glb, body_source_ids=(0, 1, 1))
+        with self.assertRaisesRegex(ValueError, "not mapped by the selected Viewer body mesh"):
+            audit(self.args())
+
+    def test_rejects_weighted_fit_without_matching_body_triangle(self):
+        write_glb(self.glb, body_indices=(0, 1, 1))
+        rows = "0 1 2 0.2 0.3 0.5 0 0 0\\n" * 3
+        self.mhclo.write_text("basemesh hm08\\nverts 3\\n" + rows, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "do not identify one unique triangle"):
+            audit(self.args())
 
 
 if __name__ == "__main__":
