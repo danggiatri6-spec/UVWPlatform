@@ -144,6 +144,10 @@ bool OverteEntityTreeAdapter::upsert(
         setError(errorOut, "Managed EntityTree entity type cannot be changed by upsert.");
         return false;
     }
+    if (existing && existing->getLocked()) {
+        setError(errorOut, "Managed EntityTree entity is locked and cannot be updated by this adapter.");
+        return false;
+    }
 
     EntityItemProperties properties;
     properties.setPosition(localPosition);
