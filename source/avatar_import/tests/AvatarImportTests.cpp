@@ -602,6 +602,36 @@ TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric wei
 }
 
 
+TEST_CASE("MHCLO delete_verts uses conservative adjacent-face masking", "[mhclo][clothing][mask]") {
+    AvatarAsset asset;
+    asset.identity.avatarUuid = "00000000-0000-4000-8000-0000000000c3";
+    asset.identity.schemaVersion = "1.0.0";
+    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
+
+    MeshData body;
+    body.name = "Body";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}};
+    body.indices = {0,1,2, 2,1,3};
+    body.submeshes = {SubmeshRange{0,6,0}};
+    body.recomputeBoundingBox();
+    MeshData clothing;
+    clothing.name = "Jacket";
+    clothing.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}};
+    clothing.indices = {0,1,2, 2,1,3};
+    clothing.submeshes = {SubmeshRange{0,6,0}};
+    clothing.recomputeBoundingBox();
+    asset.meshes = {body, clothing};
+
+    const std::string mhclo = "verts 0\n0\n1\n2\n3\n\ndelete_verts\n0 - 2\n";
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "jacket_boundary", entry, &error));
+    // Vertices 1 and 2 also touch the partially covered second triangle.
+    // MPFB2 removes them from the whole delete group, leaving no fully hidden face.
+    REQUIRE(entry.hiddenFaceGroups.empty());
+}
+
 TEST_CASE("AvatarAssetBuilder integrates MHCLO fit, interpolated weights and Body Mask", "[mhclo][builder]") {
     AvatarAssetBuilder builder;
     AssetIdentity identity;
