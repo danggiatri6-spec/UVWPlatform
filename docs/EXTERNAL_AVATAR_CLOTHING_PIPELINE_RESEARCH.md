@@ -63,6 +63,8 @@ The VertexMatch authoring path tries several strategies:
 
 MeshCrossRef precomputes vertex coordinates, KD trees, faces, face medians/normals, adjacency, and vertex-group membership. This is substantially more robust than blindly selecting the nearest three body vertices.
 
+There are important upstream limitations, so this is a strategy reference rather than a component to port blindly: the current SIMPLE_FACE code leaves its normal-angle check as TODO; EXTENDED_FACE currently assigns an angle of 0.0 and therefore does not yet perform the documented normal-angle rejection; and the legacy barycentric bake divides by its triangle determinant without an explicit degeneracy guard. UVW's authoring implementation should improve these points with a real closest-point/plane projection, non-degenerate triangle checks, normal alignment limits, and explicit bounds for extrapolated weights.
+
 **UVW recommendation:** build a Blender-side MHCLO authoring utility that reuses the MPFB2 matching concepts and produces the same MHCLO rows. Do not try to make the runtime importer infer clothing correspondence. Authoring should fail on ambiguous topology/part membership rather than silently generate a bad garment binding.
 
 ### 1.6 MHCLO parser compatibility finding and UVW correction
