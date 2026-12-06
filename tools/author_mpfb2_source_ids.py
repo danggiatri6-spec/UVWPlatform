@@ -8,6 +8,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from uvw_source_vertex_map import (  # noqa: E402
     SourceVertexMapError, build_source_vertex_map, read_obj_positions,
+    transform_source_positions,
 )
 
 ATTRIBUTE = "_UVW_SOURCE_VERTEX_ID"
@@ -20,6 +21,7 @@ def main():
     parser.add_argument("--topology-id", required=True)
     parser.add_argument("--topology-version", required=True)
     parser.add_argument("--tolerance", type=float, default=1e-6)
+    parser.add_argument("--source-to-mesh", type=float, nargs=16, metavar=("M00","M01","M02","M03","M10","M11","M12","M13","M20","M21","M22","M23","M30","M31","M32","M33"), help="Optional row-major affine 4x4 matrix mapping OBJ coordinates into Blender mesh-local coordinates")
     args = parser.parse_args(argv)
 
     obj = bpy.data.objects.get(args.object)
@@ -35,6 +37,8 @@ def main():
         raise SourceVertexMapError("Topology ID and version must be non-empty")
 
     source_positions = read_obj_positions(args.source_obj)
+    if args.source_to_mesh is not None:
+        source_positions = transform_source_positions(source_positions, args.source_to_mesh)
     if len(source_positions) > 0x7FFFFFFF:
         raise SourceVertexMapError("Blender POINT-domain INT cannot represent this source vertex count")
     target_positions = [tuple(vertex.co) for vertex in obj.data.vertices]
