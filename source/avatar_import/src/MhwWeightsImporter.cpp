@@ -295,6 +295,21 @@ uvw::avatar::JointIndex resolveJoint(
     return uvw::avatar::kInvalidJointIndex;
 }
 
+bool hasValidCsrLayout(const uvw::asset::SkinningData& skinning, std::size_t meshVertexCount) {
+    const auto& offsets = skinning.vertexInfluenceOffsets;
+    if (offsets.size() != meshVertexCount + 1 || offsets.empty() ||
+        offsets.front() != 0 || offsets.back() != skinning.influences.size()) {
+        return false;
+    }
+    for (std::size_t vertex = 0; vertex < meshVertexCount; ++vertex) {
+        if (offsets[vertex] > offsets[vertex + 1] ||
+            offsets[vertex + 1] > skinning.influences.size()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool MhwWeightsImporter::applyOverrides(
@@ -310,10 +325,11 @@ bool MhwWeightsImporter::applyOverrides(
         return false;
     };
 
-    if (meshVertexCount == 0 ||
-        inOutSkinning.vertexCount() != meshVertexCount ||
-        inOutSkinning.vertexInfluenceOffsets.size() != meshVertexCount + 1) {
+    if (meshVertexCount == 0 || inOutSkinning.vertexCount() != meshVertexCount) {
         return fail("MHW target SkinningData does not match the clothing mesh vertex count.");
+    }
+    if (!hasValidCsrLayout(inOutSkinning, meshVertexCount)) {
+        return fail("MHW target SkinningData has malformed CSR influence offsets.");
     }
 
     std::vector<WeightGroup> groups;
@@ -414,9 +430,11 @@ bool MhwWeightsImporter::normalizeFinalWeights(
         if (errorOut) *errorOut = std::move(message);
         return false;
     };
-    if (meshVertexCount == 0 || inOutSkinning.vertexCount() != meshVertexCount ||
-        inOutSkinning.vertexInfluenceOffsets.size() != meshVertexCount + 1) {
+    if (meshVertexCount == 0 || inOutSkinning.vertexCount() != meshVertexCount) {
         return fail("MHW final normalization target does not match the garment mesh vertex count.");
+    }
+    if (!hasValidCsrLayout(inOutSkinning, meshVertexCount)) {
+        return fail("MHW final normalization target has malformed CSR influence offsets.");
     }
     std::vector<std::vector<uvw::asset::SkinInfluence>> perVertex(meshVertexCount);
     for (std::size_t vertex = 0; vertex < meshVertexCount; ++vertex) {
