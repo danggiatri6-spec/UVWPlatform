@@ -84,6 +84,8 @@ def _parse_mhclo(path, body_source_count):
     section = None
     with Path(path).open("r", encoding="utf-8", errors="strict") as stream:
         for line_number, line in enumerate(stream, 1):
+            if line.lstrip().startswith("#"):
+                continue
             words = line.split("#", 1)[0].split()
             if not words:
                 section = None
@@ -163,8 +165,21 @@ def audit(args):
     binary = get_binary(doc, chunks)
     meshes = doc.get("meshes", [])
     # The UVW importer emits one runtime MeshData per glTF primitive.
-    runtime_meshes = [(mi, pi, primitive) for mi, mesh in enumerate(meshes)
-                      for pi, primitive in enumerate(mesh.get("primitives", []))]
+    runtime_meshes = []
+    accessors = doc.get("accessors", [])
+    for mesh_index, mesh in enumerate(meshes):
+        for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+            attrs = primitive.get("attributes", {})
+            if not isinstance(attrs, dict) or "POSITION" not in attrs:
+                continue
+            position_index = int(attrs["POSITION"])
+            if position_index < 0 or position_index >= len(accessors):
+                continue
+            position = accessors[position_index]
+            if (position.get("type") != "VEC3" or position.get("componentType") != 5126
+                    or int(position.get("count", 0)) <= 0):
+                continue
+            runtime_meshes.append((mesh_index, primitive_index, primitive))
     if args.body_mesh_index >= len(runtime_meshes) or args.clothing_mesh_index >= len(runtime_meshes):
         raise GlbContractError(
             f"Viewer mesh index outside imported primitive range [0, {len(runtime_meshes)})"
@@ -199,9 +214,14 @@ def audit(args):
         )
     body_primitives = _primitive_source_ids(doc, binary, body_mesh, body_glb_mesh_index, body_contract)
     clothing_primitives = _primitive_source_ids(doc, binary, clothing_mesh, clothing_glb_mesh_index, clothing_contract)
-    nodes = [{"node_index": ni, "name": str(node.get("name", "")), "skin": node.get("skin")}
+    nodes = [{"node_index": ni, "name": str(node.get("name", "")), "mesh_index": node.get("mesh"),
+              "skin": node.get("skin")}
              for ni, node in enumerate(doc.get("nodes", []))
              if node.get("mesh") in (body_glb_mesh_index, clothing_glb_mesh_index)]
+    for mesh_index, label in ((body_glb_mesh_index, "body"), (clothing_glb_mesh_index, "clothing")):
+        attached = [node for node in nodes if node["mesh_index"] == mesh_index]
+        if not attached or any(node["skin"] is None for node in attached):
+            raise GlbContractError(f"Selected {label} GLB mesh must be attached to a node with a glTF skin")
     report = {
         "format": "uvw-mpfb2-clothing-source-audit-v1",
         "status": "PASS",
