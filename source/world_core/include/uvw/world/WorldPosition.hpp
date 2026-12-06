@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <compare>
 #include <cstdint>
 #include <optional>
 
