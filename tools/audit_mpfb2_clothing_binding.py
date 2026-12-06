@@ -161,7 +161,8 @@ def _parse_mhclo(path, body_source_count):
         for line_number, line in enumerate(stream, 1):
             if line.lstrip().startswith("#"):
                 continue
-            words = line.split("#", 1)[0].split()
+            # Match the runtime tokenizer: only full-line comments are skipped.
+            words = line.split()
             if not words:
                 section = None
                 continue
