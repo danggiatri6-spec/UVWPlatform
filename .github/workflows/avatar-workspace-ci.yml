@@ -35,6 +35,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate portable CMake presets
+        run: cmake --list-presets -S source
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -52,6 +54,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate portable CMake presets
+        run: cmake --list-presets -S source
       - name: Install vcpkg dependencies
         uses: lukka/run-vcpkg@v11
         with:
