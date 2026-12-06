@@ -1,6 +1,7 @@
 #include <uvw/overte/OverteRegionCoordinates.hpp>
 
 #include <cmath>
+#include <glm/geometric.hpp>
 
 namespace uvw::overte {
 
