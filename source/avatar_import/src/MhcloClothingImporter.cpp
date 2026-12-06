@@ -60,33 +60,6 @@ struct SourceTriangleKeyHash {
     }
 };
 
-bool encodeSurfaceFrameOffset(
-    const uvw::asset::MeshData& body,
-    const std::uint32_t indices[3],
-    const glm::vec3& sourceOffset,
-    glm::vec3& encoded) {
-    if (isZeroOffset(sourceOffset)) {
-        encoded = glm::vec3{0.0f};
-        return true;
-    }
-    const glm::vec3& p0 = body.positions[indices[0]];
-    const glm::vec3& p1 = body.positions[indices[1]];
-    const glm::vec3& p2 = body.positions[indices[2]];
-    const glm::vec3 edge = p1 - p0;
-    const glm::vec3 cross = glm::cross(edge, p2 - p0);
-    const float edgeLength = glm::length(edge);
-    const float crossLength = glm::length(cross);
-    if (edgeLength <= 1e-8f || crossLength <= 1e-8f) return false;
-    const glm::vec3 tangent = edge / edgeLength;
-    const glm::vec3 normal = cross / crossLength;
-    const glm::vec3 bitangent = glm::cross(normal, tangent);
-    encoded = glm::vec3{
-        glm::dot(sourceOffset, tangent),
-        glm::dot(sourceOffset, bitangent),
-        glm::dot(sourceOffset, normal),
-    };
-    return true;
-}
 
 } // namespace
 
@@ -346,12 +319,6 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                 }
                 fit.mhcloSourceOffset = rawOffset;
                 fit.hasMhcloSourceOffset = !isZeroOffset(rawOffset);
-                if (!isZeroOffset(rawOffset)) {
-                    if (!encodeSurfaceFrameOffset(bodyMesh, fit.bodyVertexIndices, rawOffset, fit.surfaceFrameOffset)) {
-                        return fail("MHCLO line " + std::to_string(lineNumber) + ": cannot encode offset on a degenerate body triangle.");
-                    }
-                    fit.hasSurfaceFrameOffset = true;
-                }
             }
             sourceVertexFits.push_back(fit);
             continue;
