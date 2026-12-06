@@ -13,6 +13,7 @@ from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
 def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3,
               body_primitive_count=1, body_source_ids=(0, 1, 2), body_indices=(0, 1, 2),
+              body_positions=((0, 0, 0), (1, 0, 0), (0, 1, 0)),
               skip_first_body_primitive=False):
     binary = bytearray()
     views, accessors = [], []
@@ -32,7 +33,9 @@ def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=
         ("BodyMat", body_topology, body_count),
         ("Shirt", "shirt-v1", clothing_count),
     ):
-        position = append(struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0), 5126, "VEC3", 3)
+        position_values = body_positions if name == "BodyMat" else ((0, 0, 1), (1, 0, 1), (0, 1, 1))
+        position_payload = tuple(value for point in position_values for value in point)
+        position = append(struct.pack("<9f", *position_payload), 5126, "VEC3", 3)
         source_values = body_source_ids if name == "BodyMat" else (0, 1, 2)
         index_values = body_indices if name == "BodyMat" else (0, 1, 2)
         source = append(struct.pack("<3H", *source_values), 5123, "SCALAR", 3)
@@ -193,6 +196,15 @@ class ClothingBindingAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "exceeds the maximum source ID"):
+            audit(self.args())
+
+    def test_rejects_body_seam_duplicates_with_inconsistent_positions(self):
+        write_glb(self.glb, body_source_ids=(0, 1, 1))
+        self.mhclo.write_text(
+            "basemesh hm08\nverts 3\n0\n1\n1\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "inconsistent positions"):
             audit(self.args())
 
 
