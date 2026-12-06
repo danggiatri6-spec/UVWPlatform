@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <type_traits>
 
 #include <glm/gtc/constants.hpp>
@@ -603,6 +604,41 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     // Vertex 1 is midpoint of body v0 (0,0,0) and v1 (1,0,0) -> x = 0.5, z = 0.07
     REQUIRE_THAT(fittedPos[1].x, WithinAbs(0.5f, 1e-5f));
     REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
+}
+
+TEST_CASE("ClothingFitEvaluator preserves caller output when a fit fails", "[runtime][clothing][regression]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes.push_back(makeTriMesh("JacketMesh"));
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 2;
+    fit.bodyMeshIndex = 0;
+    fit.vertexFits = {
+        ClothingVertexFit{{0, 1, 2}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.02f}},
+    };
+
+    MeshMorphDeltaBuffer bodyDeltas;
+    bodyDeltas.positionDeltas.resize(3);
+    const glm::vec3 sentinel{9.0f, 8.0f, 7.0f};
+    std::vector<glm::vec3> output{sentinel};
+
+    // A late non-finite offset must not expose the earlier vertices already evaluated.
+    fit.vertexFits[1].normalOffset.x = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 1);
+    REQUIRE(output[0] == sentinel);
+
+    fit.vertexFits[1].normalOffset = {0.0f, 0.0f, 0.02f};
+    fit.vertexFits[1].bodyVertexIndices[2] = 99;
+    REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 1);
+    REQUIRE(output[0] == sentinel);
+
+    fit.vertexFits[1].bodyVertexIndices[2] = 2;
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 3);
 }
 
 TEST_CASE("18. FacialAnimator blink, EyeGaze clamping, LipSync Visemes, and Jaw/Eye bone driving", "[runtime][facial]") {
