@@ -60,7 +60,7 @@ IDs before an asset can become a ready runtime instance.
 
 A `HiddenFaceGroup` is accepted only when either its UVW native topology ID or imported source topology ID/version matches the target mesh, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
 
-RuntimeAppearanceState keeps each visible item's validated groups independently and rebuilds per-mesh triangle masks by bitwise OR. Toggling one garment removes only its contribution; overlapping masks from other visible garments remain active. The shared AvatarAsset remains immutable.
+RuntimeAppearanceState keeps each visible item's validated groups independently and rebuilds per-mesh triangle masks by bitwise OR. The mask is a derived union, not a reference-counted accumulator: duplicate or overlapping groups produce the same hidden result, and every visibility change clears and rebuilds the union from currently visible items. Toggling one garment therefore removes only its contribution; overlapping masks from other visible garments remain active. Repeated hide/show transitions must not leave stale mask bits. Garment mesh visibility is evaluated separately as the OR of all owning appearance items' visibility, so a shared mesh remains visible while any owner is visible. The shared AvatarAsset remains immutable.
 
 The Viewer skips masked body triangles and skips meshes owned exclusively by hidden appearance items. The importer/authoring pipeline must populate each garment item's `meshIndices`.
 
