@@ -301,6 +301,7 @@ bool preserveUnmappedGroups(
     const std::vector<WeightGroup>& groups,
     uvw::asset::AssetExtensions& extensions,
     std::string& error) {
+    if (groups.empty()) return true;
     using namespace uvw::asset;
     ExtensionValue::Object root;
     if (const auto existing = extensions.find(std::string(kMhwExtensionKey)); existing != extensions.end()) {
