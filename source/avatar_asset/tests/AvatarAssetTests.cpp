@@ -372,6 +372,24 @@ TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[ass
     asset.appearance.entries.push_back(jacket);
     REQUIRE(AvatarAssetValidator::validate(asset).valid);
 
+    auto& storedFit = asset.appearance.entries[0].clothingFits[0];
+    storedFit.hasMhcloScaleReferences = true;
+    storedFit.mhcloScaleReferences[0] = ClothingAxisScaleReference{{0, 1}, 1.0f, 0u};
+    storedFit.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 2}, 1.0f, 1u};
+    storedFit.mhcloScaleReferences[2] = ClothingAxisScaleReference{{1, 2}, 1.0f, 2u};
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    storedFit.mhcloScaleReferences[2].coordinateAxis = 1u;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[2].coordinateAxis = 2u;
+    storedFit.mhcloScaleReferences[1].bodyVertexIndices[1] = 99u;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[1].bodyVertexIndices[1] = 2u;
+    storedFit.mhcloScaleReferences[0].referenceDistance = 0.0f;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[0].referenceDistance = 1.0f;
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
     // Unnormalized barycentric weights must fail
     asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
