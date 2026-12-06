@@ -93,8 +93,14 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             const glm::vec3 bitangent = glm::cross(normal, tangent);
             glm::vec3 frameOffset = vf.surfaceFrameOffset;
             if (fit.hasMhcloScaleReferences && vf.hasMhcloSourceOffset) {
+                const glm::vec3 baseTangent = baseEdge / baseEdgeLength;
+                const glm::vec3 baseNormal = baseCross / baseNormalLength;
+                const glm::vec3 baseBitangent = glm::cross(baseNormal, baseTangent);
                 const glm::vec3 scaledOffset = vf.mhcloSourceOffset * axisScale;
-                frameOffset = glm::vec3{glm::dot(scaledOffset, tangent), glm::dot(scaledOffset, bitangent), glm::dot(scaledOffset, normal)};
+                frameOffset = glm::vec3{
+                    glm::dot(scaledOffset, baseTangent),
+                    glm::dot(scaledOffset, baseBitangent),
+                    glm::dot(scaledOffset, baseNormal)};
             }
             dynamicOffset += tangent * frameOffset.x + bitangent * frameOffset.y + normal * frameOffset.z;
         }
