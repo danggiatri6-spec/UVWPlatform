@@ -1,6 +1,6 @@
 #include <uvw/overte/OverteAvatarSessionResolver.hpp>
 
-#include "avatar/AvatarManager.h"
+#include "AvatarManager.h"
 
 #include <QByteArray>
 #include <QThread>
