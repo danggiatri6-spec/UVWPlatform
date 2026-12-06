@@ -502,6 +502,10 @@ TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body
     // Imported MPFB2 assets use source topology identity; no NativeMakeHuman manifest is required.
     MeshData body;
     body.name = "BaseBody";
+    body.sourceTopologyId = "makehuman-hm08-v1";
+    body.sourceTopologyVersion = "1.0";
+    body.sourceVertexCount = 3;
+    body.sourceVertexIndices = {0, 1, 2};
     body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
     body.indices = {0,1,2};
     body.submeshes = {SubmeshRange{0,3,0}};
@@ -525,6 +529,7 @@ TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body
     asset.skinning.push_back(bodySkinning);
 
     const std::string mhclo = R"(name jacket
+basemesh makehuman-hm08-v1
 x_scale 0 1 1.0
 y_scale 0 2 1.0
 z_scale 1 2 1.0
@@ -539,13 +544,15 @@ delete_verts
     AppearanceEntry entry;
     SkinningData clothingSkinning;
     std::string error;
-    REQUIRE(MhcloClothingImporter::buildAppearanceEntry(
-        mhclo, asset, 1, 0, "jacket_01", entry, &error, &clothingSkinning));
+    const bool builtEntry = MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "jacket_01", entry, &error, &clothingSkinning);
+    INFO("MHCLO error: " << error);
+    REQUIRE(builtEntry);
     REQUIRE(entry.itemId == "jacket_01");
     REQUIRE(entry.meshIndices == std::vector<std::uint32_t>{1});
     REQUIRE(entry.clothingFits.size() == 1);
     REQUIRE(entry.clothingFits[0].vertexFits.size() == 3);
-    REQUIRE(entry.clothingFits[0].targetTopologyId == "makehuman-hm08-v1");
+    REQUIRE(entry.clothingFits[0].targetSourceTopologyId == "makehuman-hm08-v1");
     REQUIRE(entry.clothingFits[0].targetTopologyFingerprint == asset.meshes[0].topologyFingerprint());
     REQUIRE(clothingSkinning.meshIndex == 1);
     REQUIRE(clothingSkinning.vertexCount() == 3);
@@ -1266,6 +1273,12 @@ TEST_CASE("MHCLO companion resource paths cannot escape their owning directories
         }
 
         AvatarAssetBuilder builder;
+        AssetIdentity identity;
+        identity.avatarUuid = "00000000-0000-4000-8000-0000000000d2";
+        builder.setIdentity(identity);
+        NativeAvatarManifest manifest;
+        manifest.topologyStandard = "makehuman-hm08-v1";
+        builder.setNativeManifest(manifest);
         MaterialData bodyMaterial;
         bodyMaterial.name = "Body";
         builder.addMaterial(bodyMaterial);
@@ -1274,6 +1287,7 @@ TEST_CASE("MHCLO companion resource paths cannot escape their owning directories
         body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
         body.indices = {0,1,2};
         body.submeshes = {SubmeshRange{0,3,0}};
+        body.recomputeBoundingBox();
         builder.addMesh(body);
 
         std::uint32_t meshIndex = 77;
@@ -1601,9 +1615,8 @@ f 1/4 3/3 2/2
     const auto result = importer.importFromMemory(obj);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
-    REQUIRE(result.asset->meshes.size() == 2);
+    REQUIRE(result.asset->meshes.size() == 1);
     const auto& mesh = result.asset->meshes[0];
-    const auto& bodyMaterialMesh = result.asset->meshes[1];
     REQUIRE(mesh.vertexCount() == 4);
     REQUIRE(mesh.sourceVertexCount == 3);
     REQUIRE((mesh.sourceVertexIndices == std::vector<std::uint32_t>{0, 1, 2, 0}));
@@ -1828,4 +1841,47 @@ TEST_CASE("MHW import and normalization reject malformed skinning CSR without mu
     REQUIRE((skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2}));
     REQUIRE(skin.influences.size() == 1);
     REQUIRE_THAT(skin.influences[0].weight, WithinAbs(1.0f, 1e-6f));
+}
+
+TEST_CASE("MHW overrides expand source vertex weights to UV-split render vertices", "[mhw][clothing][topology]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    const auto spine = skeleton.addJoint("Spine", hips, Transform{{0, 0.2f, 0}});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    REQUIRE(canonical.bind(CanonicalBones::Spine, spine));
+
+    // 3 source vertices expanded to 4 render vertices where v0 and v3 share sourceId 0.
+    const std::vector<std::uint32_t> sourceVertexIndices = {0, 1, 2, 0};
+    SkinningData skin;
+    skin.meshIndex = 1;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const SkinInfluence inf[] = {{hips, 1.0f}};
+        skin.addVertexInfluences(inf);
+    }
+
+    const std::string mhw = R"({"weights":{"Hips":[[0,0.25],[2,1.0]],"Spine":[[0,0.75],[1,0.5]]}})";
+    MhwImportStats stats;
+    std::string error;
+    REQUIRE(MhwWeightsImporter::applyOverrides(
+        mhw, 4, skeleton, canonical, skin, &stats, &error, sourceVertexIndices));
+    REQUIRE(error.empty());
+    // Both render vertex 0 and its UV-seam duplicate render vertex 3 must receive source 0 weights.
+    for (const std::size_t rv : {std::size_t{0}, std::size_t{3}}) {
+        const auto inf = skin.vertexInfluences(rv);
+        REQUIRE(inf.size() == 2);
+        REQUIRE(inf[0].jointIndex == hips);
+        REQUIRE_THAT(inf[0].weight, WithinAbs(0.25f, 1e-6f));
+        REQUIRE(inf[1].jointIndex == spine);
+        REQUIRE_THAT(inf[1].weight, WithinAbs(0.75f, 1e-6f));
+    }
+    // Render vertex 2 (sourceId 2) retains its original Hips weight.
+    const auto inf2 = skin.vertexInfluences(2);
+    REQUIRE(inf2.size() == 1);
+    REQUIRE(inf2[0].jointIndex == hips);
+    REQUIRE_THAT(inf2[0].weight, WithinAbs(1.0f, 1e-6f));
+
+    // Out-of-range source vertex ID (> max sourceId) must still be rejected.
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Spine":[[3,0.5]]}})", 4, skeleton, canonical, skin, nullptr, &error, sourceVertexIndices));
 }

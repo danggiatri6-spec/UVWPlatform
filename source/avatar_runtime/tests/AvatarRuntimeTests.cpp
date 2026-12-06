@@ -633,6 +633,7 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 1}, 1.0f, 1u};
     scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{0, 2}, 1.0f, 2u};
     for (auto& vertexFit : scaleBinding.vertexFits) {
+        vertexFit.normalOffset = {0.0f, 0.0f, 0.0f};
         vertexFit.hasMhcloSourceOffset = true;
         vertexFit.mhcloSourceOffset = {0.1f, 0.2f, 0.3f};
     }

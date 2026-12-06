@@ -351,7 +351,8 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
         }
         if (!MhwWeightsImporter::applyOverrides(
                 layer, _asset->meshes[clothingMeshIndex].vertexCount(),
-                _asset->deformSkeleton, _asset->canonicalRig, clothingSkinning, nullptr, errorOut)) {
+                _asset->deformSkeleton, _asset->canonicalRig, clothingSkinning, nullptr, errorOut,
+                _asset->meshes[clothingMeshIndex].sourceVertexIndices)) {
             return false;
         }
     }

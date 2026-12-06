@@ -123,7 +123,7 @@ class ExportMetadataTests(unittest.TestCase):
 
     def test_rejects_count_mismatch(self):
         doc = {"meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_UVW_SOURCE_VERTEX_ID": 1}}]}],
-               "accessors": [{"count": 3}, {"bufferView": 0, "componentType": 5121,
+               "accessors": [{"count": 3, "componentType": 5126, "type": "VEC3"}, {"bufferView": 0, "componentType": 5121,
                "count": 4, "type": "SCALAR"}],
                "bufferViews": [{"byteOffset": 0, "byteLength": 4}]}
         with self.assertRaisesRegex(GlbContractError, "count"):

@@ -136,6 +136,8 @@
                     "indexCount": { "type": "integer", "minimum": 3 },
                     "maskTag": { "type": "string" },
                     "targetTopologyId": { "type": "string" },
+                    "targetSourceTopologyId": { "type": "string" },
+                    "targetSourceTopologyVersion": { "type": "string" },
                     "targetVertexCount": { "type": "integer", "minimum": 0 },
                     "targetIndexCount": { "type": "integer", "minimum": 0 },
                     "targetTopologyFingerprint": { "type": "integer", "minimum": 0 }

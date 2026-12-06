@@ -54,7 +54,7 @@ class TextureContractTests(unittest.TestCase):
     def test_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"bundle"; root.mkdir(); (Path(d)/"outside.txt").write_text("x")
-            with self.assertRaisesRegex(GlbContractError,"escapes bundle directory"): safe_file(root,"../outside.txt","fixture")
+            with self.assertRaisesRegex(GlbContractError,"remain inside the bundle directory"): safe_file(root,"../outside.txt","fixture")
 
 class BodyBundleIntegrationTests(unittest.TestCase):
     def make_input(self,root,*,male_category="Body",male_max=1.0,head_uv=0,include_metadata=True):

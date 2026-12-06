@@ -363,7 +363,8 @@ bool MhwWeightsImporter::applyOverrides(
     const uvw::avatar::CanonicalRigBinding& canonicalRig,
     uvw::asset::SkinningData& inOutSkinning,
     MhwImportStats* statsOut,
-    std::string* errorOut) {
+    std::string* errorOut,
+    std::span<const std::uint32_t> sourceVertexIndices) {
     const auto fail = [&](std::string message) {
         if (errorOut) *errorOut = std::move(message);
         return false;
@@ -374,6 +375,21 @@ bool MhwWeightsImporter::applyOverrides(
     }
     if (!hasValidCsrLayout(inOutSkinning, meshVertexCount)) {
         return fail("MHW target SkinningData has malformed CSR influence offsets.");
+    }
+    if (!sourceVertexIndices.empty() && sourceVertexIndices.size() != meshVertexCount) {
+        return fail("MHW target clothing sourceVertexIndices size does not match vertex count.");
+    }
+
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> sourceToRenderVertices;
+    std::size_t sourceVertexDomain = meshVertexCount;
+    if (!sourceVertexIndices.empty()) {
+        std::uint32_t maxSourceId = 0;
+        for (std::uint32_t rv = 0; rv < meshVertexCount; ++rv) {
+            const std::uint32_t sv = sourceVertexIndices[rv];
+            sourceToRenderVertices[sv].push_back(rv);
+            maxSourceId = std::max(maxSourceId, sv);
+        }
+        sourceVertexDomain = static_cast<std::size_t>(maxSourceId) + 1u;
     }
 
     std::vector<WeightGroup> groups;
@@ -393,7 +409,8 @@ bool MhwWeightsImporter::applyOverrides(
     std::unordered_map<uvw::avatar::JointIndex, std::unordered_map<std::uint32_t, float>> weightsByJoint;
     for (const auto& group : groups) {
         for (const auto& entry : group.entries) {
-            if (entry.vertex >= meshVertexCount) {
+            if (entry.vertex >= sourceVertexDomain ||
+                (!sourceVertexIndices.empty() && !sourceToRenderVertices.contains(entry.vertex))) {
                 return fail("MHW vertex index exceeds the clothing mesh vertex count.");
             }
         }
@@ -432,8 +449,15 @@ bool MhwWeightsImporter::applyOverrides(
         }
         for (const auto& [vertex, weight] : jointWeights) {
             if (weight <= 0.0f) continue;
-            perVertex[vertex].push_back({joint, weight});
-            ++stats.assignedVertices;
+            if (sourceVertexIndices.empty()) {
+                perVertex[vertex].push_back({joint, weight});
+                ++stats.assignedVertices;
+            } else {
+                for (const std::uint32_t renderVertex : sourceToRenderVertices[vertex]) {
+                    perVertex[renderVertex].push_back({joint, weight});
+                    ++stats.assignedVertices;
+                }
+            }
         }
     }
 
