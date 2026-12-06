@@ -455,6 +455,11 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                     return fail("MHCLO body SkinningData has malformed CSR offsets.");
                 }
             }
+            for (const auto& influence : bodyInfluences) {
+                if (!std::isfinite(influence.weight)) {
+                    return fail("MHCLO body SkinningData contains a non-finite influence.");
+                }
+            }
             for (const auto& [sourceId, renderVertices] : sourceToBodyVertices) {
                 if (renderVertices.size() < 2u) continue;
                 const auto sortedInfluences = [&](std::uint32_t vertex) {
