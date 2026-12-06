@@ -60,6 +60,24 @@ If the attribute is absent, UVW does not infer correspondence from vertex counts
 The repository now includes tools/export_mpfb2_glb.py and tools/uvw_glb_metadata.py. The Blender script initializes a POINT-domain integer source-ID attribute from mesh vertex indices only for a single authoritative mesh without topology-changing modifiers. Multiple selected objects must already carry a shared source-ID namespace. After export, the GLB postprocessor validates every primitive attribute against POSITION, checks unsigned component type, normalization, count, and source-ID range, then injects the three metadata values into asset, mesh, and primitive extras. It reopens and validates the rewritten GLB before reporting success. A real production MPFB2 export and UVW importer round-trip are still required; pure Python tests do not prove Blender exporter compatibility.
 
 
+### Existing GLB clothing binding preflight
+
+The Viewer path that binds an MHCLO sidecar to meshes already present in a GLB
+requires exact source correspondence on **both** selected meshes:
+
+- Body mesh: source topology ID/version, exact source vertex count, and one
+  `_UVW_SOURCE_VERTEX_ID` for every imported render vertex.
+- Clothing mesh: the same metadata shape, with IDs referring to the MHCLO
+  companion OBJ's source clothing vertex domain.
+
+The body map resolves MHCLO's body triangle and delete-vertex references. The
+clothing map expands source-ordered MHCLO fit records onto render vertices
+created by UV/normal seam splitting. A matching render-vertex count or an
+assumed exporter ordering is not sufficient. Missing metadata is rejected
+before sidecar loading or appearance mutation. The lower-level importer retains
+its identity-index path for explicitly constructed in-memory assets and legacy
+tests; the GLB file-binding entry point does not use that fallback.
+
 ## Signed MHCLO skinning weights
 
 MHCLO barycentric coordinates may be signed because they can extrapolate beyond a source triangle. Interpolating the source vertices' joint weights with those coordinates is an affine operation; the resulting per-joint coefficients can also be negative or exceed 1 while their algebraic sum remains 1.
