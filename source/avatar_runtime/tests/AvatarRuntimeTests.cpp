@@ -635,7 +635,6 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     for (auto& vertexFit : scaleBinding.vertexFits) {
         vertexFit.hasMhcloSourceOffset = true;
         vertexFit.mhcloSourceOffset = {0.1f, 0.2f, 0.3f};
-        vertexFit.hasSurfaceFrameOffset = true;
     }
     MeshMorphDeltaBuffer noBodyMorph;
     noBodyMorph.positionDeltas.assign(asset->meshes[0].vertexCount(), glm::vec3{0.0f});
