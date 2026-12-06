@@ -54,7 +54,7 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
 --- a/libraries/entities/CMakeLists.txt
 +++ b/libraries/entities/CMakeLists.txt
-@@ -19,1 +19,36 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
+@@ -18,1 +18,36 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
  link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
 +
 +# Optional UVW EntityTree lifecycle adapter. Defined here, after the entities
