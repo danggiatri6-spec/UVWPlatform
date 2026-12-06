@@ -1,6 +1,7 @@
 #include "uvw/runtime/avatar/ClothingFitEvaluator.hpp"
 
 #include <cmath>
+#include <cstdint>
 
 namespace uvw::runtime::avatar {
 
