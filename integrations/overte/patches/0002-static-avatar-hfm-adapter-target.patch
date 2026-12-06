@@ -96,3 +96,22 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
  if (WIN32)
    add_compile_definitions(_USE_MATH_DEFINES)
  endif()
+
+
+diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
+--- a/interface/CMakeLists.txt
++++ b/interface/CMakeLists.txt
+@@ -230,2 +230,14 @@ include_hifi_library_headers(entities)
+ include_hifi_library_headers(render-utils)
++
++# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
++# local/remote Avatar lifecycles; UVW contributes only identity lookup glue.
++if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
++    target_sources(${TARGET_NAME} PRIVATE
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerSessionRegistry.cpp"
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerAvatarResolver.cpp")
++    target_include_directories(${TARGET_NAME} PRIVATE
++        "${UVW_SOURCE_ROOT}/integrations/overte/include")
++endif()
+ 
+ # include the binary directory of render-utils for shader includes
