@@ -1,0 +1,96 @@
+#include <uvw/world/WorldEntityId.hpp>
+#include <uvw/world/WorldPosition.hpp>
+#include <uvw/world/WorldTransform.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <limits>
+#include <unordered_set>
+
+using namespace uvw::world;
+
+TEST_CASE("WorldEntityId is stable, comparable, and hashable") {
+    const WorldEntityId a{0x1234, 0x5678};
+    const WorldEntityId b{0x1234, 0x5678};
+    const WorldEntityId c{0x1234, 0x5679};
+
+    REQUIRE(a);
+    REQUIRE(a == b);
+    REQUIRE(a != c);
+    REQUIRE(WorldEntityId{}.isNull());
+
+    std::unordered_set<WorldEntityId, WorldEntityIdHash> ids;
+    ids.insert(a);
+    ids.insert(b);
+    ids.insert(c);
+    REQUIRE(ids.size() == 2);
+}
+
+TEST_CASE("WorldPosition normalizes positive and negative cell crossings") {
+    WorldPosition p{{0, 0, 0}, {128.0, -128.0, 384.25}};
+    REQUIRE(p.normalize());
+    REQUIRE(p.cell == WorldCell{1, 0, 2});
+    REQUIRE(p.offset.x == -128.0);
+    REQUIRE(p.offset.y == -128.0);
+    REQUIRE(p.offset.z == -127.75);
+    REQUIRE(p.isCanonical());
+
+    REQUIRE(p.addDelta({-256.0, 300.0, -0.25}));
+    REQUIRE(p.cell == WorldCell{0, 1, 2});
+    REQUIRE(p.offset.x == -128.0);
+    REQUIRE(p.offset.y == -84.0);
+    REQUIRE(p.offset.z == -128.0);
+    REQUIRE(p.isCanonical());
+}
+
+TEST_CASE("WorldPosition relative conversion is origin-relative and bounded") {
+    WorldPosition origin{{1000000, -1000000, 2}, {12.0, 4.0, -8.0}};
+    WorldPosition p = origin;
+    REQUIRE(p.addDelta({12.5, -5.0, 20.0}));
+
+    const auto relative = p.relativeTo(origin, 100.0);
+    REQUIRE(relative.has_value());
+    REQUIRE(relative->x == 12.5);
+    REQUIRE(relative->y == -5.0);
+    REQUIRE(relative->z == 20.0);
+    REQUIRE_FALSE(p.relativeTo(origin, 10.0).has_value());
+}
+
+TEST_CASE("WorldPosition rejects non-finite input and integer overflow transactionally") {
+    WorldPosition invalid{{0, 0, 0}, {std::numeric_limits<double>::infinity(), 0.0, 0.0}};
+    const auto before = invalid;
+    REQUIRE_FALSE(invalid.normalize());
+    REQUIRE(invalid.cell == before.cell);
+    REQUIRE(std::isinf(invalid.offset.x));
+
+    WorldPosition overflow{{std::numeric_limits<std::int64_t>::max(), 0, 0},
+                           {WorldPosition::HalfCellSize, 0.0, 0.0}};
+    const auto overflowBefore = overflow;
+    REQUIRE_FALSE(overflow.normalize());
+    REQUIRE(overflow.cell == overflowBefore.cell);
+    REQUIRE(overflow.offset == overflowBefore.offset);
+
+    WorldPosition valid{};
+    REQUIRE_FALSE(valid.addDelta({std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0}));
+    REQUIRE(valid.cell == WorldCell{0, 0, 0});
+    REQUIRE(valid.offset == glm::dvec3(0.0));
+}
+
+TEST_CASE("WorldTransform validates normalized rotation and non-zero finite scale") {
+    WorldTransform t;
+    REQUIRE(t.isValid());
+
+    t.rotation = glm::dquat(2.0, 0.0, 0.0, 0.0);
+    REQUIRE_FALSE(t.isValid());
+    REQUIRE(t.normalizeRotation());
+    REQUIRE(t.isValid());
+
+    t.scale.x = 0.0;
+    REQUIRE_FALSE(t.isValid());
+    t.scale.x = std::numeric_limits<double>::quiet_NaN();
+    REQUIRE_FALSE(t.isValid());
+
+    t.scale = {-1.0, 1.0, 1.0};
+    REQUIRE(t.isValid());
+}
