@@ -44,21 +44,23 @@ def _mesh_contract(mesh, mesh_index):
 
 def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
     accessors = doc.get("accessors", [])
-    result = []
+    result = {}
     for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
         attrs = primitive.get("attributes", {})
-        if "POSITION" not in attrs or ATTRIBUTE not in attrs:
-            raise GlbContractError(f"GLB mesh {mesh_index} primitive {primitive_index} lacks POSITION/source IDs")
-        pos_index = int(attrs["POSITION"])
-        if pos_index < 0 or pos_index >= len(accessors):
-            raise GlbContractError("Invalid POSITION accessor")
-        pos = accessors[pos_index]
-        if (pos.get("componentType") != 5126 or pos.get("type") != "VEC3"
-                or pos.get("normalized", False)):
-            raise GlbContractError("POSITION must be non-normalized FLOAT VEC3")
+        if not isinstance(attrs, dict) or "POSITION" not in attrs:
+            continue
+        try:
+            position_count = _read_position_count(doc, binary, int(attrs["POSITION"]))
+        except (GlbContractError, ValueError, TypeError):
+            # GlbVrmImporter skips primitives whose POSITION accessor cannot be resolved.
+            continue
+        if ATTRIBUTE not in attrs:
+            raise GlbContractError(
+                f"Importable GLB mesh {mesh_index} primitive {primitive_index} lacks source IDs"
+            )
         component, count, stride, start = resolve_source_accessor(
             doc, binary, int(attrs[ATTRIBUTE]))
-        if count != int(pos.get("count", -1)):
+        if count != position_count:
             raise GlbContractError(
                 f"GLB mesh {mesh_index} primitive {primitive_index} source-ID count differs from POSITION"
             )
@@ -69,14 +71,14 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
             raise GlbContractError(
                 f"GLB mesh {mesh_index} primitive {primitive_index} source ID {invalid} is outside its topology domain"
             )
-        result.append({"primitive_index": primitive_index, "render_vertex_count": count,
-                       "source_id_min": min(values), "source_id_max": max(values),
-                       "unique_source_ids": len(set(values)), "_source_ids": values})
+        result[primitive_index] = {
+            "primitive_index": primitive_index, "render_vertex_count": count,
+            "source_id_min": min(values), "source_id_max": max(values),
+            "unique_source_ids": len(set(values)), "_source_ids": values,
+        }
     if not result:
-        raise GlbContractError(f"GLB mesh {mesh_index} has no primitives")
+        raise GlbContractError(f"GLB mesh {mesh_index} has no importable primitives with source IDs")
     return result
-
-
 
 def _read_position_count(doc, binary, accessor_index):
     accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
@@ -283,6 +285,8 @@ def audit(args):
     body_primitives = _primitive_source_ids(doc, binary, body_mesh, body_glb_mesh_index, body_contract)
     clothing_primitives = _primitive_source_ids(doc, binary, clothing_mesh, clothing_glb_mesh_index, clothing_contract)
     selected_body_primitive = runtime_meshes[args.body_mesh_index][2]
+    if body_primitive_index not in body_primitives or clothing_primitive_index not in clothing_primitives:
+        raise GlbContractError("Selected Viewer primitive does not carry an importable source-ID mapping")
     selected_body_ids = body_primitives[body_primitive_index]["_source_ids"]
     unique_triangles, ambiguous_triangles = _body_triangle_source_keys(
         doc, binary, selected_body_primitive, selected_body_ids)
@@ -299,7 +303,7 @@ def audit(args):
                 raise GlbContractError(
                     f"MHCLO line {fit['line']}: weighted body references do not identify one unique triangle in the selected Viewer body mesh"
                 )
-    for primitive in body_primitives + clothing_primitives:
+    for primitive in list(body_primitives.values()) + list(clothing_primitives.values()):
         primitive.pop("_source_ids", None)
     mhclo.pop("fit_records", None)
     nodes = [{"node_index": ni, "name": str(node.get("name", "")), "mesh_index": node.get("mesh"),
@@ -321,10 +325,10 @@ def audit(args):
         "glb_primitive_indices": {"body": body_primitive_index, "clothing": clothing_primitive_index},
         "body": {"source_obj": str(Path(args.body_source_obj).resolve()),
                  "raw_source_vertex_count": len(body_obj), "topology": body_contract,
-                 "primitives": body_primitives, "materials": _materials_for_mesh(doc, body_mesh, body_glb_mesh_index)},
+                 "primitives": [body_primitives[i] for i in sorted(body_primitives)], "materials": _materials_for_mesh(doc, body_mesh, body_glb_mesh_index)},
         "clothing": {"source_obj": str(Path(args.garment_source_obj).resolve()),
                      "raw_source_vertex_count": len(garment_obj), "topology": clothing_contract,
-                     "primitives": clothing_primitives, "materials": _materials_for_mesh(doc, clothing_mesh, clothing_glb_mesh_index)},
+                     "primitives": [clothing_primitives[i] for i in sorted(clothing_primitives)], "materials": _materials_for_mesh(doc, clothing_mesh, clothing_glb_mesh_index)},
         "mhclo": {"path": str(Path(args.mhclo).resolve()), **mhclo},
         "nodes": nodes,
         "notes": [
