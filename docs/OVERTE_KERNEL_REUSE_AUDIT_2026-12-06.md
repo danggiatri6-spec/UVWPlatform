@@ -74,6 +74,15 @@ UVW 应继续以 Overte 作为第一阶段桌面 Viewer 和现有虚拟世界客
 
 ---
 
+### 2.3 已实现的 UVW / Overte 边界适配基础
+
+本次源码审计后，UVW 已在 `integrations/overte` 增加两项不依赖 Qt 的可测试适配：
+
+- `OverteRegionCoordinates`：将 UVW 大世界坐标转换为指定 Region Origin 下的 Overte `glm::vec3`，并显式检查 Region 距离、canonical 表示和 float 精度误差预算；支持反向恢复到 `WorldPosition`。
+- `OverteEntityId`：将 `WorldEntityId.high/low` 按 RFC 4122 网络字节序映射到 16 字节 UUID 数据，并支持往返转换。
+
+这两项是数据边界适配，不是 EntityTree 插入、场景加载或真实 Overte Host 集成。当前没有持久化 ID 注册表，也没有证明 live EntityTree 中的对象生命周期已接通。
+
 ### 2.4 EntityTree 生命周期连接实现进展
 
 基于固定版本 `EntityTree.h/.cpp` 的真实接口，已增加 Qt/Overte Host 专用目标 `uvw::overte_entity_tree_adapter`：
@@ -88,15 +97,6 @@ UVW 应继续以 Overte 作为第一阶段桌面 Viewer 和现有虚拟世界客
 该目标已加入固定 Overte 补丁 `0002`，并在 `libraries/entities/CMakeLists.txt` 中、Overte `entities` 目标定义后创建，以避免在 `model-networking` 目标定义阶段提前链接尚未定义的实体库。
 
 **验收边界：** 该 Qt-backed Host 目标尚未在真实 Overte 构建中编译，尚无 live EntityTree create/update/delete 测试。独立 UVW CI 只验证 Qt-free 坐标与 ID 适配器，不能替代 Overte Host 验收。适配器目前以单 Region、单拥有线程和进程内 ownership tracking 为前提；没有跨线程调度、持久化 ownership registry 或跨 Region 迁移。
-
-### 2.3 已实现的 UVW / Overte 边界适配基础
-
-本次源码审计后，UVW 已在 `integrations/overte` 增加两项不依赖 Qt 的可测试适配：
-
-- `OverteRegionCoordinates`：将 UVW 大世界坐标转换为指定 Region Origin 下的 Overte `glm::vec3`，并显式检查 Region 距离、canonical 表示和 float 精度误差预算；支持反向恢复到 `WorldPosition`。
-- `OverteEntityId`：将 `WorldEntityId.high/low` 按 RFC 4122 网络字节序映射到 16 字节 UUID 数据，并支持往返转换。
-
-这两项是数据边界适配，不是 EntityTree 插入、场景加载或真实 Overte Host 集成。当前没有持久化 ID 注册表，也没有证明 live EntityTree 中的对象生命周期已接通。
 
 ## 3. EntityServer：它不是完整的权威游戏模拟服务器
 
