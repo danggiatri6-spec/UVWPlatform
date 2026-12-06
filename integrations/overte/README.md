@@ -8,7 +8,7 @@ This directory contains the versioned Overte host-side integration overlay and t
 - Required commit: `3b8f0feff1ef95a14d8d18030dee7601826138ba`
 - Host patches, applied in order:
   1. `patches/0001-inmemory-geometry-entrypoint.patch`
-  2. `patches/0002-static-avatar-hfm-adapter-target.patch`
+  2. `patches/0002-static-avatar-hfm-adapter-target.patch` (also adds the EntityTree target under `libraries/entities`)
 
 The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
@@ -45,6 +45,25 @@ cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte
 ```
 
 The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It publicly links to Overte's existing `model-baker`, `model-networking` and `render-utils` targets so consumers of the adapter also receive the HFM, ModelCache, Model and Scene interfaces. If the configured Overte build does not expose these targets at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
+
+## UVW world entity lifecycle adapter
+
+The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte's `entities` target is defined. Its source is:
+
+- `include/uvw/overte/OverteEntityTreeAdapter.hpp`
+- `src/OverteEntityTreeAdapter.cpp`
+
+The adapter accepts a UVW `WorldEntityId`, `WorldTransform`, Overte entity type, and base dimensions. It converts the large-world position relative to the adapter's immutable Region Origin, applies transform scale to dimensions, converts the identity through RFC 4122 UUID bytes, and uses Overte's native `EntityTree::addEntity`, `updateEntity`, `findEntityByEntityItemID`, and `deleteEntity` lifecycle.
+
+Ownership is deliberately conservative: an adapter instance tracks only IDs it successfully created. It refuses to overwrite or delete an existing EntityTree item that it did not create. An entity type cannot be changed by an upsert. The adapter must be created and used on the owning Region/EntityTree thread; the first implementation does not add cross-thread dispatch or durable ownership recovery.
+
+Host build target (after applying the pinned patches and configuring with `UVW_SOURCE_ROOT`):
+
+```powershell
+cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_entity_tree_adapter
+```
+
+This target is compiled against the real Qt-backed Overte `entities` library, not the standalone UVW CI. The standalone Ubuntu/Windows workspace tests cover the Qt-free coordinate and UUID primitives; a successful host build and a live EntityTree create/update/delete test are still required before calling this end-to-end integration verified.
 
 ## Region-local coordinate boundary
 
