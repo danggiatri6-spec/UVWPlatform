@@ -606,6 +606,40 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
 }
 
+TEST_CASE("RuntimeMeshDeformer preserves output streams when skinning fails mid-mesh", "[runtime][deformation][regression]") {
+    auto asset = makeSharedTestAsset();
+    REQUIRE_FALSE(asset->skinning.empty());
+    REQUIRE(asset->skinning[0].vertexInfluenceOffsets.size() == 4);
+
+    // Force vertex 1 to have no influences. Vertex 0 is evaluated first, so this
+    // exercises rollback after the temporary output has already received data.
+    asset->skinning[0].vertexInfluenceOffsets[2] =
+        asset->skinning[0].vertexInfluenceOffsets[1];
+
+    std::vector<glm::mat4> skinMatrices(
+        asset->deformSkeleton.jointCount(), glm::mat4{1.0f});
+    MeshMorphDeltaBuffer deltas;
+    DeformedMeshBuffers output;
+    output.positions = {{9.0f, 8.0f, 7.0f}};
+    output.normals = {{6.0f, 5.0f, 4.0f}};
+    output.tangents = {{3.0f, 2.0f, 1.0f, -1.0f}};
+
+    REQUIRE_FALSE(RuntimeMeshDeformer::evaluate(*asset, 0, skinMatrices, deltas, output));
+    REQUIRE(output.positions.size() == 1);
+    REQUIRE(output.normals.size() == 1);
+    REQUIRE(output.tangents.size() == 1);
+    REQUIRE(output.positions[0].x == 9.0f);
+    REQUIRE(output.positions[0].y == 8.0f);
+    REQUIRE(output.positions[0].z == 7.0f);
+    REQUIRE(output.normals[0].x == 6.0f);
+    REQUIRE(output.normals[0].y == 5.0f);
+    REQUIRE(output.normals[0].z == 4.0f);
+    REQUIRE(output.tangents[0].x == 3.0f);
+    REQUIRE(output.tangents[0].y == 2.0f);
+    REQUIRE(output.tangents[0].z == 1.0f);
+    REQUIRE(output.tangents[0].w == -1.0f);
+}
+
 TEST_CASE("ClothingFitEvaluator preserves caller output when a fit fails", "[runtime][clothing][regression]") {
     auto asset = makeSharedTestAsset();
     asset->meshes.push_back(makeTriMesh("JacketMesh"));
