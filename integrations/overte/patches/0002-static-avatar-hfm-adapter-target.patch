@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -8,2 +8,46 @@ include_hifi_library_headers(image)
+@@ -8,2 +8,47 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -48,6 +48,8 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +        target_compile_options(uvw_overte_avatar_adapter PRIVATE -Wall -Wextra -Wpedantic)
 +    endif()
 +
++endif()
+
 
 diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
 --- a/libraries/entities/CMakeLists.txt
