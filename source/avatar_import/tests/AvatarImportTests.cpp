@@ -755,6 +755,11 @@ TEST_CASE("AvatarAssetBuilder integrates MHCLO fit, interpolated weights and Bod
     manifest.topologyStandard = "makehuman-hm08-v1";
     builder.setNativeManifest(manifest);
 
+    const auto hips = builder.addJoint("Hips", kInvalidJointIndex, Transform{});
+    const auto leftArm = builder.addJoint("LeftUpperArm", hips, Transform{});
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::Hips, hips));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftUpperArm, leftArm));
+
     MaterialData material;
     material.name = "Default";
     builder.addMaterial(material);
@@ -772,6 +777,18 @@ TEST_CASE("AvatarAssetBuilder integrates MHCLO fit, interpolated weights and Bod
     clothing.indices = {0,1,2};
     clothing.submeshes = {SubmeshRange{0,3,0}};
     builder.addMesh(clothing);
+
+    SkinningData bodySkinning;
+    bodySkinning.meshIndex = 0;
+    const std::array<SkinInfluence, 1> bodyInfluence{{{hips, 1.0f}}};
+    for (int vertex = 0; vertex < 3; ++vertex) bodySkinning.addVertexInfluences(bodyInfluence);
+    builder.addSkinning(std::move(bodySkinning));
+
+    SkinningData originalClothingSkinning;
+    originalClothingSkinning.meshIndex = 1;
+    const std::array<SkinInfluence, 1> originalClothingInfluence{{{leftArm, 1.0f}}};
+    for (int vertex = 0; vertex < 3; ++vertex) originalClothingSkinning.addVertexInfluences(originalClothingInfluence);
+    builder.addSkinning(std::move(originalClothingSkinning));
 
     const std::string mhclo = R"(name jacket
 verts 0
@@ -791,6 +808,10 @@ delete_verts
     REQUIRE(result.asset->appearance.entries.size() == 1);
     REQUIRE(result.asset->appearance.entries[0].clothingFits.size() == 1);
     REQUIRE(result.asset->appearance.entries[0].hiddenFaceGroups.size() == 1);
+    REQUIRE(result.asset->skinning.size() == 2);
+    REQUIRE(result.asset->skinning[1].meshIndex == 1);
+    REQUIRE(result.asset->skinning[1].vertexInfluences(0).size() == 1);
+    REQUIRE(result.asset->skinning[1].vertexInfluences(0)[0].joint == hips);
 
     const AvatarInstance instance = AvatarInstance::create(result.asset, &error);
     REQUIRE(instance.isReady());
