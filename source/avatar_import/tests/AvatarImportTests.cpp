@@ -1083,6 +1083,53 @@ verts 0
     fs::remove_all(root, ec);
 }
 
+TEST_CASE("MHCLO file import rolls back appended resources when MHW cannot be applied", "[mhclo][mhw][builder][transaction]") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "uvw_mhclo_mhw_rollback_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root);
+    {
+        std::ofstream obj(root / "jacket.obj");
+        obj << "o Jacket\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    }
+    {
+        std::ofstream mhclo(root / "jacket.mhclo");
+        mhclo << "name jacket\nobj_file jacket.obj\nverts 0\n0\n1\n2\n";
+    }
+    {
+        std::ofstream mhw(root / "jacket.mhw");
+        mhw << R"({"weights":{"Hips":[[0,1.0]]}})";
+    }
+
+    AvatarAssetBuilder builder;
+    MaterialData bodyMaterial;
+    bodyMaterial.name = "Body";
+    builder.addMaterial(bodyMaterial);
+    MeshData body;
+    body.name = "Body";
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    body.submeshes = {SubmeshRange{0,3,0}};
+    builder.addMesh(body);
+
+    std::uint32_t meshIndex = 77;
+    std::string error;
+    REQUIRE_FALSE(builder.addMhcloClothingAssetFromFiles(
+        root / "jacket.mhclo", "default", 0, "jacket_item", &meshIndex, &error));
+    REQUIRE_FALSE(error.empty());
+    REQUIRE(meshIndex == 77);
+
+    const ImportResult unchanged = builder.build();
+    REQUIRE(unchanged.success);
+    REQUIRE(unchanged.asset != nullptr);
+    REQUIRE(unchanged.asset->meshes.size() == 1);
+    REQUIRE(unchanged.asset->materials.size() == 1);
+    REQUIRE(unchanged.asset->skinning.empty());
+    REQUIRE(unchanged.asset->appearance.entries.empty());
+    fs::remove_all(root, ec);
+}
+
 TEST_CASE("MHCLO companion resource paths cannot escape their owning directories", "[mhclo][paths][security]") {
     namespace fs = std::filesystem;
     const auto temp = fs::temp_directory_path();
