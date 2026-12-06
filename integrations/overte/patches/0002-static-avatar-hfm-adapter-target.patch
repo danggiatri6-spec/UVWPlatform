@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -8,2 +8,67 @@ include_hifi_library_headers(image)
+@@ -8,2 +8,46 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -48,8 +48,24 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +        target_compile_options(uvw_overte_avatar_adapter PRIVATE -Wall -Wextra -Wpedantic)
 +    endif()
 +
-+    # The EntityTree adapter is a separate target because it depends on Overte's
-+    # Qt-backed entities library, unlike the standalone pose bridge.
+
+diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
+--- a/libraries/entities/CMakeLists.txt
++++ b/libraries/entities/CMakeLists.txt
+@@ -19,1 +19,37 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
+ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
++
++# Optional UVW EntityTree lifecycle adapter. Defined here, after the entities
++# target exists, so it can link against Overte's Qt-backed entity implementation.
++if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
++    if(NOT TARGET uvw::world_core)
++        set(UVW_WORLD_CORE_BUILD_TESTS OFF CACHE BOOL "Disable UVW world core tests in Overte host build" FORCE)
++        add_subdirectory(
++            "${UVW_SOURCE_ROOT}/source/world_core"
++            "${CMAKE_BINARY_DIR}/uvw-world-core"
++            EXCLUDE_FROM_ALL)
++    endif()
++
 +    add_library(uvw_overte_entity_tree_adapter STATIC
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteRegionCoordinates.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityId.cpp"
@@ -65,7 +81,11 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +            "${UVW_SOURCE_ROOT}/integrations/overte/include"
 +            "${CMAKE_SOURCE_DIR}/libraries/entities/src"
 +            "${CMAKE_BINARY_DIR}/libraries/entities/src")
-+    target_link_libraries(uvw_overte_entity_tree_adapter
-+        PUBLIC uvw::world_core entities)
++    target_link_libraries(uvw_overte_entity_tree_adapter PUBLIC uvw::world_core entities)
 +
++    if(MSVC)
++        target_compile_options(uvw_overte_entity_tree_adapter PRIVATE /W4 /permissive-)
++    else()
++        target_compile_options(uvw_overte_entity_tree_adapter PRIVATE -Wall -Wextra -Wpedantic)
++    endif()
 +endif()
