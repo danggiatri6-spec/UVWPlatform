@@ -177,7 +177,10 @@ class ClothingBindingAuditTests(unittest.TestCase):
             audit(self.args())
 
     def test_rejects_body_reference_missing_from_selected_render_mesh(self):
-        write_glb(self.glb, body_source_ids=(0, 1, 1))
+        write_glb(
+            self.glb, body_source_ids=(0, 1, 1),
+            body_positions=((0, 0, 0), (1, 0, 0), (1, 0, 0)),
+        )
         with self.assertRaisesRegex(ValueError, "not mapped by the selected Viewer body mesh"):
             audit(self.args())
 
