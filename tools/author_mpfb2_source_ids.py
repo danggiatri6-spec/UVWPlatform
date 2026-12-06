@@ -31,6 +31,17 @@ def main():
         raise SourceVertexMapError(
             f"{obj.name} already has {ATTRIBUTE}; refusing to overwrite authored identity"
         )
+    topology_keys = (
+        "uvw_source_topology",
+        "uvw_source_topology_version",
+        "uvw_source_vertex_count",
+    )
+    existing_topology = [key for key in topology_keys if key in obj]
+    if existing_topology:
+        raise SourceVertexMapError(
+            f"{obj.name} already has source topology properties {existing_topology}; "
+            "refusing to replace an existing source contract"
+        )
     topology_id = args.topology_id.strip()
     topology_version = args.topology_version.strip()
     if not topology_id or not topology_version:
