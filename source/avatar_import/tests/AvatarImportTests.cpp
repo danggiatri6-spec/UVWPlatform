@@ -525,6 +525,9 @@ TEST_CASE("MHCLO clothing mapping builds UVW garment fit and topology-bound Body
     asset.skinning.push_back(bodySkinning);
 
     const std::string mhclo = R"(name jacket
+x_scale 0 1 1.0
+y_scale 0 2 1.0
+z_scale 1 2 1.0
 verts 0
 0
 0 1 2 0.5 0.25 0.25 0.01 0.02 0.03
@@ -556,6 +559,12 @@ delete_verts
     REQUIRE_THAT(interpolated[2].weight, WithinAbs(0.25f, 1e-5f));
     REQUIRE(entry.clothingFits[0].vertexFits[1].hasSurfaceFrameOffset);
     expectVec3Near(entry.clothingFits[0].vertexFits[1].surfaceFrameOffset, glm::vec3{0.01f,0.02f,0.03f});
+    REQUIRE(entry.clothingFits[0].hasMhcloScaleReferences);
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[0].bodyVertexIndices[0] == 0u);
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[0].bodyVertexIndices[1] == 1u);
+    REQUIRE_THAT(entry.clothingFits[0].mhcloScaleReferences[0].referenceDistance, WithinAbs(1.0f, 1e-6f));
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[1].coordinateAxis == 1u);
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[2].coordinateAxis == 2u);
     REQUIRE(entry.hiddenFaceGroups.size() == 1);
     REQUIRE(entry.hiddenFaceGroups[0].targetMeshIndex == 0);
     REQUIRE(entry.hiddenFaceGroups[0].firstIndex == 0);
