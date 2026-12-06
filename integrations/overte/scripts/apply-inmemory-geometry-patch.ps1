@@ -86,7 +86,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Patch set applied, but git diff --check reported a problem. Do not build until it is reviewed."
 }
 
-Write-Host "Applied the UVW in-memory geometry and static Avatar HFM adapter patches to Overte $ExpectedCommit."
+Write-Host "Applied the UVW in-memory geometry, Avatar HFM, and World EntityTree adapter patches to Overte $ExpectedCommit."
 Write-Host "Configure the Overte build with -DUVW_SOURCE_ROOT=<path-to-UVW> to enable uvw::overte_avatar_adapter and uvw::overte_entity_tree_adapter."
 Write-Host "Changed files:"
 & git -C $OverteRoot status --short
