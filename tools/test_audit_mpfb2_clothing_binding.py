@@ -138,7 +138,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_verts_argument_is_reserved_start_index_not_fit_record_count(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 999\n0\n1\n2\\n",
+            "basemesh hm08\nverts 999\n0\n1\n2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
