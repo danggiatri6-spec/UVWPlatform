@@ -516,13 +516,25 @@ bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
         return false;
     }
     const auto& bodyMesh = _asset->meshes[bodyMeshIndex];
-    if (bodyMesh.sourceTopologyId.empty() || bodyMesh.sourceTopologyVersion.empty() ||
-        bodyMesh.sourceVertexCount == 0 ||
-        bodyMesh.sourceVertexIndices.size() != bodyMesh.vertexCount()) {
+    const auto& clothingMesh = _asset->meshes[clothingMeshIndex];
+    const auto hasExactSourceCorrespondence = [](const uvw::asset::MeshData& mesh) {
+        return !mesh.sourceTopologyId.empty() && !mesh.sourceTopologyVersion.empty() &&
+               mesh.sourceVertexCount > 0 &&
+               mesh.sourceVertexIndices.size() == mesh.vertexCount();
+    };
+    if (!hasExactSourceCorrespondence(bodyMesh)) {
         if (errorOut) {
-            *errorOut = "MHCLO existing-GLB binding requires explicit sourceTopologyId, sourceTopologyVersion, "
-                        "sourceVertexCount, and one _UVW_SOURCE_VERTEX_ID per body render vertex; "
-                        "identity-by-index fallback is not accepted.";
+            *errorOut = "MHCLO existing-GLB binding requires explicit body sourceTopologyId, "
+                        "sourceTopologyVersion, sourceVertexCount, and one _UVW_SOURCE_VERTEX_ID "
+                        "per body render vertex; identity-by-index fallback is not accepted.";
+        }
+        return false;
+    }
+    if (!hasExactSourceCorrespondence(clothingMesh)) {
+        if (errorOut) {
+            *errorOut = "MHCLO existing-GLB binding requires explicit clothing sourceTopologyId, "
+                        "sourceTopologyVersion, sourceVertexCount, and one _UVW_SOURCE_VERTEX_ID "
+                        "per clothing render vertex so MHCLO fit records can be expanded across seams.";
         }
         return false;
     }
