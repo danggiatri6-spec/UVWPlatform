@@ -85,7 +85,8 @@ AvatarInstance::AvatarInstance(AvatarInstance&& other) noexcept
       _capabilities(std::exchange(other._capabilities, AvatarRuntimeCapabilities{})),
       _poseState(std::move(other._poseState)),
       _morphState(std::move(other._morphState)),
-      _appearanceState(std::move(other._appearanceState)) {}
+      _appearanceState(std::move(other._appearanceState)),
+      _morphDeltaCache(std::move(other._morphDeltaCache)) {}
 
 AvatarInstance& AvatarInstance::operator=(AvatarInstance&& other) noexcept {
     if (this != &other) {
@@ -96,6 +97,7 @@ AvatarInstance& AvatarInstance::operator=(AvatarInstance&& other) noexcept {
         _poseState = std::move(other._poseState);
         _morphState = std::move(other._morphState);
         _appearanceState = std::move(other._appearanceState);
+        _morphDeltaCache = std::move(other._morphDeltaCache);
     }
     return *this;
 }
@@ -208,11 +210,29 @@ bool AvatarInstance::applySaveData(const AvatarSaveData& saveData, std::string* 
 }
 
 bool AvatarInstance::evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const {
-    if (!isReady() || !_asset) {
+    if (!isReady() || !_asset || meshIndex >= _asset->meshes.size()) {
         return false;
     }
-    return RuntimeMorphEvaluator::evaluateMeshDeltas(
-        *_asset, _morphState, _capabilities.avatar, meshIndex, outDeltas);
+
+    const std::uint64_t revision = _morphState.revision();
+    const auto cached = _morphDeltaCache.find(meshIndex);
+    if (cached != _morphDeltaCache.end() && cached->second.stateRevision == revision) {
+        outDeltas = cached->second.deltas;
+        return true;
+    }
+
+    MeshMorphDeltaBuffer evaluated;
+    if (!RuntimeMorphEvaluator::evaluateMeshDeltas(
+            *_asset, _morphState, _capabilities.avatar, meshIndex, evaluated)) {
+        return false;
+    }
+
+    // Do not publish a cache entry if the state changed during evaluation.
+    if (_morphState.revision() == revision) {
+        _morphDeltaCache[meshIndex] = CachedMorphDeltas{revision, evaluated};
+    }
+    outDeltas = std::move(evaluated);
+    return true;
 }
 
 bool AvatarInstance::evaluateDeformedMesh(
@@ -334,6 +354,7 @@ void AvatarInstance::destroy() noexcept {
     _poseState.clear();
     _morphState.clear();
     _appearanceState.clear();
+    _morphDeltaCache.clear();
     _capabilities = AvatarRuntimeCapabilities{};
     _asset.reset();
     _state = InstanceLifecycleState::Destroyed;
