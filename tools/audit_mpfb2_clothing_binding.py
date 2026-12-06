@@ -71,11 +71,62 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
             )
         result.append({"primitive_index": primitive_index, "render_vertex_count": count,
                        "source_id_min": min(values), "source_id_max": max(values),
-                       "unique_source_ids": len(set(values))})
+                       "unique_source_ids": len(set(values)), "_source_ids": values})
     if not result:
         raise GlbContractError(f"GLB mesh {mesh_index} has no primitives")
     return result
 
+
+
+def _read_position_count(doc, binary, accessor_index):
+    accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
+    if accessor_index < 0 or accessor_index >= len(accessors):
+        raise GlbContractError("Invalid POSITION accessor index")
+    accessor = accessors[accessor_index]
+    if (accessor.get("componentType") != 5126 or accessor.get("type") != "VEC3"
+            or accessor.get("normalized", False) or "bufferView" not in accessor
+            or "sparse" in accessor):
+        raise GlbContractError("POSITION must be a dense non-normalized FLOAT VEC3 accessor")
+    view_index = int(accessor["bufferView"])
+    if view_index < 0 or view_index >= len(views):
+        raise GlbContractError("Invalid POSITION bufferView")
+    view = views[view_index]
+    if int(view.get("buffer", 0)) != 0:
+        raise GlbContractError("POSITION must use embedded buffer 0")
+    count = int(accessor.get("count", 0))
+    width = 12
+    stride = int(view.get("byteStride", width))
+    view_start = int(view.get("byteOffset", 0))
+    start = view_start + int(accessor.get("byteOffset", 0))
+    view_end = view_start + int(view.get("byteLength", 0))
+    end = start + (count - 1) * stride + width
+    if (count <= 0 or stride < width or stride % 4 or start % 4
+            or start < view_start or end > view_end or end > len(binary)):
+        raise GlbContractError("POSITION accessor exceeds bufferView or has invalid stride/count")
+    return count
+
+
+def _body_triangle_source_keys(doc, binary, primitive, source_ids):
+    if "indices" not in primitive:
+        indices = list(range(len(source_ids)))
+    else:
+        component, count, stride, start = resolve_source_accessor(
+            doc, binary, int(primitive["indices"]))
+        if component not in (5121, 5123, 5125) or count % 3:
+            raise GlbContractError("Selected body primitive indices must be unsigned scalar triangles")
+        indices = [struct.unpack_from(FORMAT[component], binary, start + i * stride)[0]
+                   for i in range(count)]
+    if len(indices) % 3 or any(index >= len(source_ids) for index in indices):
+        raise GlbContractError("Selected body primitive contains invalid triangle indices")
+    keys = []
+    for offset in range(0, len(indices), 3):
+        keys.append(tuple(sorted(source_ids[index] for index in indices[offset:offset + 3])))
+    counts = {}
+    for key in keys:
+        counts[key] = counts.get(key, 0) + 1
+    return {key for key, count in counts.items() if count == 1}, {
+        key for key, count in counts.items() if count > 1
+    }
 
 def _parse_mhclo(path, body_source_count):
     basemesh = None
@@ -105,17 +156,22 @@ def _parse_mhclo(path, body_source_count):
                 if words[0] in ("material",) or words[0].startswith("vertexboneweights"):
                     continue
                 try:
-                    refs = [int(value) for value in words[:3]]
+                    first_ref = int(words[0])
                 except ValueError:
                     section = None
                     continue
-                if len(words) == 1:
-                    refs = [refs[0]]
-                elif len(words) < 9:
-                    raise GlbContractError(f"MHCLO line {line_number}: weighted fit requires 9 fields")
+                weighted = len(words) != 1
+                if not weighted:
+                    refs = [first_ref]
                 else:
-                    weights = [float(value) for value in words[3:6]]
-                    offsets = [float(value) for value in words[6:9]]
+                    if len(words) < 9:
+                        raise GlbContractError(f"MHCLO line {line_number}: weighted fit requires 9 fields")
+                    try:
+                        refs = [int(value) for value in words[:3]]
+                        weights = [float(value) for value in words[3:6]]
+                        offsets = [float(value) for value in words[6:9]]
+                    except ValueError as exc:
+                        raise GlbContractError(f"MHCLO line {line_number}: malformed weighted fit record") from exc
                     if (not all(math.isfinite(value) for value in weights)
                             or abs(sum(weights) - 1.0) > 1e-3):
                         raise GlbContractError(f"MHCLO line {line_number}: invalid barycentric weights")
@@ -123,22 +179,27 @@ def _parse_mhclo(path, body_source_count):
                         raise GlbContractError(f"MHCLO line {line_number}: non-finite fit offset")
                 if any(value < 0 or value >= body_source_count for value in refs):
                     raise GlbContractError(f"MHCLO line {line_number}: body reference outside body OBJ source domain")
-                fits.append({"line": line_number, "body_source_vertices": refs})
+                fits.append({"line": line_number, "body_source_vertices": refs, "weighted": weighted})
                 continue
             if section == "delete_verts":
                 i = 0
                 while i < len(words):
                     try:
                         first = int(words[i])
-                    except ValueError:
-                        section = None
-                        break
+                    except ValueError as exc:
+                        if i == 0:
+                            section = None
+                            break
+                        raise GlbContractError(f"MHCLO line {line_number}: malformed delete_verts list") from exc
                     i += 1
                     last = first
                     if i < len(words) and words[i] == "-":
                         if i + 1 >= len(words):
                             raise GlbContractError(f"MHCLO line {line_number}: incomplete delete_verts range")
-                        last = int(words[i + 1])
+                        try:
+                            last = int(words[i + 1])
+                        except ValueError as exc:
+                            raise GlbContractError(f"MHCLO line {line_number}: invalid delete_verts range endpoint") from exc
                         i += 2
                     if first < 0 or last < first or last >= body_source_count:
                         raise GlbContractError(f"MHCLO line {line_number}: delete_verts outside body source domain")
@@ -149,13 +210,18 @@ def _parse_mhclo(path, body_source_count):
         raise GlbContractError("MHCLO contains no clothing fit records")
     return {"basemesh": basemesh, "fit_record_count": len(fits),
             "body_source_reference_count": sum(len(item["body_source_vertices"]) for item in fits),
-            "delete_vertex_count": len(deleted), "delete_vertex_max": max(deleted) if deleted else None}
+            "delete_vertex_count": len(deleted), "delete_vertex_max": max(deleted) if deleted else None,
+            "fit_records": fits}
 
 
 def _materials_for_mesh(doc, mesh, mesh_index):
     materials = doc.get("materials", [])
     result = []
     for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+        if not materials and "material" not in primitive:
+            result.append({"primitive_index": primitive_index, "material_index": None,
+                           "material_name": "DefaultGlbMaterial"})
+            continue
         material_index = int(primitive.get("material", 0))
         if material_index < 0 or material_index >= len(materials):
             raise GlbContractError(f"GLB mesh {mesh_index} primitive {primitive_index} has invalid material index")
@@ -177,11 +243,9 @@ def audit(args):
             if not isinstance(attrs, dict) or "POSITION" not in attrs:
                 continue
             position_index = int(attrs["POSITION"])
-            if position_index < 0 or position_index >= len(accessors):
-                continue
-            position = accessors[position_index]
-            if (position.get("type") != "VEC3" or position.get("componentType") != 5126
-                    or int(position.get("count", 0)) <= 0):
+            try:
+                _read_position_count(doc, binary, position_index)
+            except (GlbContractError, ValueError, TypeError):
                 continue
             runtime_meshes.append((mesh_index, primitive_index, primitive))
     if args.body_mesh_index >= len(runtime_meshes) or args.clothing_mesh_index >= len(runtime_meshes):
@@ -218,14 +282,36 @@ def audit(args):
         )
     body_primitives = _primitive_source_ids(doc, binary, body_mesh, body_glb_mesh_index, body_contract)
     clothing_primitives = _primitive_source_ids(doc, binary, clothing_mesh, clothing_glb_mesh_index, clothing_contract)
+    selected_body_primitive = runtime_meshes[args.body_mesh_index][2]
+    selected_body_ids = body_primitives[body_primitive_index]["_source_ids"]
+    unique_triangles, ambiguous_triangles = _body_triangle_source_keys(
+        doc, binary, selected_body_primitive, selected_body_ids)
+    mapped_body_ids = set(selected_body_ids)
+    for fit in mhclo["fit_records"]:
+        refs = fit["body_source_vertices"]
+        if any(ref not in mapped_body_ids for ref in refs):
+            raise GlbContractError(
+                f"MHCLO line {fit['line']}: body reference is not mapped by the selected Viewer body mesh"
+            )
+        if fit["weighted"]:
+            key = tuple(sorted(refs))
+            if key in ambiguous_triangles or key not in unique_triangles:
+                raise GlbContractError(
+                    f"MHCLO line {fit['line']}: weighted body references do not identify one unique triangle in the selected Viewer body mesh"
+                )
+    for primitive in body_primitives + clothing_primitives:
+        primitive.pop("_source_ids", None)
+    mhclo.pop("fit_records", None)
     nodes = [{"node_index": ni, "name": str(node.get("name", "")), "mesh_index": node.get("mesh"),
               "skin": node.get("skin")}
              for ni, node in enumerate(doc.get("nodes", []))
              if node.get("mesh") in (body_glb_mesh_index, clothing_glb_mesh_index)]
     for mesh_index, label in ((body_glb_mesh_index, "body"), (clothing_glb_mesh_index, "clothing")):
         attached = [node for node in nodes if node["mesh_index"] == mesh_index]
-        if not attached or any(node["skin"] is None for node in attached):
-            raise GlbContractError(f"Selected {label} GLB mesh must be attached to a node with a glTF skin")
+        if len(attached) != 1 or attached[0]["skin"] is None:
+            raise GlbContractError(
+                f"Selected {label} GLB mesh must have exactly one node instance with a glTF skin"
+            )
     report = {
         "format": "uvw-mpfb2-clothing-source-audit-v1",
         "status": "PASS",
