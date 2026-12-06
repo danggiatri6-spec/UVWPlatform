@@ -570,7 +570,24 @@ bool MhcloClothingImporter::buildAppearanceEntry(
 
     if (sawDeleteVertices && !deletedVertices.empty()) {
         std::vector<std::uint8_t> hidden(bodyMesh.vertexCount(), 0u);
+        std::vector<std::uint8_t> removeFromConservativeGroup(bodyMesh.vertexCount(), 0u);
         for (const auto vertex : deletedVertices) hidden[vertex] = 1u;
+
+        // Match MPFB2's conservative mask: any vertex in the delete group that
+        // touches a partially covered face is removed from the group entirely.
+        // Determine partial faces against the original group before mutating it.
+        for (std::size_t t = 0; t + 2 < bodyMesh.indices.size(); t += 3) {
+            const std::uint32_t a = bodyMesh.indices[t];
+            const std::uint32_t b = bodyMesh.indices[t + 1u];
+            const std::uint32_t c = bodyMesh.indices[t + 2u];
+            if (hidden[a] && hidden[b] && hidden[c]) continue;
+            if (hidden[a]) removeFromConservativeGroup[a] = 1u;
+            if (hidden[b]) removeFromConservativeGroup[b] = 1u;
+            if (hidden[c]) removeFromConservativeGroup[c] = 1u;
+        }
+        for (std::size_t v = 0; v < hidden.size(); ++v) {
+            if (removeFromConservativeGroup[v]) hidden[v] = 0u;
+        }
 
         std::size_t triangle = 0;
         while (triangle < bodyMesh.indices.size() / 3u) {
