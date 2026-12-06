@@ -250,12 +250,18 @@ The audit checks:
 The MHCLO parser checks the same relevant row shape as the runtime importer:
 single-index fit rows, nine-field weighted rows, finite barycentric weights
 summing to one, finite offsets, and strict `delete_verts` range/list syntax.
-Malformed weighted body references and malformed tokens after the first
-`delete_verts` index are rejected rather than silently treated as section ends.
-MPFB `name` metadata is also permitted between fit rows without terminating
-the vertex section, matching the runtime parser. Only standalone `#` comment
-tokens are ignored; inline comment tokens follow the runtime parser's strict
-token rules.
+The integer after `verts` is a reserved starting-index field: MPFB2 parses it
+but currently ignores its value and always numbers fit rows from zero. It is
+not a declared fit-record count; the audit checks the actual number of parsed
+fit rows against the companion garment OBJ raw vertex count.
+
+Section handling follows MPFB2's parser: blank lines close the active section;
+standalone `#` comment lines and `material`/`vertexboneweights...` metadata
+are skipped without closing it; the first other non-numeric line terminates
+and is discarded. Therefore `name` metadata inside a `verts` block terminates
+that block, and a `delete_verts` declaration immediately after the final fit
+row must be separated by a blank line. Inline comment tokens are not stripped
+from numeric rows and are validated as ordinary tokens.
 
 Run the focused tests:
 
