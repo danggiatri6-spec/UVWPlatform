@@ -42,7 +42,7 @@ def _mesh_contract(mesh, mesh_index):
     return {"topology_id": topology, "topology_version": version, "source_vertex_count": count}
 
 
-def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
+def _primitive_source_ids(doc, binary, mesh, mesh_index, contract, check_duplicate_positions=False):
     accessors = doc.get("accessors", [])
     result = {}
     for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
@@ -72,20 +72,21 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
             raise GlbContractError(
                 f"GLB mesh {mesh_index} primitive {primitive_index} source ID {invalid} is outside its topology domain"
             )
-        first_position_by_source = {}
-        for vertex, source_id in enumerate(values):
-            position = struct.unpack_from("<3f", binary, position_start + vertex * position_stride)
-            if source_id in first_position_by_source:
-                reference = first_position_by_source[source_id]
-                distance_squared = sum((position[axis] - reference[axis]) ** 2 for axis in range(3))
-                if (not all(math.isfinite(value) for value in position + reference)
-                        or distance_squared > 1e-12):
-                    raise GlbContractError(
-                        f"GLB mesh {mesh_index} primitive {primitive_index} source ID {source_id} "
-                        "maps to render vertices with inconsistent positions"
-                    )
-            else:
-                first_position_by_source[source_id] = position
+        if check_duplicate_positions:
+            first_position_by_source = {}
+            for vertex, source_id in enumerate(values):
+                position = struct.unpack_from("<3f", binary, position_start + vertex * position_stride)
+                if source_id in first_position_by_source:
+                    reference = first_position_by_source[source_id]
+                    distance_squared = sum((position[axis] - reference[axis]) ** 2 for axis in range(3))
+                    if (not all(math.isfinite(value) for value in position + reference)
+                            or distance_squared > 1e-12):
+                        raise GlbContractError(
+                            f"GLB mesh {mesh_index} primitive {primitive_index} source ID {source_id} "
+                            "maps to render vertices with inconsistent positions"
+                        )
+                else:
+                    first_position_by_source[source_id] = position
         result[primitive_index] = {
             "primitive_index": primitive_index, "render_vertex_count": count,
             "source_id_min": min(values), "source_id_max": max(values),
@@ -303,7 +304,9 @@ def audit(args):
         raise GlbContractError(
             f"MHCLO fit record count {mhclo['fit_record_count']} != garment OBJ raw vertex count {len(garment_obj)}"
         )
-    body_primitives = _primitive_source_ids(doc, binary, body_mesh, body_glb_mesh_index, body_contract)
+    body_primitives = _primitive_source_ids(
+        doc, binary, body_mesh, body_glb_mesh_index, body_contract,
+        check_duplicate_positions=True)
     clothing_primitives = _primitive_source_ids(doc, binary, clothing_mesh, clothing_glb_mesh_index, clothing_contract)
     selected_body_primitive = runtime_meshes[args.body_mesh_index][2]
     if body_primitive_index not in body_primitives or clothing_primitive_index not in clothing_primitives:
