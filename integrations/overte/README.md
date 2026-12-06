@@ -46,6 +46,34 @@ cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte
 
 The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It publicly links to Overte's existing `model-baker`, `model-networking` and `render-utils` targets so consumers of the adapter also receive the HFM, ModelCache, Model and Scene interfaces. If the configured Overte build does not expose these targets at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
 
+## Region-local coordinate boundary
+
+Overte's current EntityTree/Octree and Bullet path use finite, single-precision region-local coordinates. UVW's platform `WorldPosition` remains a 64-bit cell + double-offset value and must not be narrowed from its global origin directly to `glm::vec3`.
+
+The checked conversion adapter is:
+
+- `include/uvw/overte/OverteRegionCoordinates.hpp`
+- `src/OverteRegionCoordinates.cpp`
+- `tests/OverteRegionCoordinatesTests.cpp`
+- CMake target: `uvw::overte_world_adapter`
+
+Usage:
+
+```cpp
+auto local = uvw::overte::toOverteLocalPosition(
+    playerWorldPosition, regionOrigin, /*maxDistance=*/512.0,
+    /*maxFloatError=*/0.001);
+if (!local) {
+    // Position is outside this region, non-canonical, or loses too much
+    // precision when represented by Overte's float coordinate.
+    return;
+}
+```
+
+The inverse conversion adds an Overte local `glm::vec3` back to the authoritative region origin. The region distance and float precision budget are explicit caller policy; the adapter does not silently clamp or rebase. The initial 512m example corresponds to Overte PhysicsEngine's `HALF_SIMULATION_EXTENT`, not a declaration that every UVW region must have that size.
+
+Standalone tests cover very large absolute cell coordinates, local conversion, round-trip behavior, out-of-region rejection, float precision budget, and invalid inputs. These tests validate the coordinate boundary only; they do not prove a live Overte host or Region Authority integration.
+
 ## Current Avatar-to-HFM path
 
 The new adapter is in:
