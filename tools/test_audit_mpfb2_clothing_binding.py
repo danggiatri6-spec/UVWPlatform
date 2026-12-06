@@ -130,7 +130,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_garment_fit_record_count_mismatch(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 999\\n0\\n1\\n",
+            "basemesh hm08\nverts 999\n0\n1\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "MHCLO fit record count 2 != garment OBJ raw vertex count 3"):
@@ -138,7 +138,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_verts_argument_is_reserved_start_index_not_fit_record_count(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 999\\n0\\n1\\n2\\n",
+            "basemesh hm08\nverts 999\n0\n1\n2\\n",
             encoding="utf-8",
         )
         report = audit(self.args())
@@ -232,7 +232,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_name_metadata_inside_vertices_terminates_fit_section(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 0\\n0\\nname Shirt\\n1\\n2\\n",
+            "basemesh hm08\nverts 0\n0\nname Shirt\n1\n2\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "MHCLO fit record count 1 != garment OBJ raw vertex count 3"):
@@ -240,7 +240,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_material_metadata_inside_vertices_does_not_terminate_fit_section(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 0\\n0\\nmaterial shirt.mhmat\\n1\\n2\\n",
+            "basemesh hm08\nverts 0\n0\nmaterial shirt.mhmat\n1\n2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
@@ -248,7 +248,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_delete_verts_without_blank_separator_is_consumed_as_vertices_terminator(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 0\\n0\\n1\\n2\\ndelete_verts\\n0 - 2\\n",
+            "basemesh hm08\nverts 0\n0\n1\n2\ndelete_verts\n0 - 2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
