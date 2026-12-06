@@ -133,6 +133,22 @@ class ClothingBindingAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fit record count"):
             audit(self.args())
 
+    def test_rejects_verts_declaration_smaller_than_fit_records(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 2\\n0\\n1\\n2\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "verts declares 2 fit records but contains 3"):
+            audit(self.args())
+
+    def test_rejects_verts_declaration_larger_than_fit_records(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 4\\n0\\n1\\n2\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "verts declares 4 fit records but contains 3"):
+            audit(self.args())
+
     def test_viewer_indices_flatten_all_glb_primitives(self):
         write_glb(self.glb, body_primitive_count=2)
         args = self.args()
