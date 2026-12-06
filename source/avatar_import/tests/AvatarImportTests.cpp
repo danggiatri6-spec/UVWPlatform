@@ -835,7 +835,27 @@ TEST_CASE("MHCLO existing-GLB binding rejects unverified body vertex identity", 
     std::string error;
     REQUIRE_FALSE(builder.addMhcloClothingBindingFromFiles(
         "unused.mhclo", "default_no_toes", 0, 1, "unverified_glb_garment", &error));
-    REQUIRE(error.find("_UVW_SOURCE_VERTEX_ID") != std::string::npos);
+    REQUIRE(error.find("body sourceTopologyId") != std::string::npos);
+
+    source.meshes[1].sourceTopologyId = "hm08";
+    source.meshes[1].sourceTopologyVersion = "1.0";
+    source.meshes[1].sourceVertexCount = 3;
+    source.meshes[1].sourceVertexIndices = {0, 1, 2};
+    AvatarAssetBuilder bodyMappedBuilder(source);
+    error.clear();
+    REQUIRE_FALSE(bodyMappedBuilder.addMhcloClothingBindingFromFiles(
+        "unused.mhclo", "default_no_toes", 0, 1, "unmapped_glb_garment", &error));
+    REQUIRE(error.find("clothing sourceTopologyId") != std::string::npos);
+
+    source.meshes[0].sourceTopologyId = "female_casualsuit01";
+    source.meshes[0].sourceTopologyVersion = "1.0";
+    source.meshes[0].sourceVertexCount = 3;
+    source.meshes[0].sourceVertexIndices = {0, 1, 2};
+    AvatarAssetBuilder fullyMappedBuilder(source);
+    error.clear();
+    REQUIRE_FALSE(fullyMappedBuilder.addMhcloClothingBindingFromFiles(
+        "unused.mhclo", "default_no_toes", 0, 1, "mapped_glb_garment", &error));
+    REQUIRE(error.find("Failed to read MHCLO file") != std::string::npos);
 }
 
 TEST_CASE("MHCLO garment refit rebuilds tangent direction and handedness from UV0", "[mhclo][tangent]") {
