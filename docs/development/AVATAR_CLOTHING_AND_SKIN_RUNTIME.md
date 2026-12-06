@@ -34,6 +34,20 @@ partially skinned garment is exposed. The deformer also rejects non-finite
 morph-adjusted inputs and non-finite post-skinning position/normal/tangent
 streams before publishing any output.
 
+## Body and garment morph evaluation order
+
+For a fitted garment, runtime evaluation first accumulates the body's active Morph
+Target deltas and uses the morphed body vertex positions to rebuild each fitted
+garment vertex and its dynamic surface-frame offset. It then evaluates Morph
+Targets bound to the garment mesh and adds those garment-local deltas to the
+fitted positions exactly once. The combined garment geometry is used to rebuild
+normals/tangents before the garment's own interpolated skin weights are applied.
+Body Morph deltas are therefore inputs to surface fitting, not a second additive
+delta on the garment; garment-local Morph Targets remain a separate authored
+deformation layer. This ordering does not infer or synthesize garment Shape Keys
+from body Shape Keys: authoring/export must provide any garment-local deltas that
+are required for a particular body slider.
+
 ## Appearance item identity
 
 Every `AppearanceEntry` must have a non-empty, asset-unique `itemId`.
