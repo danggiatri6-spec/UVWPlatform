@@ -651,6 +651,14 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.05f, 1e-5f));
     REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
     REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.3f, 1e-5f));
+
+    // MHCLO files without scale records still use direct object-space offsets (unit scale).
+    scaleBinding.hasMhcloScaleReferences = false;
+    noBodyMorph.positionDeltas.assign(asset->meshes[0].vertexCount(), glm::vec3{0.0f});
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
+    REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.1f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.3f, 1e-5f));
 }
 
 TEST_CASE("RuntimeMeshDeformer preserves output streams when skinning fails mid-mesh", "[runtime][deformation][regression]") {
