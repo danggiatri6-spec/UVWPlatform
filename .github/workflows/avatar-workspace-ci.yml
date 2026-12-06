@@ -20,6 +20,7 @@ on:
       - feature/animation-runtime-core
     paths:
       - "source/**"
+      - "integrations/overte/**"
       - ".github/workflows/avatar-workspace-ci.yml"
 
 permissions:
