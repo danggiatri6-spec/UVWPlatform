@@ -232,7 +232,22 @@ The audit checks:
   accessors and have per-mesh/per-primitive metadata.
 - Selected GLB mesh nodes retain a glTF skin.
 - MHCLO body references and delete_verts stay inside the body source domain.
+- Every MHCLO body reference is actually represented by the selected Viewer body
+  primitive's `_UVW_SOURCE_VERTEX_ID` map; weighted three-vertex fits must match
+  exactly one non-ambiguous triangle in that primitive's imported index buffer.
+- The Viewer-index flattening skips primitives whose POSITION accessor cannot
+  be imported, matching the GLB importer's one-MeshData-per-importable-primitive
+  counter. The selected body/clothing source mesh must each have exactly one
+  node instance and that node must retain a glTF skin.
 - Material indices/names are recorded for the selected body and clothing meshes.
+  A GLB with no material array and no primitive material uses the importer's
+  synthetic `DefaultGlbMaterial` in the audit report.
+
+The MHCLO parser checks the same relevant row shape as the runtime importer:
+single-index fit rows, nine-field weighted rows, finite barycentric weights
+summing to one, finite offsets, and strict `delete_verts` range/list syntax.
+Malformed weighted body references and malformed tokens after the first
+`delete_verts` index are rejected rather than silently treated as section ends.
 
 Run the focused tests:
 
