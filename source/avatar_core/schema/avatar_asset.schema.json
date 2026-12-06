@@ -152,9 +152,27 @@
                     "clothingMeshIndex": { "type": "integer", "minimum": 0 },
                     "bodyMeshIndex": { "type": "integer", "minimum": 0 },
                     "targetTopologyId": { "type": "string" },
+                    "targetSourceTopologyId": { "type": "string" },
+                    "targetSourceTopologyVersion": { "type": "string" },
                     "targetVertexCount": { "type": "integer", "minimum": 0 },
                     "targetIndexCount": { "type": "integer", "minimum": 0 },
                     "targetTopologyFingerprint": { "type": "integer", "minimum": 0 },
+                    "hasMhcloScaleReferences": { "type": "boolean" },
+                    "mhcloScaleReferences": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "required": ["bodyVertexIndices", "referenceDistance", "coordinateAxis"],
+                        "properties": {
+                          "bodyVertexIndices": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } },
+                          "referenceDistance": { "type": "number", "exclusiveMinimum": 0 },
+                          "coordinateAxis": { "type": "integer", "minimum": 0, "maximum": 2 }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
                     "vertexFits": {
                       "type": "array",
                       "items": {
@@ -166,7 +184,9 @@
                           "normalOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
                           "normalOffsetDistance": { "type": "number" },
                           "surfaceFrameOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-                          "hasSurfaceFrameOffset": { "type": "boolean" }
+                          "hasSurfaceFrameOffset": { "type": "boolean" },
+                          "mhcloSourceOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "hasMhcloSourceOffset": { "type": "boolean" }
                         },
                         "additionalProperties": true
                       }
