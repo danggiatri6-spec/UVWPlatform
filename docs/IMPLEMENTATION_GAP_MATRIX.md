@@ -1,6 +1,6 @@
 # UVW 实现差距矩阵 (`IMPLEMENTATION_GAP_MATRIX.md`)
 
- > **基线**：GitHub `danggiatri6-spec/uvw` `feature/mpfb2-glb-morph-import`（平台方向审计基线：`331500b31a846685347364d6cecf3f54bb1489fc`）。本表需在后续代码提交后继续更新。
+ > **基线**：GitHub `danggiatri6-spec/uvw` `feature/platform-world-runtime-core`（当前集成基线；须随每次里程碑更新）。
 
 | 系统 / 能力项 | 审计状态 | 源码与测试证据 | 实际完成边界与缺失项 |
 | :--- | :--- | :--- | :--- |
@@ -17,6 +17,6 @@
 | **AvatarRenderBridge（引擎无关接口）** | **已实现并有单元测试** | `source/avatar_render_bridge/`、`AvatarRenderBridgeTests.cpp` | 已有 AvatarInstance 到抽象 `IAvatarRenderBackend` 的同步桥接；尚无完整生产级 GPU 后端、纹理资源管线及 Viewer 集成。该模块不是 Overte Renderer 集成。 |
 | **Vulkan 1.3 / RHI 抽象层** | **仅有文档描述**<br>**尚未实现** | `docs/RHI_EVALUATION.md`、`docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md` | 存在 `ADR-003` 暂不锁定与新文档表述不一致；无任何 RHI 代码或最小渲染原型。 |
 | **桌面 Viewer** | **存在 V0 诊断原型；产品 Viewer 尚未实现** | `source/v0_viewer/`、`source/v0_viewer/main.cpp` | 已有 Windows-only Win32/OpenGL Avatar 诊断窗口与测试；尚非 SDL3 Viewer，无完整世界加载、玩家控制、Creator Mode 或平台 UI，实际窗口/视觉验收仍须独立证明。 |
-| **世界运行时 / 大世界空间索引 / Jolt 物理** | **尚未实现** | `source/CMakeLists.txt`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 当前没有平台 World Runtime、稳定 Entity/Transform/Chunk 模型、空间索引或 Jolt 物理模块。 |
+| **World Core 身份/坐标/Transform 基础** | **已实现；CI 正在修复验证** | `source/world_core/`、`WorldCoreTests.cpp` | 已有 128-bit Entity ID、256m cell + double local offset 的大世界坐标、相对原点转换及 Transform 校验；尚不包含 ECS、Chunk 管理、Tick、序列化或物理。 |\n| **World ECS / Chunk / 空间索引 / Jolt 物理** | **尚未实现** | `source/` 模块清单、`docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 在开发自有 ECS/空间索引前，须完成 Overte EntityTree/Octree 的复用边界审计；当前无 Jolt Physics Adapter 或角色控制器。 |
 | **权威区域服务 / 多客户端复制 / 空间语音 / 游戏沙箱 / 平台服务** | **尚未实现** | `source/` 当前模块清单、`docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 尚无 Region Authority、会话/网络复制、兴趣管理、持久化、空间语音、Luau Game Host、世界/游戏目录、身份与调度服务。 |
-| **根目录工程管理与可移植构建** | **已由源代码确认** | `README.md`、`source/CMakePresets.json` | 根 `README.md` 仅 1 行；预设硬编码本地 `K:/UVW` 与 `J:/uvw_build` 路径。 |
+| **根目录工程管理与可移植构建** | **已修复；CI 待验证** | `README.md`、`source/CMakePresets.json` | 已增加仓库入口、构建命令和 `VCPKG_ROOT` 环境变量驱动的 portable presets；仍需在 Windows/Linux CI 实测 presets。 |
