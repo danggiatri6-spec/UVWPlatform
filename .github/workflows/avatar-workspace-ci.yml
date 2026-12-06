@@ -6,8 +6,11 @@ on:
       - feature/animation-runtime-core
       - feature/avatar-render-bridge-core
       - feature/avatar-animation-runtime-unification
+      - feature/mpfb2-glb-morph-import
   pull_request:
     branches:
+      - main
+      - feature/mpfb2-glb-morph-import
       - feature/avatar-render-bridge-core
       - feature/animation-runtime-core
     paths:
