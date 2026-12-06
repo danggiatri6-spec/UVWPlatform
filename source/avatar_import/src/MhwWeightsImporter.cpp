@@ -406,13 +406,18 @@ bool MhwWeightsImporter::applyOverrides(
             return fail("Multiple MHW groups resolve to the same UVW joint: " + group.name);
         }
 
-        std::unordered_set<std::uint32_t> seenVertices;
+        // MPFB2 adds duplicate [vertex, weight] records within a group;
+        // accumulate them before rebuilding the joint's replacement assignments.
+        std::unordered_map<std::uint32_t, float> accumulatedWeights;
+        accumulatedWeights.reserve(group.entries.size());
         for (const auto& entry : group.entries) {
             if (entry.vertex >= meshVertexCount) {
                 return fail("MHW vertex index exceeds the clothing mesh vertex count.");
             }
-            if (!seenVertices.insert(entry.vertex).second) {
-                return fail("Duplicate vertex assignment in MHW group: " + group.name);
+            float& accumulated = accumulatedWeights[entry.vertex];
+            accumulated += entry.weight;
+            if (!std::isfinite(accumulated)) {
+                return fail("MHW duplicate vertex assignments overflow the accumulated weight.");
             }
         }
 
@@ -423,9 +428,9 @@ bool MhwWeightsImporter::applyOverrides(
                 return influence.jointIndex == joint;
             });
         }
-        for (const auto& entry : group.entries) {
-            if (entry.weight <= 0.0f) continue;
-            perVertex[entry.vertex].push_back({joint, entry.weight});
+        for (const auto& [vertex, weight] : accumulatedWeights) {
+            if (weight <= 0.0f) continue;
+            perVertex[vertex].push_back({joint, weight});
             ++stats.assignedVertices;
         }
         ++stats.appliedGroups;
