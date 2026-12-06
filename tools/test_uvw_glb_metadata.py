@@ -31,7 +31,7 @@ def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False, shared_att
             **({"NORMAL": 2} if shared_attribute else {})
         }}]}],
     }
-            binary += bytes((-len(binary)) % 4)
+    binary += bytes((-len(binary)) % 4)
     js = json.dumps(doc, separators=(",", ":")).encode()
     js += b" " * ((-len(js)) % 4)
     total = 12 + 8 + len(js) + 8 + len(binary)
