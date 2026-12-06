@@ -50,7 +50,8 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
         if not isinstance(attrs, dict) or "POSITION" not in attrs:
             continue
         try:
-            position_count = _read_position_count(doc, binary, int(attrs["POSITION"]))
+            position_count, position_stride, position_start = _position_accessor_slice(
+                doc, binary, int(attrs["POSITION"]))
         except (GlbContractError, ValueError, TypeError):
             # GlbVrmImporter skips primitives whose POSITION accessor cannot be resolved.
             continue
@@ -71,6 +72,20 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
             raise GlbContractError(
                 f"GLB mesh {mesh_index} primitive {primitive_index} source ID {invalid} is outside its topology domain"
             )
+        first_position_by_source = {}
+        for vertex, source_id in enumerate(values):
+            position = struct.unpack_from("<3f", binary, position_start + vertex * position_stride)
+            if source_id in first_position_by_source:
+                reference = first_position_by_source[source_id]
+                distance_squared = sum((position[axis] - reference[axis]) ** 2 for axis in range(3))
+                if (not all(math.isfinite(value) for value in position + reference)
+                        or distance_squared > 1e-12):
+                    raise GlbContractError(
+                        f"GLB mesh {mesh_index} primitive {primitive_index} source ID {source_id} "
+                        "maps to render vertices with inconsistent positions"
+                    )
+            else:
+                first_position_by_source[source_id] = position
         result[primitive_index] = {
             "primitive_index": primitive_index, "render_vertex_count": count,
             "source_id_min": min(values), "source_id_max": max(values),
@@ -80,7 +95,7 @@ def _primitive_source_ids(doc, binary, mesh, mesh_index, contract):
         raise GlbContractError(f"GLB mesh {mesh_index} has no importable primitives with source IDs")
     return result
 
-def _read_position_count(doc, binary, accessor_index):
+def _position_accessor_slice(doc, binary, accessor_index):
     accessors, views = doc.get("accessors", []), doc.get("bufferViews", [])
     if accessor_index < 0 or accessor_index >= len(accessors):
         raise GlbContractError("Invalid POSITION accessor index")
@@ -105,7 +120,11 @@ def _read_position_count(doc, binary, accessor_index):
     if (count <= 0 or stride < width or stride % 4 or start % 4
             or start < view_start or end > view_end or end > len(binary)):
         raise GlbContractError("POSITION accessor exceeds bufferView or has invalid stride/count")
-    return count
+    return count, stride, start
+
+
+def _read_position_count(doc, binary, accessor_index):
+    return _position_accessor_slice(doc, binary, accessor_index)[0]
 
 
 def _body_triangle_source_keys(doc, binary, primitive, source_ids):
