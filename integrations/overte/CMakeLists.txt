@@ -58,6 +58,7 @@ endif()
 add_library(uvw_overte_world_adapter STATIC
     src/OverteRegionCoordinates.cpp
     src/OverteEntityId.cpp
+    src/OvertePlayerSessionRegistry.cpp
 )
 add_library(uvw::overte_world_adapter ALIAS uvw_overte_world_adapter)
 target_compile_features(uvw_overte_world_adapter PUBLIC cxx_std_20)
@@ -74,6 +75,7 @@ if(UVW_OVERTE_POSE_BRIDGE_BUILD_TESTS)
     add_executable(uvw_overte_world_adapter_tests
         tests/OverteRegionCoordinatesTests.cpp
         tests/OverteEntityIdTests.cpp
+        tests/OvertePlayerSessionRegistryTests.cpp
     )
     target_link_libraries(uvw_overte_world_adapter_tests
         PRIVATE uvw::overte_world_adapter Catch2::Catch2WithMain)
