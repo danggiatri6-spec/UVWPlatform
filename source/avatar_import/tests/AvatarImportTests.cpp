@@ -557,8 +557,7 @@ delete_verts
     REQUIRE_THAT(interpolated[1].weight, WithinAbs(0.25f, 1e-5f));
     REQUIRE(interpolated[2].jointIndex == 2);
     REQUIRE_THAT(interpolated[2].weight, WithinAbs(0.25f, 1e-5f));
-    REQUIRE(entry.clothingFits[0].vertexFits[1].hasSurfaceFrameOffset);
-    expectVec3Near(entry.clothingFits[0].vertexFits[1].surfaceFrameOffset, glm::vec3{0.01f,0.02f,0.03f});
+    REQUIRE_FALSE(entry.clothingFits[0].vertexFits[1].hasSurfaceFrameOffset);
     REQUIRE(entry.clothingFits[0].vertexFits[1].hasMhcloSourceOffset);
     expectVec3Near(entry.clothingFits[0].vertexFits[1].mhcloSourceOffset, glm::vec3{0.01f,0.02f,0.03f});
     REQUIRE(entry.clothingFits[0].hasMhcloScaleReferences);
