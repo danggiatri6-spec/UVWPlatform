@@ -830,7 +830,7 @@ delete_verts
     REQUIRE(result.asset->skinning.size() == 2);
     REQUIRE(result.asset->skinning[1].meshIndex == 1);
     REQUIRE(result.asset->skinning[1].vertexInfluences(0).size() == 1);
-    REQUIRE(result.asset->skinning[1].vertexInfluences(0)[0].joint == hips);
+    REQUIRE(result.asset->skinning[1].vertexInfluences(0)[0].jointIndex == hips);
 
     const AvatarInstance instance = AvatarInstance::create(result.asset, &error);
     REQUIRE(instance.isReady());
