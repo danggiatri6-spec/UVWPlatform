@@ -86,6 +86,14 @@ Keep the following boundaries explicit:
 
 A single process may host multiple logical services in the early prototype. Logical boundaries should exist before physical microservice decomposition.
 
+### Initial deployment and future jurisdiction boundaries
+
+- The first release does **not** implement decentralized land ownership, user-hosted region servers, or a peer-to-peer world authority model. UVW operates the initial world and simulation authority centrally.
+- Keep service-provider and region-authority interfaces replaceable so future deployments can attach approved external/regional operators where policy requires it.
+- Jurisdiction policy, moderation authority, data residency, and audit permissions must be enforceable at the platform/region boundary; they must not be hard-coded into the rendering client.
+- This is a future extensibility requirement, not a reason to build a global federation or microservice fleet before the first playable world exists.
+
+
 ## 5. The next product milestone: one playable networked world
 
 Do not start by building a global microservice fleet. Build one complete vertical slice that proves the platform's essential loop.
