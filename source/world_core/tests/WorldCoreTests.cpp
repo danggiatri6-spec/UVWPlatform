@@ -57,6 +57,28 @@ TEST_CASE("WorldPosition relative conversion is origin-relative and bounded") {
     REQUIRE_FALSE(p.relativeTo(origin, 10.0).has_value());
 }
 
+TEST_CASE("WorldPosition preserves local precision at very large cell coordinates") {
+    constexpr std::int64_t baseCell = 9007199254740993LL; // Beyond exact integer range of double.
+    WorldPosition origin{{baseCell, 0, 0}, {0.0, 0.0, 0.0}};
+    WorldPosition nearby{{baseCell + 1, 0, 0}, {0.0, 0.0, 0.0}};
+
+    const auto relative = nearby.relativeTo(origin, 300.0);
+    REQUIRE(relative.has_value());
+    REQUIRE(relative->x == WorldPosition::CellSize);
+    REQUIRE(relative->y == 0.0);
+    REQUIRE(relative->z == 0.0);
+
+    WorldPosition negativeOrigin{{-baseCell, 0, 0}, {0.0, 0.0, 0.0}};
+    WorldPosition negativeNearby{{-baseCell + 1, 0, 0}, {0.0, 0.0, 0.0}};
+    const auto negativeRelative = negativeNearby.relativeTo(negativeOrigin, 300.0);
+    REQUIRE(negativeRelative.has_value());
+    REQUIRE(negativeRelative->x == WorldPosition::CellSize);
+
+    WorldPosition minimumCell{{std::numeric_limits<std::int64_t>::min(), 0, 0}, {0.0, 0.0, 0.0}};
+    WorldPosition maximumCell{{std::numeric_limits<std::int64_t>::max(), 0, 0}, {0.0, 0.0, 0.0}};
+    REQUIRE_FALSE(maximumCell.relativeTo(minimumCell, 1.0e9).has_value());
+}
+
 TEST_CASE("WorldPosition rejects non-finite input and integer overflow transactionally") {
     WorldPosition invalid{{0, 0, 0}, {std::numeric_limits<double>::infinity(), 0.0, 0.0}};
     const auto before = invalid;
