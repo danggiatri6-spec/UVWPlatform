@@ -1490,3 +1490,31 @@ TEST_CASE("AvatarAssetBuilder clones an imported asset before appending native r
     REQUIRE(cloned.asset->bindPose.inverseBindMatrices().size() ==
             imported.asset->bindPose.inverseBindMatrices().size());
 }
+
+TEST_CASE("MHW import and normalization reject malformed skinning CSR without mutation", "[mhw][clothing][regression]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+
+    SkinningData skin;
+    skin.meshIndex = 3;
+    skin.vertexInfluenceOffsets = {0, 2}; // End offset exceeds the one stored influence.
+    skin.influences = {{hips, 1.0f}};
+    std::string error;
+
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Hips":[[0,0.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE(error.find("malformed CSR") != std::string::npos);
+    REQUIRE(skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2});
+    REQUIRE(skin.influences.size() == 1);
+    REQUIRE(skin.influences[0].jointIndex == hips);
+    REQUIRE_THAT(skin.influences[0].weight, WithinAbs(1.0f, 1e-6f));
+
+    error.clear();
+    REQUIRE_FALSE(MhwWeightsImporter::normalizeFinalWeights(1, skin, &error));
+    REQUIRE(error.find("malformed CSR") != std::string::npos);
+    REQUIRE(skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2});
+    REQUIRE(skin.influences.size() == 1);
+    REQUIRE_THAT(skin.influences[0].weight, WithinAbs(1.0f, 1e-6f));
+}
