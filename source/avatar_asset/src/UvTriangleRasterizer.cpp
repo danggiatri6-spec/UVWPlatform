@@ -27,6 +27,12 @@ struct DVec2 {
            uv.y >= -epsilon && uv.y <= 1.0f + epsilon;
 }
 
+[[nodiscard]] bool isTopLeft(const DVec2& a, const DVec2& b) noexcept {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    return dy < 0.0 || (dy == 0.0 && dx > 0.0);
+}
+
 [[nodiscard]] bool barycentric(
     const DVec2& a,
     const DVec2& b,
@@ -39,14 +45,35 @@ struct DVec2 {
         return false;
     }
 
-    const double w0 = edge(b, c, p) / denominator;
-    const double w1 = edge(c, a, p) / denominator;
-    const double w2 = edge(a, b, p) / denominator;
+    const double e0 = edge(b, c, p);
+    const double e1 = edge(c, a, p);
+    const double e2 = edge(a, b, p);
+    const double orientation = denominator > 0.0 ? 1.0 : -1.0;
+    const double edgeTolerance = tolerance * std::abs(denominator);
 
-    if (w0 < -tolerance || w1 < -tolerance || w2 < -tolerance ||
-        w0 > 1.0 + tolerance || w1 > 1.0 + tolerance || w2 > 1.0 + tolerance) {
+    if (orientation * e0 < -edgeTolerance ||
+        orientation * e1 < -edgeTolerance ||
+        orientation * e2 < -edgeTolerance) {
         return false;
     }
+
+    // Top-left fill convention gives shared UV edges to exactly one triangle.
+    if (std::abs(e0) <= edgeTolerance &&
+        !(orientation > 0.0 ? isTopLeft(b, c) : isTopLeft(c, b))) {
+        return false;
+    }
+    if (std::abs(e1) <= edgeTolerance &&
+        !(orientation > 0.0 ? isTopLeft(c, a) : isTopLeft(a, c))) {
+        return false;
+    }
+    if (std::abs(e2) <= edgeTolerance &&
+        !(orientation > 0.0 ? isTopLeft(a, b) : isTopLeft(b, a))) {
+        return false;
+    }
+
+    const double w0 = e0 / denominator;
+    const double w1 = e1 / denominator;
+    const double w2 = e2 / denominator;
 
     const double sum = w0 + w1 + w2;
     if (!std::isfinite(sum) || std::abs(sum) <= 1.0e-12) {
@@ -164,7 +191,7 @@ UvRasterizationReport UvTriangleRasterizer::rasterize(
                 }
 
                 const auto key = texelKey(x, y);
-                const auto [it, inserted] = firstOwner.emplace(key, report.texels.size());
+                const bool inserted = firstOwner.emplace(key, report.texels.size()).second;
                 if (!inserted) {
                     ++report.overlappingTexelCount;
                     if (options.overlapPolicy == UvOverlapPolicy::KeepFirstTriangle) {
