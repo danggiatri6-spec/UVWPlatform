@@ -581,6 +581,15 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     bodyChest.positionDeltas = {{0, 0, 0.1f}, {0, 0, 0.1f}, {0, 0, 0.1f}};
     asset->morphTargets.push_back(bodyChest);
 
+    // A garment-local Shape Key is evaluated after body-surface fitting, once.
+    MorphTargetData jacketEase;
+    jacketEase.morphId = "clothing.jacket.ease";
+    jacketEase.name = "Jacket Ease";
+    jacketEase.category = MorphCategory::Body;
+    jacketEase.meshIndex = 2;
+    jacketEase.positionDeltas = {{0.04f, 0.0f, 0.0f}, {0.04f, 0.0f, 0.0f}, {0.04f, 0.0f, 0.0f}};
+    asset->morphTargets.push_back(jacketEase);
+
     ClothingFitBinding fit;
     fit.clothingMeshIndex = 2;
     fit.bodyMeshIndex = 0;
@@ -595,6 +604,7 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     AvatarInstance inst = AvatarInstance::create(asset);
     REQUIRE(inst.isReady());
     REQUIRE(inst.morphState().setMorphWeight("body.chest", 0.5f));
+    REQUIRE(inst.morphState().setMorphWeight("clothing.jacket.ease", 0.5f));
 
     std::vector<glm::vec3> fittedPos;
     REQUIRE(inst.evaluateClothingPositions("jacket_01", 0, fittedPos));
@@ -604,6 +614,13 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     // Vertex 1 is midpoint of body v0 (0,0,0) and v1 (1,0,0) -> x = 0.5, z = 0.07
     REQUIRE_THAT(fittedPos[1].x, WithinAbs(0.5f, 1e-5f));
     REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
+
+    DeformedMeshBuffers deformedJacket;
+    REQUIRE(inst.evaluateClothingDeformedMesh("jacket_01", 0, deformedJacket));
+    REQUIRE(deformedJacket.positions.size() == 3);
+    // Garment-local +0.02 X is added after the body-fit result; body morph is not reapplied.
+    REQUIRE_THAT(deformedJacket.positions[0].x, WithinAbs(0.02f, 1e-5f));
+    REQUIRE_THAT(deformedJacket.positions[0].z, WithinAbs(0.07f, 1e-5f));
 }
 
 TEST_CASE("RuntimeMeshDeformer preserves output streams when skinning fails mid-mesh", "[runtime][deformation][regression]") {
