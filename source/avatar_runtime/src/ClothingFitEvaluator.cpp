@@ -80,7 +80,11 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             bodyMesh.positions[vf.bodyVertexIndices[2]] - bodyMesh.positions[vf.bodyVertexIndices[0]]);
         const float baseEdgeLength = glm::length(baseEdge);
         const float baseNormalLength = glm::length(baseCross);
-        if (vf.hasSurfaceFrameOffset) {
+        if (fit.hasMhcloScaleReferences && vf.hasMhcloSourceOffset) {
+            // MPFB2 adds the axis-scaled MHCLO offset directly in the mesh's
+            // object-space basis; it does not rotate the offset with the triangle frame.
+            dynamicOffset += vf.mhcloSourceOffset * axisScale;
+        } else if (vf.hasSurfaceFrameOffset) {
             if (baseEdgeLength <= 1e-8f || baseNormalLength <= 1e-8f) return false;
             const glm::vec3 deformedEdge = trianglePositions[1] - trianglePositions[0];
             const glm::vec3 deformedCross = glm::cross(
@@ -91,18 +95,9 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             const glm::vec3 tangent = deformedEdge / tangentLength;
             const glm::vec3 normal = deformedCross / normalLength;
             const glm::vec3 bitangent = glm::cross(normal, tangent);
-            glm::vec3 frameOffset = vf.surfaceFrameOffset;
-            if (fit.hasMhcloScaleReferences && vf.hasMhcloSourceOffset) {
-                const glm::vec3 baseTangent = baseEdge / baseEdgeLength;
-                const glm::vec3 baseNormal = baseCross / baseNormalLength;
-                const glm::vec3 baseBitangent = glm::cross(baseNormal, baseTangent);
-                const glm::vec3 scaledOffset = vf.mhcloSourceOffset * axisScale;
-                frameOffset = glm::vec3{
-                    glm::dot(scaledOffset, baseTangent),
-                    glm::dot(scaledOffset, baseBitangent),
-                    glm::dot(scaledOffset, baseNormal)};
-            }
-            dynamicOffset += tangent * frameOffset.x + bitangent * frameOffset.y + normal * frameOffset.z;
+            dynamicOffset += tangent * vf.surfaceFrameOffset.x +
+                             bitangent * vf.surfaceFrameOffset.y +
+                             normal * vf.surfaceFrameOffset.z;
         }
         if (std::abs(vf.normalOffsetDistance) > 1e-8f) {
             glm::vec3 normal = glm::cross(trianglePositions[1] - trianglePositions[0],
