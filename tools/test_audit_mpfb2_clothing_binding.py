@@ -248,8 +248,8 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_comments_and_vertexboneweights_metadata_do_not_terminate_fit_section(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 0\\n0\\n# retained comment\\n"
-            "vertexboneweights_file shirt.mhw\\n1\\n2\\n",
+            "basemesh hm08\nverts 0\n0\n# retained comment\n"
+            "vertexboneweights_file shirt.mhw\n1\n2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
