@@ -347,7 +347,7 @@ bool MhwWeightsImporter::applyOverrides(
     MhwImportStats stats;
     std::unordered_set<uvw::avatar::JointIndex> replacedJoints;
     for (const auto& group : groups) {
-        if (group.name.starts_with("mhmask-") || group.entries.empty()) {
+        if (group.name.starts_with("mhmask-")) {
             ++stats.ignoredGroups;
             continue;
         }
