@@ -24,7 +24,7 @@ def main():
     if not objects:
         raise GlbContractError("Select one or more authoritative mesh objects")
     if len(objects) > 1 and any(ATTR not in o.data.attributes for o in objects):
-        raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
+        raise GlbContractError("Multiple mesh objects require pre-authored source-ID attributes")
 
     # Each selected mesh may belong to a different source topology domain.
     # Set all three custom properties on an object to override the CLI defaults:
