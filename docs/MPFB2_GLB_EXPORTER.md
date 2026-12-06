@@ -69,6 +69,7 @@ directly instead of risking silent ID collisions.
 Run pure-Python tests with:
 
     python -m unittest discover -s tools -p "test_uvw_glb_metadata.py" -v
+    python -m unittest discover -s tools -p "test_uvw_source_vertex_map.py" -v
 
 These tests do not replace a real Blender export or UVW C++ importer validation.
 
