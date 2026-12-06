@@ -6,6 +6,8 @@
 **范围：** EntityTree/Octree、EntityServer、AvatarMixer、Interface Avatar/Renderer、Bullet Physics、持久化与运行时边界。  
 **方式：** 直接读取上述固定版本的官方源码；这是源码审计，不是 Overte 联合构建或运行验收。
 
+**与现有 Avatar Host 补丁基线的关系：** `integrations/overte/README.md` 将宿主补丁固定在 `3b8f0feff1ef95a14d8d18030dee7601826138ba`。本次检查的 `c06508d` 比该基线前进 8 个提交；GitHub compare 显示这 8 个提交未修改本审计中的 EntityTree、EntityServer、AvatarMixer、AvatarData、PhysicsEngine、CharacterController 文件。Renderer 相邻文件 `GeometryCache.cpp` 有改动，涉及真实 Avatar Host 构建时仍须以补丁锁定版本单独验证。
+
 ---
 
 ## 1. 结论
@@ -56,6 +58,11 @@ UVW 应继续以 Overte 作为第一阶段桌面 Viewer 和现有虚拟世界客
 - EntityTree/Octree 与 Qt、QObject、QHash、信号槽及实体脚本接口耦合。
 - Tree 的实体属性和网络编辑协议是 Overte 自身的数据模型，不是 UVW 的平台级版本化 World Package。
 
+源码还确认两个关键的兼容边界：
+
+- `libraries/octree/src/OctreeConstants.h` 定义 `TREE_SCALE = 32768`、`HALF_TREE_SCALE = 16384`；`EntitySimulation::sortEntitiesThatMoved()` 使用该有限域检查越界实体。因此 Overte EntityTree 不是无限全球空间索引。
+- `libraries/shared/src/EntityItemID.h` 中 `EntityItemID` 直接继承 `QUuid`；`EntityItemID::readEntityItemIDFromBuffer()` 通过 RFC 4122 UUID 字节解析。UVW 可以采用明确的 128-bit network-byte-order 映射，而不是另造不兼容 ID 字符串协议。
+
 **决策：**
 
 - UVW 的 `WorldPosition`（64-bit cell + double local offset）继续作为平台级世界坐标契约。
@@ -66,6 +73,15 @@ UVW 应继续以 Overte 作为第一阶段桌面 Viewer 和现有虚拟世界客
 - 第一阶段先复用 EntityTree 处理 Overte 场景实体和既有内容；是否需要独立 UVW ECS，应由真实垂直切片的性能、生命周期和脚本隔离需求决定，不提前复制一整套 ECS。
 
 ---
+
+### 2.3 已实现的 UVW / Overte 边界适配基础
+
+本次源码审计后，UVW 已在 `integrations/overte` 增加两项不依赖 Qt 的可测试适配：
+
+- `OverteRegionCoordinates`：将 UVW 大世界坐标转换为指定 Region Origin 下的 Overte `glm::vec3`，并显式检查 Region 距离、canonical 表示和 float 精度误差预算；支持反向恢复到 `WorldPosition`。
+- `OverteEntityId`：将 `WorldEntityId.high/low` 按 RFC 4122 网络字节序映射到 16 字节 UUID 数据，并支持往返转换。
+
+这两项是数据边界适配，不是 EntityTree 插入、场景加载或真实 Overte Host 集成。当前没有持久化 ID 注册表，也没有证明 live EntityTree 中的对象生命周期已接通。
 
 ## 3. EntityServer：它不是完整的权威游戏模拟服务器
 
