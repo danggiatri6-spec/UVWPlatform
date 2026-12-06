@@ -43,9 +43,21 @@ to that existing mesh instead of importing the companion OBJ a second time:
   a new garment mesh.
 - Both paths load adjacent MHW sidecars in MPFB2 precedence order and attach the
   MHCLO fit plus topology-validated body hidden-face mask to the appearance item.
-- Use the existing-mesh path only when that GLB mesh has the same source vertex
-  identity/topology expected by the MHCLO. A topology or source-vertex mismatch
-  must fail import rather than applying a mask or fit to unrelated geometry.
+- The body GLB mesh must carry `uvwSourceTopology`,
+  `uvwSourceTopologyVersion`, `uvwSourceVertexCount`, and the
+  `_UVW_SOURCE_VERTEX_ID` vertex attribute. The importer validates this
+  source correspondence and uses it to resolve MHCLO body references across UV
+  seam splits.
+- A matching vertex count, mesh name, or native topology label alone is not
+  proof of vertex identity. Existing-GLB binding now fails closed when the
+  source correspondence metadata is missing; it will not guess identity by
+  render-vertex index.
+- The clothing GLB mesh must also preserve the MHCLO companion OBJ's vertex
+  ordering, because MHCLO fit records are consumed in clothing vertex order.
+  Exporters must preserve that ordering or provide a future explicit clothing
+  correspondence map.
+- A topology or source-vertex mismatch must fail import rather than applying a
+  mask or fit to unrelated geometry.
 
 For the included female preview asset, the validation report identifies
 `Mesh[0]` as `female_casualsuit01` and `Mesh[2]` as the body mesh. This is
