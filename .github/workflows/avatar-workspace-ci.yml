@@ -1,4 +1,4 @@
-name: Avatar Workspace CI
+name: UVW Core Workspace CI
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - feature/avatar-render-bridge-core
       - feature/avatar-animation-runtime-unification
       - feature/mpfb2-glb-morph-import
+      - feature/platform-world-runtime-core
     paths:
       - "source/**"
       - ".github/workflows/avatar-workspace-ci.yml"
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   linux-workspace:
-    name: Configure, build, and test Avatar workspace (Ubuntu)
+    name: Configure, build, and test UVW core workspace (Ubuntu)
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -46,7 +47,7 @@ jobs:
         run: ctest --test-dir build/avatar-workspace --output-on-failure
 
   windows-workspace:
-    name: Configure, build, and test Avatar workspace (Windows)
+    name: Configure, build, and test UVW core workspace (Windows)
     runs-on: windows-latest
     steps:
       - name: Check out source
