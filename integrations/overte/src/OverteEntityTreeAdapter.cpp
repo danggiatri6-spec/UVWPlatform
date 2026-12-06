@@ -65,7 +65,8 @@ bool OverteEntityTreeAdapter::validateDescriptor(
         setError(errorOut, "WorldEntityId must not be null.");
         return false;
     }
-    if (descriptor.entityType <= 0) {
+    if (descriptor.entityType <= static_cast<int>(EntityTypes::Unknown) ||
+        descriptor.entityType >= static_cast<int>(EntityTypes::NUM_TYPES)) {
         setError(errorOut, "Overte entity type must be a valid non-zero EntityTypes::EntityType value.");
         return false;
     }
