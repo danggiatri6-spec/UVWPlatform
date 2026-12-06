@@ -93,16 +93,45 @@ std::optional<glm::dvec3> WorldPosition::relativeTo(
         return std::nullopt;
     }
 
-    const auto axisDelta = [](std::int64_t aCell, double aOffset,
-                              std::int64_t bCell, double bOffset) -> long double {
-        return (static_cast<long double>(aCell) - static_cast<long double>(bCell)) *
-                   static_cast<long double>(CellSize) +
+    // Subtract the integer cell coordinates before converting to floating point.
+    // On MSVC, long double has double precision; converting two large absolute
+    // int64 cell coordinates first would erase small nearby differences.
+    const auto checkedCellDelta = [](std::int64_t a, std::int64_t b,
+                                     std::int64_t& delta) noexcept {
+        if ((b > 0 && a < std::numeric_limits<std::int64_t>::min() + b) ||
+            (b < 0 && a > std::numeric_limits<std::int64_t>::max() + b)) {
+            return false;
+        }
+        delta = a - b;
+        return true;
+    };
+
+    std::int64_t cellDeltaX = 0;
+    std::int64_t cellDeltaY = 0;
+    std::int64_t cellDeltaZ = 0;
+    if (!checkedCellDelta(cell.x, origin.cell.x, cellDeltaX) ||
+        !checkedCellDelta(cell.y, origin.cell.y, cellDeltaY) ||
+        !checkedCellDelta(cell.z, origin.cell.z, cellDeltaZ)) {
+        return std::nullopt;
+    }
+
+    const long double cellLimit =
+        static_cast<long double>(maxDistance) / static_cast<long double>(CellSize) + 1.0L;
+    if (std::abs(static_cast<long double>(cellDeltaX)) > cellLimit ||
+        std::abs(static_cast<long double>(cellDeltaY)) > cellLimit ||
+        std::abs(static_cast<long double>(cellDeltaZ)) > cellLimit) {
+        return std::nullopt;
+    }
+
+    const auto axisDelta = [](std::int64_t cellDelta, double aOffset,
+                              double bOffset) -> long double {
+        return static_cast<long double>(cellDelta) * static_cast<long double>(CellSize) +
                static_cast<long double>(aOffset) - static_cast<long double>(bOffset);
     };
 
-    const long double dx = axisDelta(cell.x, offset.x, origin.cell.x, origin.offset.x);
-    const long double dy = axisDelta(cell.y, offset.y, origin.cell.y, origin.offset.y);
-    const long double dz = axisDelta(cell.z, offset.z, origin.cell.z, origin.offset.z);
+    const long double dx = axisDelta(cellDeltaX, offset.x, origin.offset.x);
+    const long double dy = axisDelta(cellDeltaY, offset.y, origin.offset.y);
+    const long double dz = axisDelta(cellDeltaZ, offset.z, origin.offset.z);
     const long double limit = static_cast<long double>(maxDistance);
     if (std::abs(dx) > limit || std::abs(dy) > limit || std::abs(dz) > limit) {
         return std::nullopt;
