@@ -134,6 +134,48 @@ class ExportMetadataTests(unittest.TestCase):
             with self.assertRaisesRegex(GlbContractError, "no per-mesh source metadata"):
                 inject_per_mesh(path, path, metadata)
 
+    def test_per_mesh_rejects_source_accessor_shared_across_domains(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "shared_domain_accessor.glb"
+            multi_mesh_fixture(path)
+            doc, chunks = read_glb(path)
+            doc["meshes"][1]["primitives"][0]["attributes"]["_UVW_SOURCE_VERTEX_ID"] = 1
+            payload = json.dumps(doc, separators=(",", ":")).encode()
+            payload += b" " * ((-len(payload)) % 4)
+            binary = get_binary(doc, chunks)
+            binary += b"\\0" * ((-len(binary)) % 4)
+            total = 12 + 8 + len(payload) + 8 + len(binary)
+            path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
+                             struct.pack("<II", len(payload), JSON_CHUNK) + payload +
+                             struct.pack("<II", len(binary), BIN_CHUNK) + binary)
+            metadata = {
+                "Dress": {"topology_id": "dress", "topology_version": "1", "source_vertex_count": 3},
+                "Body": {"topology_id": "body", "topology_version": "1", "source_vertex_count": 20},
+            }
+            with self.assertRaisesRegex(GlbContractError, "shared across different topology domains"):
+                inject_per_mesh(path, path, metadata)
+
+    def test_per_mesh_rejects_source_accessor_reused_as_normal(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "shared_semantic_accessor.glb"
+            multi_mesh_fixture(path)
+            doc, chunks = read_glb(path)
+            doc["meshes"][0]["primitives"][0]["attributes"]["NORMAL"] = 1
+            payload = json.dumps(doc, separators=(",", ":")).encode()
+            payload += b" " * ((-len(payload)) % 4)
+            binary = get_binary(doc, chunks)
+            binary += b"\\0" * ((-len(binary)) % 4)
+            total = 12 + 8 + len(payload) + 8 + len(binary)
+            path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
+                             struct.pack("<II", len(payload), JSON_CHUNK) + payload +
+                             struct.pack("<II", len(binary), BIN_CHUNK) + binary)
+            metadata = {
+                "Dress": {"topology_id": "dress", "topology_version": "1", "source_vertex_count": 3},
+                "Body": {"topology_id": "hm08", "topology_version": "8", "source_vertex_count": 20},
+            }
+            with self.assertRaisesRegex(GlbContractError, "also referenced by a non-source"):
+                inject_per_mesh(path, path, metadata)
+
     def test_injects_extras_and_roundtrips(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "test.glb"
