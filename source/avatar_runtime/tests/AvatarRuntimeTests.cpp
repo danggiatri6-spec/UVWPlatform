@@ -1180,12 +1180,24 @@ TEST_CASE("Body masks are topology-bound and merge independently across visible 
     REQUIRE(instance.isReady());
     REQUIRE(instance.appearanceState().bodyTriangleMask(0).size() == 1);
     REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    // Both garments contribute the same triangle mask and own the same garment mesh.
+    // Hiding one item must remove only its contribution.
     REQUIRE(instance.appearanceState().setItemVisible("jacket_01", false));
     REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
     REQUIRE(instance.appearanceState().isMeshVisible(1));
+
+    // Re-enabling and disabling repeatedly must be idempotent, not accumulate stale bits.
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", true));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+
     REQUIRE(instance.appearanceState().setItemVisible("shirt_01", false));
     REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 0u);
     REQUIRE_FALSE(instance.appearanceState().isMeshVisible(1));
+    REQUIRE(instance.appearanceState().setItemVisible("shirt_01", true));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().isMeshVisible(1));
 }
 
 TEST_CASE("SkinPackage preserves explicit UV channel while legacy packages retain UV0", "[runtime][skin_package][uv]") {
