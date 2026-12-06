@@ -14,7 +14,7 @@ from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3,
               body_primitive_count=1, body_source_ids=(0, 1, 2), body_indices=(0, 1, 2),
               body_positions=((0, 0, 0), (1, 0, 0), (0, 1, 0)),
-              skip_first_body_primitive=False):
+              skip_first_body_primitive=False, omit_body_primitive_metadata=False):
     binary = bytearray()
     views, accessors = [], []
 
@@ -45,6 +45,8 @@ def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=
         primitive = {"attributes": {"POSITION": position, "_UVW_SOURCE_VERTEX_ID": source},
                      "indices": indices, "material": 0 if name == "BodyMat" else 1,
                      "extras": contract}
+        if name == "BodyMat" and omit_body_primitive_metadata:
+            primitive.pop("extras")
         primitive_count = body_primitive_count if name == "BodyMat" else 1
         primitives = [dict(primitive) for _ in range(primitive_count)]
         if name == "BodyMat" and skip_first_body_primitive and primitives:
@@ -225,6 +227,11 @@ class ClothingBindingAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "malformed delete_verts list"):
+            audit(self.args())
+
+    def test_rejects_missing_per_primitive_topology_metadata(self):
+        write_glb(self.glb, omit_body_primitive_metadata=True)
+        with self.assertRaisesRegex(ValueError, "primitive 0 has missing/incomplete"):
             audit(self.args())
 
 
