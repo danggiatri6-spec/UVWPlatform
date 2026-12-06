@@ -1506,7 +1506,7 @@ TEST_CASE("MHW import and normalization reject malformed skinning CSR without mu
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
         R"({"weights":{"Hips":[[0,0.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
     REQUIRE(error.find("malformed CSR") != std::string::npos);
-    REQUIRE(skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2});
+    REQUIRE((skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2}));
     REQUIRE(skin.influences.size() == 1);
     REQUIRE(skin.influences[0].jointIndex == hips);
     REQUIRE_THAT(skin.influences[0].weight, WithinAbs(1.0f, 1e-6f));
@@ -1514,7 +1514,7 @@ TEST_CASE("MHW import and normalization reject malformed skinning CSR without mu
     error.clear();
     REQUIRE_FALSE(MhwWeightsImporter::normalizeFinalWeights(1, skin, &error));
     REQUIRE(error.find("malformed CSR") != std::string::npos);
-    REQUIRE(skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2});
+    REQUIRE((skin.vertexInfluenceOffsets == std::vector<std::uint32_t>{0, 2}));
     REQUIRE(skin.influences.size() == 1);
     REQUIRE_THAT(skin.influences[0].weight, WithinAbs(1.0f, 1e-6f));
 }
