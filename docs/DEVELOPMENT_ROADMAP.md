@@ -9,12 +9,12 @@
 后续主线调整为：
 
 1. **Playable World Runtime**：先冻结 Entity / Transform / 64-bit WorldPosition / Chunk / Tick / Serialization 的最小契约，建立可测试的无渲染世界运行时。
-2. **Desktop Viewer**：把现有 Windows/OpenGL V0 Avatar 诊断程序与正式 Viewer 区分；正式 Viewer 目标为 SDL3 + 经最小原型验证后锁定的 RHI，提供相机、输入、角色控制和世界加载。
+2. **Viewer / Renderer**：优先把 UVW Platform Runtime 接入现有 Overte Interface 与 Renderer，形成真实桌面可玩闭环；`v0_viewer` 继续作为诊断工具。SDL3 + Vulkan/RHI 仅保留为独立对照原型，完成同场景实测前不另起第二套正式 Viewer，也不提前锁定 RHI。
 3. **Authoritative Region + Multiplayer**：同一 World Runtime 同时服务本地 Viewer 与 headless Region Host；实现服务器权威状态、客户端预测/插值、空间兴趣管理和两客户端验收。
 4. **Persistent World + Platform Services**：再接入世界目录、持久化、身份/权限、社交语音、区域切换和资产分发。
 5. **UGC Game Runtime + Studio**：最后打通 Luau 沙箱、游戏实例调度与共享运行时的 Game Studio 工作流。
 
-Avatar 当前只做阻塞纵向切片的必要工作：实际 GPU 渲染、基础 locomotion/animation、玩家外观加载。服装拟合算法、皮肤编辑器和额外 Avatar 功能不再作为当前最高优先级。
+在开始自研 ECS、空间索引或物理层前，先审计 Overte EntityTree/Octree、Avatar Mixer、Renderer 与现有网络通道，优先复用成熟内核并建立 UVW Adapter，避免重复实现。Avatar 当前只做阻塞纵向切片的必要工作：Overte 真实 GPU 显示、基础 locomotion/animation、玩家外观加载。服装拟合算法、皮肤编辑器和额外 Avatar 功能不再作为当前最高优先级。
 
 
 ---
