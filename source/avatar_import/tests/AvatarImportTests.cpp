@@ -1887,14 +1887,21 @@ TEST_CASE("MHW overrides expand source vertex weights to UV-split render vertice
 
     // OBJ source vertex 3 exists in the raw v table but is not referenced by a face.
     // Its MHW assignment is valid and must be ignored rather than treated as out of range.
+    SkinningData unusedSourceSkin;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const SkinInfluence inf[] = {{hips, 1.0f}};
+        unusedSourceSkin.addVertexInfluences(inf);
+    }
     REQUIRE(MhwWeightsImporter::applyOverrides(
-        R"({"weights":{"Spine":[[3,0.5]]}})", 4, skeleton, canonical, skin,
+        R"({"weights":{"Spine":[[3,0.5]]}})", 4, skeleton, canonical, unusedSourceSkin,
         nullptr, &error, sourceVertexIndices, 4));
     REQUIRE(error.empty());
-    REQUIRE(skin.vertexInfluences(0).size() == 2);
-    REQUIRE(skin.vertexInfluences(1).size() == 2);
-    REQUIRE(skin.vertexInfluences(2).size() == 1);
-    REQUIRE(skin.vertexInfluences(3).size() == 2);
+    for (std::size_t rv = 0; rv < 4; ++rv) {
+        const auto unusedInf = unusedSourceSkin.vertexInfluences(rv);
+        REQUIRE(unusedInf.size() == 1);
+        REQUIRE(unusedInf[0].jointIndex == hips);
+        REQUIRE_THAT(unusedInf[0].weight, WithinAbs(1.0f, 1e-6f));
+    }
 
     // IDs at or beyond the declared raw OBJ source vertex count remain invalid.
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
