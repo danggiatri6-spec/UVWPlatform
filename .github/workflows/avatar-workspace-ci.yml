@@ -10,6 +10,7 @@ on:
       - feature/platform-world-runtime-core
     paths:
       - "source/**"
+      - "integrations/overte/**"
       - ".github/workflows/avatar-workspace-ci.yml"
   pull_request:
     branches:
