@@ -41,7 +41,7 @@ Portable vcpkg build (set `VCPKG_ROOT` to the local vcpkg checkout first):
 
 PowerShell:
 ```powershell
-$env:VCPKG_ROOT = "D:\\path\\to\\vcpkg"
+$env:VCPKG_ROOT = "D:\path\to\vcpkg"
 cmake --preset vcpkg-ninja-release -S source
 cmake --build --preset vcpkg-release
 ctest --preset vcpkg-release
