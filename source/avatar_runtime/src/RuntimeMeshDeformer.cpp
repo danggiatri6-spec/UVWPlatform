@@ -49,11 +49,11 @@ bool RuntimeMeshDeformer::evaluate(
     }
     if (skin && skinMatrices.empty()) return false;
 
-    outBuffers.positions.resize(vertexCount);
-    outBuffers.normals.clear();
-    outBuffers.tangents.clear();
-    if (!mesh.normals.empty()) outBuffers.normals.resize(vertexCount);
-    if (!mesh.tangents.empty()) outBuffers.tangents.resize(vertexCount);
+    // Build all streams off to the side; failures must not publish a partial mesh.
+    DeformedMeshBuffers evaluated;
+    evaluated.positions.resize(vertexCount);
+    if (!mesh.normals.empty()) evaluated.normals.resize(vertexCount);
+    if (!mesh.tangents.empty()) evaluated.tangents.resize(vertexCount);
 
     for (std::size_t vertex = 0; vertex < vertexCount; ++vertex) {
         glm::vec3 position = mesh.positions[vertex];
@@ -79,11 +79,11 @@ bool RuntimeMeshDeformer::evaluate(
         }
 
         if (!skin) {
-            outBuffers.positions[vertex] = position;
-            if (!mesh.normals.empty()) outBuffers.normals[vertex] = normalizedOr(normal, mesh.normals[vertex]);
+            evaluated.positions[vertex] = position;
+            if (!mesh.normals.empty()) evaluated.normals[vertex] = normalizedOr(normal, mesh.normals[vertex]);
             if (!mesh.tangents.empty()) {
                 const glm::vec3 direction = normalizedOr(glm::vec3(tangent), glm::vec3(mesh.tangents[vertex]));
-                outBuffers.tangents[vertex] = glm::vec4(direction, tangent.w);
+                evaluated.tangents[vertex] = glm::vec4(direction, tangent.w);
             }
             continue;
         }
@@ -124,22 +124,25 @@ bool RuntimeMeshDeformer::evaluate(
 
         if (!std::isfinite(weightSum) || std::abs(weightSum) <= 1.0e-8f) return false;
         const float inverseWeight = 1.0f / weightSum;
-        outBuffers.positions[vertex] = skinnedPosition * inverseWeight;
+        evaluated.positions[vertex] = skinnedPosition * inverseWeight;
         if (!mesh.normals.empty()) {
-            outBuffers.normals[vertex] = normalizedOr(skinnedNormal, normalizedOr(normal, mesh.normals[vertex]));
+            evaluated.normals[vertex] = normalizedOr(skinnedNormal, normalizedOr(normal, mesh.normals[vertex]));
         }
         if (!mesh.tangents.empty()) {
             glm::vec3 direction = skinnedTangent * inverseWeight;
             if (!mesh.normals.empty()) {
-                const glm::vec3 n = outBuffers.normals[vertex];
+                const glm::vec3 n = evaluated.normals[vertex];
                 direction -= n * glm::dot(n, direction);
             }
             direction = normalizedOr(direction, glm::vec3(mesh.tangents[vertex]));
             const float w = std::abs(handedness) > 1.0e-6f ? (handedness < 0.0f ? -1.0f : 1.0f) : tangent.w;
-            outBuffers.tangents[vertex] = glm::vec4(direction, w);
+            evaluated.tangents[vertex] = glm::vec4(direction, w);
         }
     }
 
+    outBuffers.positions.swap(evaluated.positions);
+    outBuffers.normals.swap(evaluated.normals);
+    outBuffers.tangents.swap(evaluated.tangents);
     return true;
 }
 
