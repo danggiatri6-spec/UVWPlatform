@@ -1103,6 +1103,13 @@ TEST_CASE("MHCLO file import rolls back appended resources when MHW cannot be ap
     }
 
     AvatarAssetBuilder builder;
+    AssetIdentity identity;
+    identity.avatarUuid = "00000000-0000-4000-8000-0000000000d2";
+    identity.schemaVersion = "1.0.0";
+    builder.setIdentity(identity);
+    NativeAvatarManifest manifest;
+    manifest.topologyStandard = "makehuman-hm08-v1";
+    builder.setNativeManifest(manifest);
     MaterialData bodyMaterial;
     bodyMaterial.name = "Body";
     builder.addMaterial(bodyMaterial);
