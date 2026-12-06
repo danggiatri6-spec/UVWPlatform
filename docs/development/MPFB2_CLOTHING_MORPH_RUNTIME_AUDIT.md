@@ -172,14 +172,9 @@ Add/retain tests proving:
 
 ### P1 — Runtime scheduling and caching
 
-The current API evaluates per call and recomputes body Morph deltas for each garment. Introduce a frame-scoped evaluation context only when profiling justifies it:
-- cache body Morph positions/deltas by avatar instance + Morph state revision + body mesh index;
-- evaluate all garment fits from the same body pre-skin snapshot;
-- invalidate fitted garment results on body Morph revision, fit binding revision, garment Morph revision, or asset revision;
-- never cache skinned positions as fit inputs;
-- keep shared AvatarAsset immutable and place caches on the instance/evaluation context.
+**Implemented:** `RuntimeMorphState` now exposes a monotonic revision for Morph Target and expression mutations. `AvatarInstance` caches per-mesh Morph delta buffers by that revision, so multiple clothing fit bindings referencing the same body mesh reuse the same body Morph evaluation. Cache ownership is per instance; shared `AvatarAsset` remains immutable. Cache entries contain Morph deltas only, never fitted or skinned positions. Morph revision changes invalidate old entries, and move/destroy lifecycle handling is covered in the implementation.
 
-This avoids N garments each rebuilding identical body deltas without introducing stale results.
+**Still deferred:** a frame-scoped pre-skin body-position snapshot and fitted-garment result cache. These should be introduced only after profiling demonstrates that barycentric fit evaluation, rather than repeated body Morph accumulation, is a material cost. Any future cache must include asset/fit-binding identity and garment Morph revision and must never use skinned body positions as fit inputs.
 
 ### P1 — Global scale parity
 
@@ -208,7 +203,7 @@ Continue preserving non-bone MHW groups losslessly. Do not interpret mhmask-pres
 
 ## 8. Acceptance boundary
 
-This audit is source-level only. It does not claim local compilation, unit-test execution, visual validation with real MPFB2 garments, or production performance measurements. The next implementation batch should add the regression tests first, address any failing invariants, then implement evaluation-context caching and explicit render ordering as separate changes. Full local Debug/Release/CTest remains for the agreed centralized Antigravity acceptance pass.
+This audit is source-level only. It does not claim local compilation, unit-test execution, visual validation with real MPFB2 garments, or production performance measurements. The regression suite now includes body-Morph refit invalidation, exact restoration to the base fit after reset, and garment-local Morph application exactly once. The next implementation batch should extend real-asset and Viewer validation; explicit render ordering remains a separate renderer/appearance contract change. Full local Debug/Release/CTest remains for the agreed centralized Antigravity acceptance pass.
 
 ## 9. Source links
 
