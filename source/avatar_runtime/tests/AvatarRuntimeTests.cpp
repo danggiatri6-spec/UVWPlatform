@@ -1292,3 +1292,37 @@ TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed t
     REQUIRE(instance.evaluateClothingDeformedMesh("jacket_01", 0, deformedClothing));
     REQUIRE(deformedClothing.positions.size() == asset->meshes[1].vertexCount());
 }
+
+TEST_CASE("RuntimeMeshDeformer rejects non-finite morph results without publishing partial streams", "[runtime][deformation][regression]") {
+    auto asset = makeSharedTestAsset();
+    REQUIRE_FALSE(asset->skinning.empty());
+    std::vector<glm::mat4> skinMatrices(
+        asset->deformSkeleton.jointCount(), glm::mat4{1.0f});
+
+    MeshMorphDeltaBuffer deltas;
+    deltas.positionDeltas = {
+        glm::vec3{0.0f},
+        glm::vec3{std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f},
+        glm::vec3{0.0f}
+    };
+
+    DeformedMeshBuffers output;
+    output.positions = {{9.0f, 8.0f, 7.0f}};
+    output.normals = {{6.0f, 5.0f, 4.0f}};
+    output.tangents = {{3.0f, 2.0f, 1.0f, -1.0f}};
+
+    REQUIRE_FALSE(RuntimeMeshDeformer::evaluate(*asset, 0, skinMatrices, deltas, output));
+    REQUIRE(output.positions.size() == 1);
+    REQUIRE(output.normals.size() == 1);
+    REQUIRE(output.tangents.size() == 1);
+    REQUIRE(output.positions[0].x == 9.0f);
+    REQUIRE(output.positions[0].y == 8.0f);
+    REQUIRE(output.positions[0].z == 7.0f);
+    REQUIRE(output.normals[0].x == 6.0f);
+    REQUIRE(output.normals[0].y == 5.0f);
+    REQUIRE(output.normals[0].z == 4.0f);
+    REQUIRE(output.tangents[0].x == 3.0f);
+    REQUIRE(output.tangents[0].y == 2.0f);
+    REQUIRE(output.tangents[0].z == 1.0f);
+    REQUIRE(output.tangents[0].w == -1.0f);
+}
