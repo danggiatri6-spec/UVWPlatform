@@ -392,6 +392,11 @@ bool MhwWeightsImporter::applyOverrides(
     std::vector<WeightGroup> unmappedGroups;
     std::unordered_map<uvw::avatar::JointIndex, std::unordered_map<std::uint32_t, float>> weightsByJoint;
     for (const auto& group : groups) {
+        for (const auto& entry : group.entries) {
+            if (entry.vertex >= meshVertexCount) {
+                return fail("MHW vertex index exceeds the clothing mesh vertex count.");
+            }
+        }
         const auto joint = group.name.starts_with("mhmask-")
             ? uvw::avatar::kInvalidJointIndex
             : resolveJoint(group.name, skeleton, canonicalRig);
@@ -408,9 +413,6 @@ bool MhwWeightsImporter::applyOverrides(
         // source group's entries; aggregate by resolved joint to match that.
         auto& jointWeights = weightsByJoint[joint];
         for (const auto& entry : group.entries) {
-            if (entry.vertex >= meshVertexCount) {
-                return fail("MHW vertex index exceeds the clothing mesh vertex count.");
-            }
             float& accumulated = jointWeights[entry.vertex];
             accumulated += entry.weight;
             if (!std::isfinite(accumulated)) {
