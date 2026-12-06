@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from uvw_glb_metadata import (GlbContractError, inject, inject_morph_metadata, read_glb, get_binary, validate_skin_contract)  # noqa: E402
+from uvw_glb_metadata import (GlbContractError, inject_per_mesh, inject_morph_metadata, read_glb, get_binary, validate_skin_contract)  # noqa: E402
 
 ATTR = "_UVW_SOURCE_VERTEX_ID"
 
@@ -26,11 +26,10 @@ def main():
     if len(objects) > 1 and any(ATTR not in o.data.attributes for o in objects):
         raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
 
-    # Keep the initial producer contract intentionally narrow. The MPFB2
-    # reference scene uses ARMATURE deformation and deletion-only MASK.
-    # Any other modifier needs an explicit topology-preservation review before
-    # it can be admitted. The glTF exporter applies MASK but excludes ARMATURE
-    # from modifier baking, retaining source IDs on surviving evaluated points.
+    # Each selected mesh may belong to a different source topology domain.
+    # Set all three custom properties on an object to override the CLI defaults:
+    # uvw_source_topology, uvw_source_topology_version, uvw_source_vertex_count.
+    metadata_by_mesh = {}
     allowed_modifiers = {"ARMATURE", "MASK"}
     for obj in objects:
         mesh = obj.data
@@ -41,14 +40,36 @@ def main():
                 f"{obj.name} has modifiers outside the audited MPFB2 allowlist "
                 f"{unsupported_modifiers}; bake/re-author source topology before export"
             )
+
+        custom_keys = (
+            "uvw_source_topology",
+            "uvw_source_topology_version",
+            "uvw_source_vertex_count",
+        )
+        custom_present = [key in obj for key in custom_keys]
+        if any(custom_present) and not all(custom_present):
+            raise GlbContractError(
+                f"{obj.name} must define all three per-object source topology properties"
+            )
+        if all(custom_present):
+            topology_id = str(obj[custom_keys[0]]).strip()
+            topology_version = str(obj[custom_keys[1]]).strip()
+            source_vertex_count = int(obj[custom_keys[2]])
+        else:
+            topology_id = args.topology_id
+            topology_version = args.topology_version
+            source_vertex_count = args.source_vertex_count
+        if not topology_id or not topology_version or source_vertex_count <= 0:
+            raise GlbContractError(f"{obj.name} has invalid source topology metadata")
+
         attr = mesh.attributes.get(ATTR)
         if attr is None:
             if len(objects) != 1:
-                raise GlbContractError("Multiple mesh objects require pre-authored shared source-ID attributes")
-            if len(mesh.vertices) != args.source_vertex_count:
+                raise GlbContractError("Multiple mesh objects require pre-authored source-ID attributes")
+            if len(mesh.vertices) != source_vertex_count:
                 raise GlbContractError(
                     f"{obj.name} has {len(mesh.vertices)} source vertices but "
-                    f"--source-vertex-count declares {args.source_vertex_count}"
+                    f"its source metadata declares {source_vertex_count}"
                 )
             attr = mesh.attributes.new(name=ATTR, type="INT", domain="POINT")
             for vertex in mesh.vertices:
@@ -58,8 +79,20 @@ def main():
         if len(attr.data) == 0:
             raise GlbContractError(f"{obj.name} has no source IDs")
         for item in attr.data:
-            if int(item.value) < 0 or int(item.value) >= args.source_vertex_count:
-                raise GlbContractError(f"{obj.name} has source ID outside declared source topology")
+            if int(item.value) < 0 or int(item.value) >= source_vertex_count:
+                raise GlbContractError(
+                    f"{obj.name} has source ID outside its declared source topology"
+                )
+
+        contract = {
+            "topology_id": topology_id,
+            "topology_version": topology_version,
+            "source_vertex_count": source_vertex_count,
+        }
+        for alias in {obj.name, mesh.name}:
+            if alias in metadata_by_mesh and metadata_by_mesh[alias] != contract:
+                raise GlbContractError(f"Conflicting source topology contracts for mesh alias {alias!r}")
+            metadata_by_mesh[alias] = contract
 
     # Export the skinning armatures referenced by the selected meshes as well.
     # Selecting only meshes silently strips the glTF skin/joint hierarchy.
@@ -103,8 +136,7 @@ def main():
         raise GlbContractError(f"Blender GLB export failed: {result}")
     raw_doc, raw_chunks = read_glb(output)
     skinned_mesh_nodes = validate_skin_contract(raw_doc, get_binary(raw_doc, raw_chunks))
-    primitive_count = inject(output, output, args.topology_id, args.topology_version,
-                             args.source_vertex_count)
+    primitive_count = inject_per_mesh(output, output, metadata_by_mesh)
     import math
     morph_metadata = {}
     for obj in objects:
