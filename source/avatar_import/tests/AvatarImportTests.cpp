@@ -606,7 +606,7 @@ basemesh makehuman-hm08-v1
 x_scale 0 1 1.0
 y_scale 0 2 1.0
 z_scale 1 2 1.0
-verts 0
+verts 999
 0
 0 1 2 0.5 0.25 0.25 0.01 0.02 0.03
 1
@@ -651,6 +651,24 @@ delete_verts
     REQUIRE(entry.hiddenFaceGroups[0].firstIndex == 0);
     REQUIRE(entry.hiddenFaceGroups[0].indexCount == 3);
     REQUIRE(entry.hiddenFaceGroups[0].targetTopologyFingerprint == asset.meshes[0].topologyFingerprint());
+}
+
+TEST_CASE("MHCLO name metadata terminates an active vertex mapping section", "[mhclo][clothing][compatibility]") {
+    AvatarAsset asset;
+    asset.nativeManifest.topologyStandard = "makehuman-hm08-v1";
+    MeshData body;
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    body.indices = {0,1,2};
+    MeshData clothing;
+    clothing.positions = {{0,0,1}, {1,0,1}, {0,1,1}};
+    asset.meshes = {body, clothing};
+
+    const std::string mhclo = "basemesh makehuman-hm08-v1\\nverts 0\\n0\\nname Shirt\\n1\\n2\\n";
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
+        mhclo, asset, 1, 0, "shirt_01", entry, &error));
+    REQUIRE(error.find("mapping records do not match the clothing vertex count") != std::string::npos);
 }
 
 TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric weights", "[mhclo][clothing]") {
