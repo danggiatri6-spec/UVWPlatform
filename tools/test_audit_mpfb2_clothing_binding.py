@@ -11,7 +11,7 @@ from audit_mpfb2_clothing_binding import audit
 from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
 
-def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3):
+def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3, body_primitive_count=1):
     binary = bytearray()
     views, accessors = [], []
 
@@ -35,11 +35,13 @@ def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=
         indices = append(struct.pack("<3H", 0, 1, 2), 5123, "SCALAR", 3)
         contract = {"uvwSourceTopology": topology, "uvwSourceTopologyVersion": "v1",
                     "uvwSourceVertexCount": source_count}
+        primitive = {"attributes": {"POSITION": position, "_UVW_SOURCE_VERTEX_ID": source},
+                     "indices": indices, "material": 0 if name == "BodyMat" else 1,
+                     "extras": contract}
+        primitive_count = body_primitive_count if name == "BodyMat" else 1
         meshes.append({
             "name": name, "extras": contract,
-            "primitives": [{"attributes": {"POSITION": position, "_UVW_SOURCE_VERTEX_ID": source},
-                            "indices": indices, "material": 0 if name == "BodyMat" else 1,
-                            "extras": contract}],
+            "primitives": [dict(primitive) for _ in range(primitive_count)],
         })
 
     doc = {
@@ -115,12 +117,14 @@ class ClothingBindingAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fit record count"):
             audit(self.args())
 
-    def test_viewer_indices_are_flattened_primitive_indices(self):
+    def test_viewer_indices_flatten_all_glb_primitives(self):
+        write_glb(self.glb, body_primitive_count=2)
         args = self.args()
         args.body_mesh_index = 1
-        args.clothing_mesh_index = 0
-        with self.assertRaisesRegex(ValueError, "Body GLB topology ID"):
-            audit(args)
+        args.clothing_mesh_index = 2
+        report = audit(args)
+        self.assertEqual(report["glb_mesh_indices"], {"body": 0, "clothing": 1})
+        self.assertEqual(report["glb_primitive_indices"], {"body": 1, "clothing": 0})
 
 
 if __name__ == "__main__":
