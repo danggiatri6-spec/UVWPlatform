@@ -135,7 +135,84 @@ Verify in the actual Viewer:
 Capture screenshots and keep Viewer run logs. Record the exact GLB,
 SkinPackage, MHCLO, rig type, body mesh index and Blender versions.
 
-## 6. Acceptance report
+## 6. Existing-GLB MHCLO clothing source correspondence
+
+This path is for a Blender scene that exports the body and garment meshes into
+one GLB, then binds each MHCLO sidecar to an already-imported clothing mesh.
+It is distinct from importing a companion OBJ as additional render geometry.
+
+Before authoring IDs, record the exact source files and coordinate spaces:
+- Body source OBJ: the authoritative, unsplit MakeHuman/MPFB2 body vertex
+  namespace referenced by the MHCLO `basemesh` token.
+- Garment source OBJ: the exact companion OBJ whose raw `v` record order
+  corresponds to that garment's MHCLO fit records.
+- Blender target: each final mesh object's mesh-local coordinates after the
+  approved topology-preserving operations.
+- Source vertex counts: count raw OBJ `v` records independently for the body
+  and every garment. Do not substitute evaluated/render vertex counts.
+
+Author the body map separately on every exported body partition (for example,
+HeadMat and BodyMat) using the same body OBJ, topology ID, version and raw
+source count. Author each garment with its own companion OBJ and its own
+garment topology ID/version/count. Example command shape:
+
+    blender --background <authoring-scene.blend> --python tools/author_mpfb2_source_ids.py -- --object <BodyMatObject> --source-obj <authoritative-body.obj> --topology-id <mhclo-basemesh-token> --topology-version <body-source-version>
+    blender --background <authoring-scene.blend> --python tools/author_mpfb2_source_ids.py -- --object <ClothingObject> --source-obj <garment-companion.obj> --topology-id <garment-topology-id> --topology-version <garment-source-version>
+
+Run the body command for every body mesh partition that participates in
+MHCLO body fitting. Run the garment command for every garment mesh. Repeat
+with the corresponding object/source pair; never copy one object's ID array
+onto another object. If OBJ coordinates are not already in the target object's
+mesh-local space, supply `--source-to-mesh` with the measured, row-major affine
+4x4 transform. Do not infer an axis swap, unit scale or origin offset from
+appearance, and do not loosen the matching tolerance to force a match.
+
+After authoring, export all intended mesh objects together with
+`tools/export_mpfb2_glb.py`. Every selected object must carry a complete
+source-ID attribute and topology property triplet when multiple objects are
+selected. Confirm the resulting GLB has independent mesh/primitive metadata
+and source-ID accessors for each topology domain. HeadMat/BodyMat share the
+body domain; garments retain their own domain.
+
+For each MHCLO sidecar, bind the already-exported clothing mesh using the
+matching mesh index. Pair repeated `--mhclo` and `--clothing-mesh-index`
+arguments in the same garment order, and use the actual body mesh index:
+
+    uvw_v0_viewer.exe --glb <release/female/body-and-clothing.glb> --mhclo <clothing/shirt.mhclo> --clothing-mesh-index <shirt-mesh-index> --body-mesh-index <body-mesh-index> --rig-type <rig-type> --capture-dir <capture/female-clothed>
+
+Before accepting the run, verify:
+- The body's source topology ID exactly equals the MHCLO `basemesh` token.
+- Body source count equals the authoritative body OBJ raw vertex count.
+- Each garment's source count equals its companion OBJ raw vertex count and
+  the MHCLO fit-record count for that garment.
+- Every imported render vertex has exactly one source-ID entry; seam-split
+  render vertices may intentionally share a source ID.
+- Body and garment source IDs are within their own declared topology domains.
+- No body or garment mapping was accepted merely because counts, names or
+  vertex positions looked similar.
+
+Do not use historical mesh indices as permanent identifiers. Re-read the
+current import log and confirm mesh names, material assignments and indices
+for every GLB revision before launching the Viewer.
+
+### BodySkin override versus clothing appearance
+
+The runtime applies a SkinPackage zone to one material index selected by its
+`MaterialSemanticRole`; the preview renderer looks up that override using
+each submesh's own `materialIndex`. Therefore, when a dress appears to change
+with BodySkin, record the actual material index and semantic role used by every
+dress submesh before calling it a renderer texture-state leak.
+
+Capture a table with mesh name, submesh range, material index, material name
+and semantic role for the body and garment meshes. If a dress submesh uses the
+same material index as BodyMat, fix the GLB material assignment/partition.
+If it uses a different material index, inspect whether the apparent skin color
+is actually the body surface visible through garment gaps or failed Body Mask
+triangles; compare garment-only, body-only and combined captures. Do not change
+the SkinPackage override scope to all materials as a workaround.
+
+## 7. Acceptance report
+
 
 Return one report with:
 - Exact branch HEAD and clean/dirty worktree state.
