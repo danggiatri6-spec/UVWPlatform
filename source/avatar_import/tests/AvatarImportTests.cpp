@@ -900,6 +900,25 @@ TEST_CASE("MHW non-bone groups are preserved in SkinningData extensions", "[mhw]
     REQUIRE(skin.extensions.contains("MPFB_mhw"));
 }
 
+TEST_CASE("MHW duplicate vertex records accumulate like MPFB2", "[mhw][clothing][duplicates]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+
+    SkinningData skin;
+    const std::array<SkinInfluence, 1> initial{{{hips, 1.0f}}};
+    skin.addVertexInfluences(initial);
+    MhwImportStats stats;
+    std::string error;
+    const std::string mhw = R"({"weights":{"Hips":[[0,0.2],[0,0.3],[0,0.0]]}})";
+    REQUIRE(MhwWeightsImporter::applyOverrides(mhw, 1, skeleton, canonical, skin, &stats, &error));
+    REQUIRE(stats.appliedGroups == 1);
+    REQUIRE(stats.assignedVertices == 1);
+    REQUIRE(skin.vertexInfluences(0).size() == 1);
+    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(0.5f, 1e-6f));
+}
+
 TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affine weights", "[mhw][clothing][signed]") {
     SkeletonDefinition skeleton;
     const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
