@@ -115,6 +115,68 @@ TEST_CASE("PoseBuffer::evaluateAbsolutePose matches evaluateFK model matrices", 
     MockVrmImporter importer;
     const ImportResult res = importer.importFromMemory("fk_test");
     REQUIRE(res.success);
+
+    const auto buildGlbForJson = [&](std::string testJson) {
+        while (testJson.size() % 4 != 0) testJson.push_back(' ');
+        std::vector<std::uint8_t> bytes;
+        const auto appendU32 = [&](std::uint32_t value) {
+            bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+            bytes.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+            bytes.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+            bytes.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+        };
+        const std::uint32_t length = 12u + 8u + static_cast<std::uint32_t>(testJson.size()) +
+                                     8u + static_cast<std::uint32_t>(bin.size());
+        appendU32(0x46546C67u);
+        appendU32(2u);
+        appendU32(length);
+        appendU32(static_cast<std::uint32_t>(testJson.size()));
+        appendU32(0x4E4F534Au);
+        bytes.insert(bytes.end(), testJson.begin(), testJson.end());
+        appendU32(static_cast<std::uint32_t>(bin.size()));
+        appendU32(0x004E4942u);
+        bytes.insert(bytes.end(), bin.begin(), bin.end());
+        return bytes;
+    };
+    const std::string meshNodeText = "\"name\": \"BodyNode\", \"mesh\": 0, \"weights\": [0.75]";
+    const auto replaceOnce = [](std::string source, const std::string& from, const std::string& to) {
+        const auto position = source.find(from);
+        if (position == std::string::npos) return std::string{};
+        source.replace(position, from.size(), to);
+        return source;
+    };
+
+    const auto scaledJson = replaceOnce(json, meshNodeText,
+        "\"name\": \"BodyNode\", \"mesh\": 0, \"scale\": [2, 1, 1], \"weights\": [0.75]");
+    REQUIRE_FALSE(scaledJson.empty());
+    const ImportResult scaledNode = importer.importFromBytes(buildGlbForJson(scaledJson));
+    REQUIRE_FALSE(scaledNode.success);
+    bool foundScaleDiagnostic = false;
+    for (const auto& diagnostic : scaledNode.diagnostics)
+        foundScaleDiagnostic = foundScaleDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-03";
+    REQUIRE(foundScaleDiagnostic);
+
+    const auto translatedJson = replaceOnce(json, meshNodeText,
+        "\"name\": \"BodyNode\", \"mesh\": 0, \"translation\": [0.25, 0, 0], \"weights\": [0.75]");
+    REQUIRE_FALSE(translatedJson.empty());
+    const ImportResult translatedNode = importer.importFromBytes(buildGlbForJson(translatedJson));
+    REQUIRE_FALSE(translatedNode.success);
+    bool foundTranslationDiagnostic = false;
+    for (const auto& diagnostic : translatedNode.diagnostics)
+        foundTranslationDiagnostic = foundTranslationDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-03";
+    REQUIRE(foundTranslationDiagnostic);
+
+    const auto instancedJson = replaceOnce(json,
+        "\"name\": \"head\", \"translation\": [0, 0.4, 0]",
+        "\"name\": \"head\", \"translation\": [0, 0.4, 0], \"mesh\": 0");
+    REQUIRE_FALSE(instancedJson.empty());
+    const ImportResult instancedMesh = importer.importFromBytes(buildGlbForJson(instancedJson));
+    REQUIRE_FALSE(instancedMesh.success);
+    bool foundInstanceDiagnostic = false;
+    for (const auto& diagnostic : instancedMesh.diagnostics)
+        foundInstanceDiagnostic = foundInstanceDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-02";
+    REQUIRE(foundInstanceDiagnostic);
+
     REQUIRE(res.asset != nullptr);
 
     const auto& skel = res.asset->deformSkeleton;
