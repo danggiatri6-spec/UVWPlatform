@@ -109,6 +109,8 @@ def _read_position_count(doc, binary, accessor_index):
 
 
 def _body_triangle_source_keys(doc, binary, primitive, source_ids):
+    if primitive.get("mode", 4) != 4:
+        raise GlbContractError("Selected body primitive must use glTF TRIANGLES mode")
     if "indices" not in primitive:
         indices = list(range(len(source_ids)))
     else:
