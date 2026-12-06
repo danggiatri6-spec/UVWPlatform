@@ -15,6 +15,7 @@ $PatchPaths = @($PatchPaths | ForEach-Object { (Resolve-Path -LiteralPath $_).Pa
 
 $ExpectedChangedPaths = @(
     "libraries/model-networking/CMakeLists.txt",
+    "libraries/entities/CMakeLists.txt",
     "libraries/model-networking/src/model-networking/ModelCache.h",
     "libraries/model-networking/src/model-networking/ModelCache.cpp",
     "libraries/render-utils/src/Model.h",
@@ -86,6 +87,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Applied the UVW in-memory geometry and static Avatar HFM adapter patches to Overte $ExpectedCommit."
-Write-Host "Configure the Overte build with -DUVW_SOURCE_ROOT=<path-to-UVW> to enable uvw::overte_avatar_adapter."
+Write-Host "Configure the Overte build with -DUVW_SOURCE_ROOT=<path-to-UVW> to enable uvw::overte_avatar_adapter and uvw::overte_entity_tree_adapter."
 Write-Host "Changed files:"
 & git -C $OverteRoot status --short
