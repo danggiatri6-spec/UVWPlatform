@@ -663,7 +663,7 @@ TEST_CASE("MHCLO name metadata terminates an active vertex mapping section", "[m
     clothing.positions = {{0,0,1}, {1,0,1}, {0,1,1}};
     asset.meshes = {body, clothing};
 
-    const std::string mhclo = "basemesh makehuman-hm08-v1\\nverts 0\\n0\\nname Shirt\\n1\\n2\\n";
+    const std::string mhclo = "basemesh makehuman-hm08-v1\nverts 0\n0\nname Shirt\n1\n2\n";
     AppearanceEntry entry;
     std::string error;
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
