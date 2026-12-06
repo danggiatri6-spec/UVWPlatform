@@ -143,7 +143,20 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             if (bodyMesh.sourceVertexCount != 0 && sv >= bodyMesh.sourceVertexCount) {
                 return fail("MHCLO body mesh sourceVertexIndices contains an out-of-range source index.");
             }
-            sourceToBodyVertices[sv].push_back(bv);
+            auto& renderVertices = sourceToBodyVertices[sv];
+            if (!renderVertices.empty()) {
+                const glm::vec3& referencePosition = bodyMesh.positions[renderVertices.front()];
+                const glm::vec3& duplicatePosition = bodyMesh.positions[bv];
+                const glm::vec3 difference = duplicatePosition - referencePosition;
+                if (!std::isfinite(referencePosition.x) || !std::isfinite(referencePosition.y) ||
+                    !std::isfinite(referencePosition.z) || !std::isfinite(duplicatePosition.x) ||
+                    !std::isfinite(duplicatePosition.y) || !std::isfinite(duplicatePosition.z) ||
+                    glm::dot(difference, difference) > 1e-12f) {
+                    return fail("MHCLO body source vertex ID " + std::to_string(sv) +
+                                " maps to render vertices with inconsistent positions.");
+                }
+            }
+            renderVertices.push_back(bv);
             maxSourceVertexId = std::max(maxSourceVertexId, sv);
         }
     }
