@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <sstream>
@@ -212,6 +213,12 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     std::array<PendingScaleReference, 3> pendingScaleReferences{};
     std::string declaredBasemesh;
     bool sawBasemesh = false;
+    std::string mhcloUuid;
+    std::string mhcloAuthor;
+    std::string mhcloLicense;
+    std::string mhcloDescription;
+    std::vector<std::string> mhcloTags;
+    std::optional<std::int64_t> mhcloZDepth;
     std::vector<uvw::asset::ClothingVertexFit> sourceVertexFits;
     std::unordered_set<std::uint32_t> deletedVertices;
     ParseSection section = ParseSection::None;
@@ -228,10 +235,57 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             section = ParseSection::None;
             continue;
         }
-        if (words[0] == "#") continue;
+        if (words[0] == "#") {
+            if (words.size() >= 3) {
+                std::string key(words[1]);
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
+                    return static_cast<char>(std::tolower(ch));
+                });
+                std::string value;
+                for (std::size_t index = 2; index < words.size(); ++index) {
+                    if (!value.empty()) value.push_back(' ');
+                    value.append(words[index]);
+                }
+                if (key.find("author") != std::string::npos) mhcloAuthor = std::move(value);
+                else if (key.find("license") != std::string::npos) mhcloLicense = std::move(value);
+                else if (key.find("description") != std::string::npos) mhcloDescription = std::move(value);
+            }
+            continue;
+        }
 
         // MPFB recognizes name even when it appears between vertex records.
         if (words[0] == "name") continue;
+        if (section == ParseSection::None && words[0] == "uuid") {
+            if (words.size() != 2 || words[1].empty() || !mhcloUuid.empty()) {
+                return fail("MHCLO uuid declaration must contain one non-empty value and appear only once.");
+            }
+            mhcloUuid = std::string(words[1]);
+            continue;
+        }
+        if (section == ParseSection::None && words[0] == "tag") {
+            if (words.size() != 2 || words[1].empty()) {
+                return fail("MHCLO tag declaration must contain exactly one non-empty value.");
+            }
+            std::string tag(words[1]);
+            std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            mhcloTags.push_back(std::move(tag));
+            continue;
+        }
+        if (section == ParseSection::None && words[0] == "z_depth") {
+            std::int64_t value = 0;
+            const auto parsed = std::from_chars(
+                words.size() == 2 ? words[1].data() : "", 
+                words.size() == 2 ? words[1].data() + words[1].size() : "",
+                value);
+            if (words.size() != 2 || parsed.ec != std::errc{} ||
+                parsed.ptr != words[1].data() + words[1].size() || mhcloZDepth.has_value()) {
+                return fail("MHCLO z_depth declaration must contain one integer and appear only once.");
+            }
+            mhcloZDepth = value;
+            continue;
+        }
         if (section == ParseSection::None &&
             (words[0] == "x_scale" || words[0] == "y_scale" || words[0] == "z_scale")) {
             if (words.size() != 4) {
@@ -409,6 +463,22 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     entry.slot = uvw::asset::AppearanceSlot::Clothing;
     entry.visible = true;
     entry.meshIndices.push_back(clothingMeshIndex);
+    if (!mhcloUuid.empty() || !mhcloAuthor.empty() || !mhcloLicense.empty() ||
+        !mhcloDescription.empty() || !mhcloTags.empty() || mhcloZDepth.has_value()) {
+        uvw::asset::ExtensionValue::Object metadata;
+        if (!mhcloUuid.empty()) metadata["uuid"] = mhcloUuid;
+        if (!mhcloAuthor.empty()) metadata["author"] = mhcloAuthor;
+        if (!mhcloLicense.empty()) metadata["license"] = mhcloLicense;
+        if (!mhcloDescription.empty()) metadata["description"] = mhcloDescription;
+        if (mhcloZDepth) metadata["zDepth"] = *mhcloZDepth;
+        if (!mhcloTags.empty()) {
+            uvw::asset::ExtensionValue::Array tags;
+            tags.reserve(mhcloTags.size());
+            for (const auto& tag : mhcloTags) tags.emplace_back(tag);
+            metadata["tags"] = std::move(tags);
+        }
+        entry.extensions["MPFB_mhclo"] = uvw::asset::ExtensionValue(std::move(metadata));
+    }
 
     const bool anyScaleReference = std::any_of(
         pendingScaleReferences.begin(), pendingScaleReferences.end(),
