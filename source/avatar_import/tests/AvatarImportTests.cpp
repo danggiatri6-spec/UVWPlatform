@@ -823,6 +823,21 @@ delete_verts
 }
 
 
+TEST_CASE("MHCLO existing-GLB binding rejects unverified body vertex identity", "[mhclo][glb][topology]") {
+    AvatarAsset source;
+    source.meshes.resize(2);
+    source.meshes[0].name = "Clothing";
+    source.meshes[0].positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+    source.meshes[1].name = "Body";
+    source.meshes[1].positions = {{0,0,0}, {1,0,0}, {0,1,0}};
+
+    AvatarAssetBuilder builder(source);
+    std::string error;
+    REQUIRE_FALSE(builder.addMhcloClothingBindingFromFiles(
+        "unused.mhclo", "default_no_toes", 0, 1, "unverified_glb_garment", &error));
+    REQUIRE(error.find("_UVW_SOURCE_VERTEX_ID") != std::string::npos);
+}
+
 TEST_CASE("MHCLO garment refit rebuilds tangent direction and handedness from UV0", "[mhclo][tangent]") {
     AvatarAssetBuilder builder;
     AssetIdentity identity;
