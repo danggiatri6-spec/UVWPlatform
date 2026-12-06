@@ -155,6 +155,7 @@ The fixed-revision source audit is recorded in [OVERTE_KERNEL_REUSE_AUDIT_2026-1
 
 - Reuse Overte Interface/Renderer/Scene as the first product Viewer host.
 - Reuse EntityTree/Octree for existing Overte scene content and local spatial queries behind a UVW adapter. Keep UVW WorldPosition as the large-world contract; convert to region-local float coordinates at the host boundary.
+- The first boundary primitives now exist in `integrations/overte`: bounded `WorldPosition ↔ glm::vec3` conversion and deterministic `WorldEntityId ↔ RFC 4122 UUID bytes` mapping. These are unit-testable adapters, not yet live EntityTree integration.
 - Reuse AvatarManager/AvatarMixer for Avatar presence and pose distribution in the first integration. Do not use AvatarData as authoritative gameplay state.
 - Treat EntityServer's simulation-owner lease/priority mechanism as legacy entity simulation arbitration, not server-exclusive gameplay authority. UVW Region Authority must own authoritative player movement and game state.
 - Evaluate the existing Bullet character controller before choosing Jolt. The Interface controller is client-side; its server/headless authority and fixed-step behavior are not yet proven.
