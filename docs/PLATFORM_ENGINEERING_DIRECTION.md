@@ -149,6 +149,18 @@ Do not start by building a global microservice fleet. Build one complete vertica
 6. Add replication and two-client acceptance before expanding social/UGC features.
 7. Resume Avatar-specific work only where required by the playable vertical slice (real rendering, locomotion/animation, appearance, voice-driven face).
 
+## 6.1 Overte kernel reuse decisions (2026-12-06)
+
+The fixed-revision source audit is recorded in [OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md](OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md). The decisions below supersede any older suggestion to immediately build a parallel ECS, spatial index, Jolt physics layer, or full SDL3 Viewer:
+
+- Reuse Overte Interface/Renderer/Scene as the first product Viewer host.
+- Reuse EntityTree/Octree for existing Overte scene content and local spatial queries behind a UVW adapter. Keep UVW WorldPosition as the large-world contract; convert to region-local float coordinates at the host boundary.
+- Reuse AvatarManager/AvatarMixer for Avatar presence and pose distribution in the first integration. Do not use AvatarData as authoritative gameplay state.
+- Treat EntityServer's simulation-owner lease/priority mechanism as legacy entity simulation arbitration, not server-exclusive gameplay authority. UVW Region Authority must own authoritative player movement and game state.
+- Evaluate the existing Bullet character controller before choosing Jolt. The Interface controller is client-side; its server/headless authority and fixed-step behavior are not yet proven.
+- Borrow Domain/Assignment worker separation, but keep UVW identity, world/game catalog, region authority, UGC sandbox, permissions, and governance behind UVW-owned interfaces.
+- Do not build a replacement ECS or duplicate spatial index until the playable slice proves the exact capability missing from the Overte host.
+
 ## 7. Non-goals for the immediate milestone
 
 - No more standalone clothing-fitting algorithm research as the primary workstream.
