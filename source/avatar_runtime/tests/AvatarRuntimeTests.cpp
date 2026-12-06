@@ -1403,3 +1403,84 @@ TEST_CASE("RuntimeMeshDeformer rejects non-finite morph results without publishi
     REQUIRE(output.tangents[0].z == 1.0f);
     REQUIRE(output.tangents[0].w == -1.0f);
 }
+
+
+TEST_CASE("Morph revision invalidates cached clothing fits without accumulating refit offsets", "[runtime][clothing][morph][cache]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
+
+    MorphTargetData bodyMorph;
+    bodyMorph.morphId = "body.raise";
+    bodyMorph.name = "Body Raise";
+    bodyMorph.category = MorphCategory::Custom;
+    bodyMorph.meshIndex = 0;
+    bodyMorph.positionDeltas = {
+        {0.0f, 0.2f, 0.0f}, {0.0f, 0.2f, 0.0f}, {0.0f, 0.2f, 0.0f}
+    };
+    asset->morphTargets.push_back(bodyMorph);
+
+    MorphTargetData garmentMorph;
+    garmentMorph.morphId = "garment.raise";
+    garmentMorph.name = "Garment Raise";
+    garmentMorph.category = MorphCategory::Custom;
+    garmentMorph.meshIndex = 1;
+    garmentMorph.positionDeltas = {
+        {0.0f, 0.05f, 0.0f}, {0.0f, 0.05f, 0.0f}, {0.0f, 0.05f, 0.0f}
+    };
+    asset->morphTargets.push_back(garmentMorph);
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 1;
+    fit.bodyMeshIndex = 0;
+    fit.targetSourceTopologyId = asset->meshes[0].sourceTopologyId;
+    fit.targetSourceTopologyVersion = asset->meshes[0].sourceTopologyVersion;
+    fit.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    fit.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    fit.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
+    for (std::uint32_t vertex = 0; vertex < 3; ++vertex) {
+        ClothingVertexFit vertexFit;
+        vertexFit.bodyVertexIndices[0] = 0;
+        vertexFit.bodyVertexIndices[1] = 1;
+        vertexFit.bodyVertexIndices[2] = 2;
+        vertexFit.weights[0] = vertex == 0 ? 1.0f : 0.0f;
+        vertexFit.weights[1] = vertex == 1 ? 1.0f : 0.0f;
+        vertexFit.weights[2] = vertex == 2 ? 1.0f : 0.0f;
+        fit.vertexFits.push_back(vertexFit);
+    }
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].clothingFits.push_back(fit);
+
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    std::vector<glm::vec3> originalFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, originalFit));
+    REQUIRE(instance.morphState().setMorphWeight("body.raise", 1.0f));
+
+    std::vector<glm::vec3> raisedFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, raisedFit));
+    REQUIRE(raisedFit.size() == originalFit.size());
+    REQUIRE_THAT(raisedFit[0].y - originalFit[0].y, WithinAbs(0.2f, 1e-5f));
+
+    DeformedMeshBuffers combined;
+    REQUIRE(instance.morphState().setMorphWeight("garment.raise", 1.0f));
+    REQUIRE(instance.evaluateClothingDeformedMesh("jacket_01", 0, combined));
+    REQUIRE_THAT(combined.positions[0].y - raisedFit[0].y, WithinAbs(0.05f, 1e-5f));
+
+    instance.morphState().resetToDefaults();
+    std::vector<glm::vec3> restoredFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, restoredFit));
+    REQUIRE(restoredFit.size() == originalFit.size());
+    for (std::size_t vertex = 0; vertex < originalFit.size(); ++vertex) {
+        REQUIRE_THAT(restoredFit[vertex].x, WithinAbs(originalFit[vertex].x, 1e-6f));
+        REQUIRE_THAT(restoredFit[vertex].y, WithinAbs(originalFit[vertex].y, 1e-6f));
+        REQUIRE_THAT(restoredFit[vertex].z, WithinAbs(originalFit[vertex].z, 1e-6f));
+    }
+
+    const std::uint64_t before = instance.morphState().revision();
+    REQUIRE(instance.morphState().setMorphWeight("body.raise", 0.5f));
+    REQUIRE(instance.morphState().revision() > before);
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, restoredFit));
+    REQUIRE_THAT(restoredFit[0].y - originalFit[0].y, WithinAbs(0.1f, 1e-5f));
+}
