@@ -231,11 +231,22 @@ bool MhcloClothingImporter::buildAppearanceEntry(
 
         // MPFB recognizes name even when it appears between vertex records.
         if (words[0] == "name") continue;
-        if (section == ParseSection::None && (words[0] == "x_scale" || words[0] == "y_scale" || words[0] == "z_scale")) {
-            if (words.size() != 4) return fail("MHCLO scale reference requires two vertex indices and a distance.");
-            const std::size_t axis = words[0] == "x_scale" ? 0u : (words[0] == "y_scale" ? 1u : 2u);
+        if (section == ParseSection::None &&
+            (words[0] == "x_scale" || words[0] == "y_scale" || words[0] == "z_scale")) {
+            if (words.size() != 4) {
+                return fail("MHCLO scale reference requires two vertex indices and a distance.");
+            }
+            const std::size_t axis =
+                words[0] == "x_scale" ? 0u : (words[0] == "y_scale" ? 1u : 2u);
             auto& scale = pendingScaleReferences[axis];
-            if (scale.present || !parseIndex(words[1], scale.v0) || !parseIndex(words[2], scale.v1) || !parseFloat(words[3], scale.distance) || scale.distance <= 1.0e-8f || scale.v0 == scale.v1) return fail("Invalid or duplicate MHCLO axis scale reference.");
+            if (scale.present ||
+                !parseIndex(words[1], scale.v0) ||
+                !parseIndex(words[2], scale.v1) ||
+                !parseFloat(words[3], scale.distance) ||
+                scale.distance <= 1.0e-8f ||
+                scale.v0 == scale.v1) {
+                return fail("Invalid or duplicate MHCLO axis scale reference.");
+            }
             scale.present = true;
             continue;
         }
@@ -394,8 +405,12 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     entry.visible = true;
     entry.meshIndices.push_back(clothingMeshIndex);
 
-    const bool anyScaleReference = std::any_of(pendingScaleReferences.begin(), pendingScaleReferences.end(), [](const auto& v) { return v.present; });
-    const bool allScaleReferences = std::all_of(pendingScaleReferences.begin(), pendingScaleReferences.end(), [](const auto& v) { return v.present; });
+    const bool anyScaleReference = std::any_of(
+        pendingScaleReferences.begin(), pendingScaleReferences.end(),
+        [](const auto& value) { return value.present; });
+    const bool allScaleReferences = std::all_of(
+        pendingScaleReferences.begin(), pendingScaleReferences.end(),
+        [](const auto& value) { return value.present; });
     if (anyScaleReference != allScaleReferences) return fail("MHCLO scaling requires x_scale, y_scale, and z_scale together.");
     uvw::asset::ClothingFitBinding fit;
     fit.clothingMeshIndex = clothingMeshIndex;
@@ -405,7 +420,10 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         for (std::size_t axis = 0; axis < 3; ++axis) {
             const auto& source = pendingScaleReferences[axis];
             auto& target = fit.mhcloScaleReferences[axis];
-            if (!resolveSourceVertex(source.v0, target.bodyVertexIndices[0]) || !resolveSourceVertex(source.v1, target.bodyVertexIndices[1])) return fail("MHCLO scale reference points to an unmapped body vertex.");
+            if (!resolveSourceVertex(source.v0, target.bodyVertexIndices[0]) ||
+                !resolveSourceVertex(source.v1, target.bodyVertexIndices[1])) {
+                return fail("MHCLO scale reference points to an unmapped body vertex.");
+            }
             target.referenceDistance = source.distance;
             // The MHCLO file offsets and UVW body positions are both MakeHuman Y-up.
             // MPFB2 converts both through Blender's Z-up basis internally; in this
