@@ -161,11 +161,22 @@ def _parse_mhclo(path, body_source_count):
     fits = []
     deleted = set()
     section = None
+    declared_fit_count = None
+    section_fit_count = 0
+
+    def finish_fit_section(line_number):
+        if section == "verts" and declared_fit_count is not None and section_fit_count != declared_fit_count:
+            raise GlbContractError(
+                f"MHCLO line {line_number}: verts declares {declared_fit_count} fit records "
+                f"but contains {section_fit_count}"
+            )
+
     with Path(path).open("r", encoding="utf-8", errors="strict") as stream:
         for line_number, line in enumerate(stream, 1):
             # Match splitWords(): a standalone '#' token starts a comment.
             words = line.split()
             if not words:
+                finish_fit_section(line_number)
                 section = None
                 continue
             if words[0] == "#":
@@ -176,17 +187,22 @@ def _parse_mhclo(path, body_source_count):
             # Section directives are valid after a preceding section without
             # requiring a blank line (matching MPFB2's token-based parser).
             if words[0] == "basemesh":
+                finish_fit_section(line_number)
                 if len(words) != 2 or basemesh is not None:
                     raise GlbContractError(f"MHCLO line {line_number}: invalid/duplicate basemesh")
                 basemesh = words[1]
                 section = None
                 continue
             if words[0] == "verts":
-                if len(words) != 2 or not words[1].isdigit():
+                finish_fit_section(line_number)
+                if len(words) != 2 or not words[1].isdigit() or int(words[1]) <= 0:
                     raise GlbContractError(f"MHCLO line {line_number}: invalid verts declaration")
+                declared_fit_count = int(words[1])
+                section_fit_count = 0
                 section = "verts"
                 continue
             if words[0] == "delete_verts":
+                finish_fit_section(line_number)
                 if len(words) != 1:
                     raise GlbContractError(f"MHCLO line {line_number}: malformed delete_verts declaration")
                 section = "delete_verts"
@@ -197,6 +213,7 @@ def _parse_mhclo(path, body_source_count):
                 try:
                     first_ref = int(words[0])
                 except ValueError:
+                    finish_fit_section(line_number)
                     section = None
                     continue
                 weighted = len(words) != 1
@@ -219,6 +236,7 @@ def _parse_mhclo(path, body_source_count):
                 if any(value < 0 or value >= body_source_count for value in refs):
                     raise GlbContractError(f"MHCLO line {line_number}: body reference outside body OBJ source domain")
                 fits.append({"line": line_number, "body_source_vertices": refs, "weighted": weighted})
+                section_fit_count += 1
                 continue
             if section == "delete_verts":
                 i = 0
@@ -243,6 +261,7 @@ def _parse_mhclo(path, body_source_count):
                     if first < 0 or last < first or last >= body_source_count:
                         raise GlbContractError(f"MHCLO line {line_number}: delete_verts outside body source domain")
                     deleted.update(range(first, last + 1))
+    finish_fit_section(line_number if "line_number" in locals() else 1)
     if not basemesh:
         raise GlbContractError("MHCLO is missing its basemesh declaration")
     if not fits:
