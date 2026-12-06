@@ -80,7 +80,10 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             !std::isfinite(vf.normalOffsetDistance) ||
             !std::isfinite(vf.surfaceFrameOffset.x) ||
             !std::isfinite(vf.surfaceFrameOffset.y) ||
-            !std::isfinite(vf.surfaceFrameOffset.z)) return false;
+            !std::isfinite(vf.surfaceFrameOffset.z) ||
+            !std::isfinite(vf.mhcloSourceOffset.x) ||
+            !std::isfinite(vf.mhcloSourceOffset.y) ||
+            !std::isfinite(vf.mhcloSourceOffset.z)) return false;
 
         glm::vec3 dynamicOffset{0.0f};
         const glm::vec3 baseEdge = bodyMesh.positions[vf.bodyVertexIndices[1]] -
