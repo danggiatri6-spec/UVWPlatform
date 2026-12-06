@@ -445,6 +445,69 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
     return count
 
 
+def _validate_per_mesh_source_contract(doc, binary, resolved):
+    """Validate source accessors and ensure their semantic domains are unambiguous."""
+    meshes, accessors = doc.get("meshes", []), doc.get("accessors", [])
+    source_accessor_domains = {}
+    non_source_accessors = set()
+    total = 0
+    for mesh_index, mesh in enumerate(meshes):
+        contract = resolved[mesh_index]
+        source_count = contract["uvwSourceVertexCount"]
+        primitives = mesh.get("primitives", [])
+        if not primitives:
+            raise GlbContractError(f"glTF mesh {mesh_index} has no primitives")
+        for primitive_index, primitive in enumerate(primitives):
+            attrs = primitive.get("attributes", {})
+            if "POSITION" not in attrs or ATTRIBUTE not in attrs:
+                raise GlbContractError(
+                    f"Mesh {mesh_index} primitive {primitive_index} lacks POSITION or {ATTRIBUTE}"
+                )
+            for semantic, accessor_index in attrs.items():
+                if semantic != ATTRIBUTE:
+                    non_source_accessors.add(int(accessor_index))
+            if "indices" in primitive:
+                non_source_accessors.add(int(primitive["indices"]))
+            pos_index = int(attrs["POSITION"])
+            if pos_index < 0 or pos_index >= len(accessors):
+                raise GlbContractError("Invalid POSITION accessor")
+            pos = accessors[pos_index]
+            if (pos.get("type") != "VEC3" or pos.get("componentType") != 5126
+                    or pos.get("normalized", False)):
+                raise GlbContractError("POSITION must be a non-normalized FLOAT VEC3 accessor")
+            source_accessor = int(attrs[ATTRIBUTE])
+            component, count, stride, start = resolve_source_accessor(
+                doc, binary, source_accessor)
+            if count != int(pos.get("count", 0)):
+                raise GlbContractError(
+                    f"Mesh {mesh_index} source-ID count {count} != POSITION count {pos.get('count')}"
+                )
+            domain = (contract["uvwSourceTopology"],
+                      contract["uvwSourceTopologyVersion"], source_count)
+            previous = source_accessor_domains.get(source_accessor)
+            if previous is not None and previous != domain:
+                raise GlbContractError(
+                    f"Source-ID accessor {source_accessor} is shared across different topology domains"
+                )
+            source_accessor_domains[source_accessor] = domain
+            for vertex in range(count):
+                source_id = struct.unpack_from(
+                    FORMAT[component], binary, start + vertex * stride)[0]
+                if source_id >= source_count:
+                    raise GlbContractError(
+                        f"Mesh {mesh_index} source ID {source_id} outside [0, {source_count})"
+                    )
+            total += 1
+    shared = set(source_accessor_domains).intersection(non_source_accessors)
+    if shared:
+        raise GlbContractError(
+            "Source-ID accessor is also referenced by a non-source attribute or index buffer"
+        )
+    if total == 0:
+        raise GlbContractError("No mesh primitives found")
+    return total
+
+
 def inject_per_mesh(input_path, output_path, metadata_by_mesh):
     """Inject independent source-topology contracts per exported glTF mesh.
 
@@ -493,38 +556,9 @@ def inject_per_mesh(input_path, output_path, metadata_by_mesh):
         contracts = {tuple(sorted(normalized[key].items())) for key in keys}
         if len(contracts) != 1:
             raise GlbContractError(f"Conflicting source metadata aliases for glTF mesh {mesh_index}")
-        contract = dict(next(iter(contracts)))
-        resolved[mesh_index] = contract
-        primitives = mesh.get("primitives", [])
-        if not primitives:
-            raise GlbContractError(f"glTF mesh {mesh_index} has no primitives")
-        for primitive_index, primitive in enumerate(primitives):
-            attrs = primitive.get("attributes", {})
-            if "POSITION" not in attrs or ATTRIBUTE not in attrs:
-                raise GlbContractError(
-                    f"Mesh {mesh_index} primitive {primitive_index} lacks POSITION or {ATTRIBUTE}"
-                )
-            accessors = doc.get("accessors", [])
-            pos_index = int(attrs["POSITION"])
-            if pos_index < 0 or pos_index >= len(accessors):
-                raise GlbContractError("Invalid POSITION accessor")
-            pos = accessors[pos_index]
-            if (pos.get("type") != "VEC3" or pos.get("componentType") != 5126
-                    or pos.get("normalized", False)):
-                raise GlbContractError("POSITION must be a non-normalized FLOAT VEC3 accessor")
-            component, count, stride, start = resolve_source_accessor(
-                doc, binary, int(attrs[ATTRIBUTE]))
-            if count != int(pos.get("count", 0)):
-                raise GlbContractError(
-                    f"Mesh {mesh_index} source-ID count {count} != POSITION count {pos.get('count')}"
-                )
-            source_count = contract["uvwSourceVertexCount"]
-            for vertex in range(count):
-                source_id = struct.unpack_from(FORMAT[component], binary, start + vertex * stride)[0]
-                if source_id >= source_count:
-                    raise GlbContractError(
-                        f"Mesh {mesh_index} source ID {source_id} outside [0, {source_count})"
-                    )
+        resolved[mesh_index] = dict(next(iter(contracts)))
+
+    _validate_per_mesh_source_contract(doc, binary, resolved)
 
     asset_extras = doc.get("asset", {}).get("extras", {})
     if any(key in asset_extras for key in (
@@ -570,12 +604,16 @@ def inject_per_mesh(input_path, output_path, metadata_by_mesh):
         check_binary = get_binary(check_doc, check_chunks)
         if len(check_doc.get("meshes", [])) != len(resolved):
             raise GlbContractError("glTF mesh count changed during per-mesh rewrite")
+        if _validate_per_mesh_source_contract(check_doc, check_binary, resolved) != _validate_per_mesh_source_contract(doc, binary, resolved):
+            raise GlbContractError("Per-mesh source correspondence changed during rewrite")
         for mesh_index, contract in resolved.items():
             mesh = check_doc["meshes"][mesh_index]
-            if mesh.get("extras", {}).get("uvwSourceTopology") != contract["uvwSourceTopology"]:
+            extras = mesh.get("extras", {})
+            if any(extras.get(key) != value for key, value in contract.items()):
                 raise GlbContractError("Per-mesh source metadata failed round-trip validation")
             for primitive in mesh.get("primitives", []):
-                if primitive.get("extras", {}).get("uvwSourceVertexCount") != contract["uvwSourceVertexCount"]:
+                primitive_extras = primitive.get("extras", {})
+                if any(primitive_extras.get(key) != value for key, value in contract.items()):
                     raise GlbContractError("Per-primitive source metadata failed round-trip validation")
         os.replace(temporary, destination)
     finally:
