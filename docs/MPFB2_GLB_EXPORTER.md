@@ -11,6 +11,18 @@ source-ID namespace. The exporter never assumes independent local indices match.
 When IDs are initialized automatically, the selected authoritative mesh vertex
 count must exactly equal --source-vertex-count; an existing pre-authored ID map
 may represent a surviving subset after the approved MASK modifier.
+For a scene containing separate body and clothing topology domains,
+author per-object Blender custom properties
+`uvw_source_topology`, `uvw_source_topology_version`, and
+`uvw_source_vertex_count` on each object whose domain differs from the CLI
+defaults. The object must also carry its own POINT-domain `_UVW_SOURCE_VERTEX_ID`
+attribute. For example, HeadMat and BodyMat partitions can share the HM08 source
+domain, while a dress object uses its own garment topology ID and source count.
+The postprocessor writes topology metadata to each glTF mesh and primitive
+independently; it does not stamp one global asset-level topology over unrelated
+garment and body meshes. All selected objects must resolve to an unambiguous
+per-mesh contract.
+
 The initial audited allowlist is intentionally narrow: only ARMATURE and
 deletion-only MASK modifiers are accepted. Every other modifier is rejected
 until its topology-preservation behavior has been explicitly reviewed and
@@ -67,11 +79,16 @@ relative to the MHCLO file by AvatarAssetBuilder.
 
     uvw_v0_viewer.exe --glb body_uvw.glb --mhclo better_socks_low.mhclo --rig-type hm08 --body-mesh-index 2 --clothing-item-id better_socks_low --verify-screenshots output/viewer-check
 
-The body mesh index is the imported AvatarAsset mesh index, not a glTF primitive
-index. The Viewer import log now prints each mesh's sourceTopology,
-sourceTopologyVersion, sourceVertexCount, and sourceMapEntries; use those fields
-to select the body mesh whose source topology matches the MHCLO basemesh declaration. The rig type is passed to the existing
-MHW sidecar resolver. If clothing is requested without a base GLB, or without
+The body and clothing mesh indices are imported AvatarAsset mesh indices,
+not glTF primitive indices. Use `--clothing-mesh-index` to bind the MHCLO fit
+to a clothing mesh already present in the GLB rather than importing its
+companion OBJ again. Both selected meshes must have their own sourceTopology,
+sourceTopologyVersion, sourceVertexCount, and sourceMapEntries; use the Viewer
+import log to confirm that the body source topology matches the MHCLO basemesh
+and that the garment source IDs match the MHCLO companion OBJ's vertex domain.
+Missing correspondence on either mesh is rejected; render vertex counts and
+mesh order are not accepted as proof of identity. The rig type is passed to the
+existing MHW sidecar resolver. If clothing is requested without a base GLB, or without
 rig type/body mesh index, the viewer exits with an error rather than silently
 ignoring the garment.
 
