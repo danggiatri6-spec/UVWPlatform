@@ -102,7 +102,7 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 --- a/interface/CMakeLists.txt
 +++ b/interface/CMakeLists.txt
-@@ -230,4 +230,13 @@ include_hifi_library_headers(entities)
+@@ -230,4 +230,16 @@ include_hifi_library_headers(entities)
  include_hifi_library_headers(render-utils)
 
 +# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
