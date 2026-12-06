@@ -295,6 +295,49 @@ uvw::avatar::JointIndex resolveJoint(
     return uvw::avatar::kInvalidJointIndex;
 }
 
+constexpr std::string_view kMhwExtensionKey = "MPFB_mhw";
+
+bool preserveUnmappedGroups(
+    const std::vector<WeightGroup>& groups,
+    uvw::asset::AssetExtensions& extensions,
+    std::string& error) {
+    using namespace uvw::asset;
+    ExtensionValue::Object root;
+    if (const auto existing = extensions.find(std::string(kMhwExtensionKey)); existing != extensions.end()) {
+        const auto* object = std::get_if<ExtensionValue::Object>(&existing->second.data);
+        if (!object) {
+            error = "SkinningData MPFB_mhw extension must be an object.";
+            return false;
+        }
+        root = *object;
+    }
+
+    ExtensionValue::Object preserved;
+    if (const auto existing = root.find("groups"); existing != root.end()) {
+        const auto* object = std::get_if<ExtensionValue::Object>(&existing->second.data);
+        if (!object) {
+            error = "SkinningData MPFB_mhw.groups extension must be an object.";
+            return false;
+        }
+        preserved = *object;
+    }
+
+    for (const auto& group : groups) {
+        ExtensionValue::Array entries;
+        entries.reserve(group.entries.size());
+        for (const auto& entry : group.entries) {
+            entries.emplace_back(ExtensionValue::Array{
+                ExtensionValue(static_cast<std::int64_t>(entry.vertex)),
+                ExtensionValue(static_cast<double>(entry.weight)),
+            });
+        }
+        preserved[group.name] = ExtensionValue(std::move(entries));
+    }
+    root["groups"] = ExtensionValue(std::move(preserved));
+    extensions[std::string(kMhwExtensionKey)] = ExtensionValue(std::move(root));
+    return true;
+}
+
 bool hasValidCsrLayout(const uvw::asset::SkinningData& skinning, std::size_t meshVertexCount) {
     const auto& offsets = skinning.vertexInfluenceOffsets;
     if (offsets.size() != meshVertexCount + 1 || offsets.empty() ||
@@ -345,15 +388,16 @@ bool MhwWeightsImporter::applyOverrides(
     }
 
     MhwImportStats stats;
+    std::vector<WeightGroup> unmappedGroups;
     std::unordered_set<uvw::avatar::JointIndex> replacedJoints;
     for (const auto& group : groups) {
-        if (group.name.starts_with("mhmask-")) {
-            ++stats.ignoredGroups;
-            continue;
-        }
-
-        const auto joint = resolveJoint(group.name, skeleton, canonicalRig);
+        const auto joint = group.name.starts_with("mhmask-")
+            ? uvw::avatar::kInvalidJointIndex
+            : resolveJoint(group.name, skeleton, canonicalRig);
         if (joint == uvw::avatar::kInvalidJointIndex) {
+            // Preserve non-bone MHW groups (including MPFB2 mhmask-* groups)
+            // instead of silently dropping data that UVW does not yet execute.
+            unmappedGroups.push_back(group);
             ++stats.ignoredGroups;
             continue;
         }
@@ -408,6 +452,9 @@ bool MhwWeightsImporter::applyOverrides(
     result.inverseBindMatrices = inOutSkinning.inverseBindMatrices;
     result.allowSignedWeights = inOutSkinning.allowSignedWeights;
     result.extensions = inOutSkinning.extensions;
+    if (!preserveUnmappedGroups(unmappedGroups, result.extensions, parseError)) {
+        return fail(std::move(parseError));
+    }
     for (auto& influences : perVertex) {
         std::sort(influences.begin(), influences.end(),
             [](const auto& lhs, const auto& rhs) { return lhs.jointIndex < rhs.jointIndex; });
