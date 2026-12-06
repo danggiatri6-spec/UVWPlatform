@@ -236,7 +236,9 @@ The audit checks:
   primitive's `_UVW_SOURCE_VERTEX_ID` map; weighted three-vertex fits must match
   exactly one non-ambiguous triangle in that primitive's imported index buffer.
   MHCLO `delete_verts` ranges must also stay at or below the maximum source ID
-  represented by that selected body mesh, matching runtime validation.
+  represented by that selected body mesh, matching runtime validation. Body
+  seam-split render vertices that share a source ID must retain identical
+  positions, as required by the runtime MHCLO resolver.
 - The Viewer-index flattening skips primitives whose POSITION accessor cannot
   be imported, matching the GLB importer's one-MeshData-per-importable-primitive
   counter. The selected body/clothing source mesh must each have exactly one
