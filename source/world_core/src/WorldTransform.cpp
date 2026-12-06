@@ -1,6 +1,7 @@
 #include <uvw/world/WorldTransform.hpp>
 
 #include <cmath>
+#include <glm/geometric.hpp>
 
 namespace uvw::world {
 
