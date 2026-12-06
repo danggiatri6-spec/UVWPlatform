@@ -29,6 +29,12 @@ class SourceVertexMapTests(unittest.TestCase):
         with self.assertRaisesRegex(SourceVertexMapError, "positive"):
             build_source_vertex_map([(0, 0, 0)], [(0, 0, 0)], 0)
 
+    def test_applies_obj_homogeneous_vertex_weight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "weighted.obj"
+            path.write_text("v 2 4 6 2\\n", encoding="utf-8")
+            self.assertEqual(read_obj_positions(path), [(1.0, 2.0, 3.0)])
+
     def test_reads_raw_obj_vertex_order(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "source.obj"
