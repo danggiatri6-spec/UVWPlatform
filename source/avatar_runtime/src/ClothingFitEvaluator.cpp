@@ -38,8 +38,17 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
 
     glm::vec3 axisScale{1.0f};
     if (fit.hasMhcloScaleReferences) {
+        std::uint8_t seenScaleAxes = 0u;
         for (const auto& reference : fit.mhcloScaleReferences) {
-            if (reference.coordinateAxis > 2u || reference.bodyVertexIndices[0] >= bodyVCount || reference.bodyVertexIndices[1] >= bodyVCount || !std::isfinite(reference.referenceDistance) || reference.referenceDistance <= 1.0e-8f) return false;
+            if (reference.coordinateAxis > 2u ||
+                reference.bodyVertexIndices[0] >= bodyVCount ||
+                reference.bodyVertexIndices[1] >= bodyVCount ||
+                reference.bodyVertexIndices[0] == reference.bodyVertexIndices[1] ||
+                !std::isfinite(reference.referenceDistance) ||
+                reference.referenceDistance <= 1.0e-8f) return false;
+            const std::uint8_t axisBit = static_cast<std::uint8_t>(1u << reference.coordinateAxis);
+            if ((seenScaleAxes & axisBit) != 0u) return false;
+            seenScaleAxes |= axisBit;
             glm::vec3 p0 = bodyMesh.positions[reference.bodyVertexIndices[0]];
             glm::vec3 p1 = bodyMesh.positions[reference.bodyVertexIndices[1]];
             if (bodyDeltas) { p0 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[0]]; p1 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[1]]; }
@@ -48,6 +57,7 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             if (!std::isfinite(factor) || factor < 0.0f) return false;
             axisScale[reference.coordinateAxis] = factor;
         }
+        if (seenScaleAxes != 0x07u) return false;
     }
 
     // Keep caller-visible output unchanged unless every clothing vertex evaluates successfully.
