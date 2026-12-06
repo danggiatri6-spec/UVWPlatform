@@ -217,3 +217,11 @@ This audit is source-level only. It does not claim local compilation, unit-test 
 - MPFB2 ClothesService pinned: https://github.com/makehumancommunity/mpfb2/blob/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/src/mpfb/services/clothesservice.py
 - MPFB2 HumanService pinned: https://github.com/makehumancommunity/mpfb2/blob/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/src/mpfb/services/humanservice.py
 - MPFB2 ClothesService docs pinned: https://github.com/makehumancommunity/mpfb2/blob/3dd4b202ab5c2f1ac47e391d89302e0258ca3803/docs/services/clothesservice.md
+
+## 10. Follow-up implementation — GLB source-scale safety
+
+After the audit baseline, `GlbVrmImporter` gained a fail-closed scene-node preflight. The importer rejects non-identity TRS or matrix transforms on mesh nodes and their ancestors, as well as multiple node instances of one source mesh. The GLB importer tests now cover non-unit scale, translation, matrix scale, and repeated mesh references. The matching source-topology contract documents that exporters must bake object transforms before export.
+
+This closes the silent-transform-loss part of the scale question; it does not recover MPFB2's Blender-only `scale_factor` when that value is absent from both the MHCLO text and exported geometry. When no MHCLO axis scale references exist, UVW continues to use unit offset factors. Full parity requires baked source geometry or explicit future versioned source-scale metadata.
+
+Validation boundary: these are source changes and regression tests authored remotely. They have not been compiled or executed locally in this session.
