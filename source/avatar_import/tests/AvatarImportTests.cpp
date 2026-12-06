@@ -485,6 +485,16 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         foundTranslationDiagnostic = foundTranslationDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-03";
     REQUIRE(foundTranslationDiagnostic);
 
+    const auto matrixJson = replaceOnce(json, meshNodeText,
+        "\"name\": \"BodyNode\", \"mesh\": 0, \"matrix\": [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], \"weights\": [0.75]");
+    REQUIRE_FALSE(matrixJson.empty());
+    const ImportResult matrixNode = importer.importFromBytes(buildGlbForJson(matrixJson));
+    REQUIRE_FALSE(matrixNode.success);
+    bool foundMatrixDiagnostic = false;
+    for (const auto& diagnostic : matrixNode.diagnostics)
+        foundMatrixDiagnostic = foundMatrixDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-03";
+    REQUIRE(foundMatrixDiagnostic);
+
     const auto instancedJson = replaceOnce(json,
         "\"name\": \"head\", \"translation\": [0, 0.4, 0]",
         "\"name\": \"head\", \"translation\": [0, 0.4, 0], \"mesh\": 0");
