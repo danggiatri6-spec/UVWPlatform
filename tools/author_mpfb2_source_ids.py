@@ -1,0 +1,53 @@
+"""Author source IDs on one Blender mesh from an authoritative OBJ."""
+from __future__ import annotations
+import argparse
+import sys
+from pathlib import Path
+import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from uvw_source_vertex_map import (  # noqa: E402
+    SourceVertexMapError, build_source_vertex_map, read_obj_positions,
+)
+
+ATTRIBUTE = "_UVW_SOURCE_VERTEX_ID"
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--object", required=True, help="Blender mesh object name")
+    parser.add_argument("--source-obj", required=True, help="Authoritative OBJ vertex source")
+    parser.add_argument("--topology-id", required=True)
+    parser.add_argument("--topology-version", required=True)
+    parser.add_argument("--tolerance", type=float, default=1e-6)
+    args = parser.parse_args(argv)
+
+    obj = bpy.data.objects.get(args.object)
+    if obj is None or obj.type != "MESH":
+        raise SourceVertexMapError(f"Blender mesh object not found: {args.object!r}")
+    if ATTRIBUTE in obj.data.attributes:
+        raise SourceVertexMapError(
+            f"{obj.name} already has {ATTRIBUTE}; refusing to overwrite authored identity"
+        )
+    topology_id = args.topology_id.strip()
+    topology_version = args.topology_version.strip()
+    if not topology_id or not topology_version:
+        raise SourceVertexMapError("Topology ID and version must be non-empty")
+
+    source_positions = read_obj_positions(args.source_obj)
+    target_positions = [tuple(vertex.co) for vertex in obj.data.vertices]
+    source_ids = build_source_vertex_map(source_positions, target_positions, tolerance=args.tolerance)
+    attribute = obj.data.attributes.new(name=ATTRIBUTE, type="INT", domain="POINT")
+    for vertex_index, source_id in enumerate(source_ids):
+        attribute.data[vertex_index].value = source_id
+
+    obj["uvw_source_topology"] = topology_id
+    obj["uvw_source_topology_version"] = topology_version
+    obj["uvw_source_vertex_count"] = len(source_positions)
+    print(
+        f"UVW_SOURCE_IDS_OK object={obj.name} target_vertices={len(source_ids)} "
+        f"source_vertices={len(source_positions)} topology={topology_id}@{topology_version}"
+    )
+
+if __name__ == "__main__":
+    main()
