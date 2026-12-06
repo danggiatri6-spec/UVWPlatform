@@ -12,6 +12,15 @@ bool validDeltaCount(std::size_t size, std::size_t vertexCount) noexcept {
     return size == 0 || size == vertexCount;
 }
 
+bool isFiniteVec3(const glm::vec3& value) noexcept {
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool isFiniteVec4(const glm::vec4& value) noexcept {
+    return std::isfinite(value.x) && std::isfinite(value.y) &&
+        std::isfinite(value.z) && std::isfinite(value.w);
+}
+
 glm::vec3 normalizedOr(const glm::vec3& value, const glm::vec3& fallback) noexcept {
     const float lengthSquared = glm::dot(value, value);
     if (!std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) {
@@ -78,6 +87,11 @@ bool RuntimeMeshDeformer::evaluate(
             }
         }
 
+        // Reject non-finite morph results before they enter the deformation pipeline.
+        if (!isFiniteVec3(position) ||
+            (!mesh.normals.empty() && !isFiniteVec3(normal)) ||
+            (!mesh.tangents.empty() && !isFiniteVec4(tangent))) return false;
+
         if (!skin) {
             evaluated.positions[vertex] = position;
             if (!mesh.normals.empty()) evaluated.normals[vertex] = normalizedOr(normal, mesh.normals[vertex]);
@@ -85,6 +99,9 @@ bool RuntimeMeshDeformer::evaluate(
                 const glm::vec3 direction = normalizedOr(glm::vec3(tangent), glm::vec3(mesh.tangents[vertex]));
                 evaluated.tangents[vertex] = glm::vec4(direction, tangent.w);
             }
+            if (!isFiniteVec3(evaluated.positions[vertex]) ||
+                (!mesh.normals.empty() && !isFiniteVec3(evaluated.normals[vertex])) ||
+                (!mesh.tangents.empty() && !isFiniteVec4(evaluated.tangents[vertex]))) return false;
             continue;
         }
 
@@ -138,6 +155,9 @@ bool RuntimeMeshDeformer::evaluate(
             const float w = std::abs(handedness) > 1.0e-6f ? (handedness < 0.0f ? -1.0f : 1.0f) : tangent.w;
             evaluated.tangents[vertex] = glm::vec4(direction, w);
         }
+        if (!isFiniteVec3(evaluated.positions[vertex]) ||
+            (!mesh.normals.empty() && !isFiniteVec3(evaluated.normals[vertex])) ||
+            (!mesh.tangents.empty() && !isFiniteVec4(evaluated.tangents[vertex]))) return false;
     }
 
     outBuffers.positions.swap(evaluated.positions);
