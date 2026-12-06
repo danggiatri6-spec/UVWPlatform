@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <string>
 
 #include <uvw/asset/AvatarAsset.hpp>
@@ -87,6 +89,11 @@ public:
     [[nodiscard]] const RuntimeAppearanceState& appearanceState() const noexcept { return _appearanceState; }
 
 private:
+    struct CachedMorphDeltas {
+        std::uint64_t stateRevision = 0;
+        MeshMorphDeltaBuffer deltas;
+    };
+
     AvatarInstanceId _id = kInvalidAvatarInstanceId;
     InstanceLifecycleState _state = InstanceLifecycleState::Uninitialized;
     std::shared_ptr<const uvw::asset::AvatarAsset> _asset;
@@ -94,6 +101,8 @@ private:
     RuntimePoseState _poseState;
     RuntimeMorphState _morphState;
     RuntimeAppearanceState _appearanceState;
+    // Instance-local cache; entries are valid only for the current morph-state revision.
+    mutable std::unordered_map<std::size_t, CachedMorphDeltas> _morphDeltaCache;
 };
 
 } // namespace uvw::runtime::avatar
