@@ -594,6 +594,10 @@ TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric wei
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(badWeights, asset, 1, 0, "bad", entry, &error));
     const std::string partialScale = "x_scale 0 1 1.0\nverts 0\n0\n0\n";
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(partialScale, asset, 1, 0, "bad_scale", entry, &error));
+    const std::string duplicateBasemesh = "basemesh makehuman-hm08-v1\nbasemesh makehuman-hm08-v1\nverts 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(duplicateBasemesh, asset, 1, 0, "duplicate_basemesh", entry, &error));
+    const std::string extraBasemeshTokens = "basemesh makehuman-hm08-v1 unexpected\nverts 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(extraBasemeshTokens, asset, 1, 0, "extra_basemesh", entry, &error));
     const std::string duplicateScale = "x_scale 0 1 1.0\nx_scale 1 2 1.0\ny_scale 0 1 1.0\nz_scale 1 2 1.0\nverts 0\n0\n0\n";
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(duplicateScale, asset, 1, 0, "bad_scale", entry, &error));
     const std::string unmappedScale = "x_scale 0 9 1.0\ny_scale 0 1 1.0\nz_scale 1 2 1.0\nverts 0\n0\n0\n";
