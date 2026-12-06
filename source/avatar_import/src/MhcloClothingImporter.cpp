@@ -45,7 +45,7 @@ std::vector<std::string_view> splitWords(const std::string& line) {
 }
 
 bool isZeroOffset(const glm::vec3& value) {
-    return glm::dot(value, value) <= 1e-16f;
+    return value.x == 0.0f && value.y == 0.0f && value.z == 0.0f;
 }
 
 using SourceTriangleKey = std::array<std::uint32_t, 3>;
