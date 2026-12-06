@@ -20,8 +20,10 @@ struct OverteEntityDescriptor {
     glm::vec3 baseDimensions{1.0f};
 };
 
-// Thin lifecycle adapter over the pinned Overte EntityTree API.
-// One adapter instance belongs to one region/EntityTree and one owning thread.
+// Thin server-side lifecycle adapter over the pinned Overte EntityTree API.
+// One adapter instance belongs to one Region/EntityTree and its owning thread.
+// Invoke it from the authoritative Region context; EntityTree still enforces
+// Overte NodeList edit/rez permissions and does not become UVW's game authority.
 class OverteEntityTreeAdapter final {
 public:
     OverteEntityTreeAdapter(
