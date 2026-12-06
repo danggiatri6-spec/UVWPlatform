@@ -628,7 +628,9 @@ TEST_CASE("ClothingFitEvaluator preserves caller output when a fit fails", "[run
     fit.vertexFits[1].normalOffset.x = std::numeric_limits<float>::quiet_NaN();
     REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
     REQUIRE(output.size() == 1);
-    REQUIRE(output[0] == sentinel);
+    REQUIRE(output[0].x == sentinel.x);
+    REQUIRE(output[0].y == sentinel.y);
+    REQUIRE(output[0].z == sentinel.z);
 
     fit.vertexFits[1].normalOffset = {0.0f, 0.0f, 0.02f};
     fit.vertexFits[1].bodyVertexIndices[2] = 99;
