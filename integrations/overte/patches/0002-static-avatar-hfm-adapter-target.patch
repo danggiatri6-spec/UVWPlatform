@@ -54,7 +54,7 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
 --- a/libraries/entities/CMakeLists.txt
 +++ b/libraries/entities/CMakeLists.txt
-@@ -17,6 +17,40 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
+@@ -17,6 +17,42 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
  include_hifi_library_headers(procedural)
  link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
 +
@@ -102,7 +102,7 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 --- a/interface/CMakeLists.txt
 +++ b/interface/CMakeLists.txt
-@@ -230,4 +230,16 @@ include_hifi_library_headers(entities)
+@@ -231,2 +231,14 @@ include_hifi_library_headers(render-utils)
  include_hifi_library_headers(render-utils)
 
 +# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
