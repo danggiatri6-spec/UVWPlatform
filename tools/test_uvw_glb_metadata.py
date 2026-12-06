@@ -31,7 +31,7 @@ def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False, shared_att
             **({"NORMAL": 2} if shared_attribute else {})
         }}]}],
     }
-    binary += b"\0" * ((-len(binary)) % 4)
+            binary += bytes((-len(binary)) % 4)
     js = json.dumps(doc, separators=(",", ":")).encode()
     js += b" " * ((-len(js)) % 4)
     total = 12 + 8 + len(js) + 8 + len(binary)
@@ -143,7 +143,7 @@ class ExportMetadataTests(unittest.TestCase):
             payload = json.dumps(doc, separators=(",", ":")).encode()
             payload += b" " * ((-len(payload)) % 4)
             binary = get_binary(doc, chunks)
-            binary += b"\\0" * ((-len(binary)) % 4)
+            binary += bytes((-len(binary)) % 4)
             total = 12 + 8 + len(payload) + 8 + len(binary)
             path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
                              struct.pack("<II", len(payload), JSON_CHUNK) + payload +
@@ -164,7 +164,7 @@ class ExportMetadataTests(unittest.TestCase):
             payload = json.dumps(doc, separators=(",", ":")).encode()
             payload += b" " * ((-len(payload)) % 4)
             binary = get_binary(doc, chunks)
-            binary += b"\\0" * ((-len(binary)) % 4)
+            binary += bytes((-len(binary)) % 4)
             total = 12 + 8 + len(payload) + 8 + len(binary)
             path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
                              struct.pack("<II", len(payload), JSON_CHUNK) + payload +
