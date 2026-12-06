@@ -483,6 +483,137 @@ uvw::avatar::BoneID matchCanonicalBoneByName(std::string_view rawName) noexcept 
     return uvw::avatar::kInvalidBoneID;
 }
 
+
+bool isIdentityNodeTransform(const JsonNode& node) {
+    const auto* matrix = node.get("matrix");
+    const bool hasTranslation = node.get("translation") != nullptr;
+    const bool hasRotation = node.get("rotation") != nullptr;
+    const bool hasScale = node.get("scale") != nullptr;
+    if (matrix && (hasTranslation || hasRotation || hasScale)) return false;
+
+    constexpr double epsilon = 1.0e-6;
+    if (matrix) {
+        if (!matrix->isArray()) return false;
+        const auto& values = std::get<JsonArray>(matrix->data);
+        if (values.size() != 16) return false;
+        for (std::size_t column = 0; column < 4; ++column) {
+            for (std::size_t row = 0; row < 4; ++row) {
+                const auto& value = values[column * 4 + row];
+                if (!value.isNumber()) return false;
+                const double expected = column == row ? 1.0 : 0.0;
+                if (std::abs(value.asNumber() - expected) > epsilon) return false;
+            }
+        }
+        return true;
+    }
+
+    if (const auto* translation = node.get("translation")) {
+        if (!translation->isArray()) return false;
+        const auto& values = std::get<JsonArray>(translation->data);
+        if (values.size() != 3) return false;
+        for (const auto& value : values)
+            if (!value.isNumber() || std::abs(value.asNumber()) > epsilon) return false;
+    }
+    if (const auto* rotation = node.get("rotation")) {
+        if (!rotation->isArray()) return false;
+        const auto& values = std::get<JsonArray>(rotation->data);
+        if (values.size() != 4) return false;
+        for (const auto& value : values) if (!value.isNumber()) return false;
+        if (std::abs(values[0].asNumber()) > epsilon ||
+            std::abs(values[1].asNumber()) > epsilon ||
+            std::abs(values[2].asNumber()) > epsilon ||
+            std::abs(std::abs(values[3].asNumber()) - 1.0) > epsilon) return false;
+    }
+    if (const auto* scale = node.get("scale")) {
+        if (!scale->isArray()) return false;
+        const auto& values = std::get<JsonArray>(scale->data);
+        if (values.size() != 3) return false;
+        for (const auto& value : values)
+            if (!value.isNumber() || std::abs(value.asNumber() - 1.0) > epsilon) return false;
+    }
+    return true;
+}
+
+bool validateMeshNodeTransforms(
+    const JsonNode& root,
+    std::vector<ImportDiagnostic>& diagnostics) {
+    const auto* nodesNode = root.get("nodes");
+    const auto* meshesNode = root.get("meshes");
+    if (!nodesNode || !nodesNode->isArray() || !meshesNode || !meshesNode->isArray()) return true;
+
+    const auto& nodes = std::get<JsonArray>(nodesNode->data);
+    const auto& meshes = std::get<JsonArray>(meshesNode->data);
+    std::vector<std::int64_t> parent(nodes.size(), -1);
+    std::vector<std::uint32_t> meshInstanceCount(meshes.size(), 0u);
+
+    for (std::size_t parentIndex = 0; parentIndex < nodes.size(); ++parentIndex) {
+        const auto* children = nodes[parentIndex].get("children");
+        if (!children) continue;
+        if (!children->isArray()) {
+            diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                "Node children must be an array."});
+            return false;
+        }
+        for (const auto& childNode : std::get<JsonArray>(children->data)) {
+            if (!childNode.isNumber()) {
+                diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                    "Node child index must be an integer."});
+                return false;
+            }
+            const auto child = childNode.asInt(-1);
+            if (child < 0 || static_cast<std::size_t>(child) >= nodes.size() ||
+                static_cast<double>(child) != childNode.asNumber() ||
+                parent[static_cast<std::size_t>(child)] != -1) {
+                diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                    "Node hierarchy contains an invalid child index or multiple parents."});
+                return false;
+            }
+            parent[static_cast<std::size_t>(child)] = static_cast<std::int64_t>(parentIndex);
+        }
+    }
+
+    for (std::size_t nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex) {
+        const auto* meshNode = nodes[nodeIndex].get("mesh");
+        if (!meshNode) continue;
+        if (!meshNode->isNumber()) {
+            diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                "Node mesh index must be an integer."});
+            return false;
+        }
+        const auto meshIndex = meshNode->asInt(-1);
+        if (meshIndex < 0 || static_cast<std::size_t>(meshIndex) >= meshes.size() ||
+            static_cast<double>(meshIndex) != meshNode->asNumber()) {
+            diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                "Node references an invalid mesh index."});
+            return false;
+        }
+        if (++meshInstanceCount[static_cast<std::size_t>(meshIndex)] > 1u) {
+            diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-02",
+                "A glTF mesh referenced by multiple nodes is unsupported by the current one-mesh-per-source-primitive AvatarAsset importer."});
+            return false;
+        }
+
+        std::vector<bool> visited(nodes.size(), false);
+        std::int64_t current = static_cast<std::int64_t>(nodeIndex);
+        while (current >= 0) {
+            const auto index = static_cast<std::size_t>(current);
+            if (visited[index]) {
+                diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                    "Node hierarchy contains a cycle."});
+                return false;
+            }
+            visited[index] = true;
+            if (!isIdentityNodeTransform(nodes[index])) {
+                diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-03",
+                    "Non-identity transform found on a mesh node or its ancestor. Mesh node transforms are not baked into AvatarAsset geometry; apply transforms before export."});
+                return false;
+            }
+            current = parent[index];
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 ImportResult GlbVrmImporter::importFromMemory(std::string_view glbBytes) const {
@@ -531,6 +662,8 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
 
     const bool isVrm = root.get("extensions") &&
         (root.get("extensions")->get("VRM") || root.get("extensions")->get("VRMC_vrm"));
+
+    if (!validateMeshNodeTransforms(root, fail.diagnostics)) return fail;
 
     AvatarAssetBuilder builder;
     builder.setOrigin(uvw::asset::AvatarOrigin::ImportedExternal);
