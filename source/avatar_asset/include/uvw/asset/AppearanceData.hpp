@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -39,6 +40,13 @@ struct HiddenFaceGroup {
     std::uint64_t targetTopologyFingerprint = 0;
 };
 
+/// Axis-specific MHCLO offset scale reference in UVW's MakeHuman Y-up mesh basis.
+struct ClothingAxisScaleReference {
+    std::uint32_t bodyVertexIndices[2] = {0, 0};
+    float referenceDistance = 0.0f;
+    std::uint8_t coordinateAxis = 0;
+};
+
 /// Per-vertex barycentric surface-fitting reference to a base body mesh (MakeHuman .mhclo style).
 struct ClothingVertexFit {
     std::uint32_t bodyVertexIndices[3] = {0, 0, 0};
@@ -50,6 +58,8 @@ struct ClothingVertexFit {
     // .mhclo's 3D offset encoded in the base triangle's tangent/bitangent/normal frame.
     glm::vec3 surfaceFrameOffset{0.0f, 0.0f, 0.0f};
     bool hasSurfaceFrameOffset = false;
+    glm::vec3 mhcloSourceOffset{0.0f};
+    bool hasMhcloSourceOffset = false;
 };
 
 struct ClothingFitBinding {
@@ -62,6 +72,8 @@ struct ClothingFitBinding {
     std::uint32_t targetVertexCount = 0;
     std::uint32_t targetIndexCount = 0;
     std::uint64_t targetTopologyFingerprint = 0;
+    std::array<ClothingAxisScaleReference, 3> mhcloScaleReferences{};
+    bool hasMhcloScaleReferences = false;
 };
 
 struct AppearanceEntry {
