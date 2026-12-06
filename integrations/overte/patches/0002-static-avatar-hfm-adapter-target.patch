@@ -111,7 +111,8 @@ diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerSessionRegistry.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerAvatarResolver.cpp")
 +    target_include_directories(${TARGET_NAME} PRIVATE
-+        "${UVW_SOURCE_ROOT}/integrations/overte/include")
++        "${UVW_SOURCE_ROOT}/integrations/overte/include"
++        "${CMAKE_SOURCE_DIR}/interface/src/avatar")
 +endif()
  
  # include the binary directory of render-utils for shader includes
