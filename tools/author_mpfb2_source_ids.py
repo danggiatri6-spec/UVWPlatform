@@ -35,6 +35,8 @@ def main():
         raise SourceVertexMapError("Topology ID and version must be non-empty")
 
     source_positions = read_obj_positions(args.source_obj)
+    if len(source_positions) > 0x7FFFFFFF:
+        raise SourceVertexMapError("Blender POINT-domain INT cannot represent this source vertex count")
     target_positions = [tuple(vertex.co) for vertex in obj.data.vertices]
     source_ids = build_source_vertex_map(source_positions, target_positions, tolerance=args.tolerance)
     attribute = obj.data.attributes.new(name=ATTRIBUTE, type="INT", domain="POINT")
