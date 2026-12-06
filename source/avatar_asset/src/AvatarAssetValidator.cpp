@@ -465,7 +465,12 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
         }
     }
 
+    std::unordered_set<std::string> appearanceItemIds;
     for (const auto& entry : asset.appearance.entries) {
+        if (entry.itemId.empty() || !appearanceItemIds.insert(entry.itemId).second) {
+            res.valid = false;
+            res.errors.push_back("Appearance entries require unique, non-empty itemId values: '" + entry.itemId + "'.");
+        }
         for (const auto mIdx : entry.meshIndices) {
             if (mIdx >= asset.meshes.size()) {
                 res.valid = false;
