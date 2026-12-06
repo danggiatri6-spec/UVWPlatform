@@ -1,0 +1,39 @@
+name: MPFB2 GLB and Clothing Audit
+
+on:
+  push:
+    branches:
+      - feature/mpfb2-glb-morph-import
+  pull_request:
+    branches:
+      - main
+      - feature/mpfb2-glb-morph-import
+    paths:
+      - "tools/audit_mpfb2_clothing_binding.py"
+      - "tools/test_audit_mpfb2_clothing_binding.py"
+      - "tools/uvw_glb_metadata.py"
+      - "tools/uvw_source_vertex_map.py"
+      - ".github/workflows/mpfb2-clothing-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-audit:
+    name: MPFB2 clothing/source correspondence tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile audit tools
+        run: |
+          python -m py_compile tools/audit_mpfb2_clothing_binding.py
+          python -m py_compile tools/uvw_glb_metadata.py tools/uvw_source_vertex_map.py
+      - name: Run focused audit tests
+        run: python -m unittest -v tools.test_audit_mpfb2_clothing_binding
+      - name: Run all Python tool tests
+        run: python -m unittest discover -s tools -p "test_*.py" -v
