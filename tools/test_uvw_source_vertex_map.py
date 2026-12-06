@@ -2,7 +2,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from uvw_source_vertex_map import SourceVertexMapError, build_source_vertex_map, read_obj_positions
+from uvw_source_vertex_map import (SourceVertexMapError, build_source_vertex_map, read_obj_positions, transform_source_positions)
 
 class SourceVertexMapTests(unittest.TestCase):
     def test_maps_reordered_subset_and_seam_duplicates(self):
@@ -12,6 +12,21 @@ class SourceVertexMapTests(unittest.TestCase):
 
     def test_tolerance_accepts_small_coordinate_rounding(self):
         self.assertEqual(build_source_vertex_map([(0, 0, 0), (1, 0, 0)], [(1.0000002, 0, 0)], 1e-6), [1])
+
+    def test_applies_explicit_source_to_mesh_transform(self):
+        matrix = (0, -1, 0, 2,
+                  1, 0, 0, 3,
+                  0, 0, 2, 4,
+                  0, 0, 0, 1)
+        self.assertEqual(
+            transform_source_positions([(1, 2, 3)], matrix),
+            [(0.0, 4.0, 10.0)],
+        )
+
+    def test_rejects_non_affine_source_transform(self):
+        matrix = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1)
+        with self.assertRaisesRegex(SourceVertexMapError, "must be affine"):
+            transform_source_positions([(0, 0, 0)], matrix)
 
     def test_rejects_unmatched_target_vertex(self):
         with self.assertRaisesRegex(SourceVertexMapError, "no OBJ source"):
