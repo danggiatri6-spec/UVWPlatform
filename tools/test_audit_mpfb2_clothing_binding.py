@@ -185,6 +185,16 @@ class ClothingBindingAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "do not identify one unique triangle"):
             audit(self.args())
 
+    def test_rejects_delete_vertices_above_selected_body_source_map_maximum(self):
+        write_glb(self.glb, body_source_ids=(0, 1, 1))
+        self.mhclo.write_text(
+            "basemesh hm08\nverts 3\n0\n1\n1\n"
+            "delete_verts\n0 - 2\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "exceeds the maximum source ID"):
+            audit(self.args())
+
 
 if __name__ == "__main__":
     unittest.main()
