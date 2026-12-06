@@ -497,8 +497,8 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(foundMatrixDiagnostic);
 
     const auto instancedJson = replaceOnce(json,
-        "\"name\": \"head\", \"translation\": [0, 0.4, 0]",
-        "\"name\": \"head\", \"translation\": [0, 0.4, 0], \"mesh\": 0");
+        "\"name\": \"BodyNode\", \"mesh\": 0, \"weights\": [0.75]}]",
+        "\"name\": \"BodyNode\", \"mesh\": 0, \"weights\": [0.75]}, {\"name\": \"DuplicateMeshNode\", \"mesh\": 0}]");
     REQUIRE_FALSE(instancedJson.empty());
     const ImportResult instancedMesh = importer.importFromBytes(buildGlbForJson(instancedJson));
     REQUIRE_FALSE(instancedMesh.success);
@@ -668,7 +668,7 @@ TEST_CASE("MHCLO name metadata terminates an active vertex mapping section", "[m
     std::string error;
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
         mhclo, asset, 1, 0, "shirt_01", entry, &error));
-    REQUIRE(error.find("mapping records do not match the clothing vertex count") != std::string::npos);
+    REQUIRE(error.find("mapping records do not match clothing vertex count") != std::string::npos);
 }
 
 TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric weights", "[mhclo][clothing]") {
@@ -822,6 +822,12 @@ delete_verts
     REQUIRE(builder.addMhcloClothingBinding(mhclo, 1, 0, "builder_jacket", &error));
 
     const ImportResult result = builder.build();
+    std::string buildDiagnostics;
+    for (const auto& diagnostic : result.diagnostics) {
+        if (!buildDiagnostics.empty()) buildDiagnostics += "\n";
+        buildDiagnostics += diagnostic.code + ": " + diagnostic.message;
+    }
+    INFO(buildDiagnostics);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
     REQUIRE(result.asset->appearance.entries.size() == 1);
