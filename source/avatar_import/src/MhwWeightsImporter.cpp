@@ -390,7 +390,7 @@ bool MhwWeightsImporter::applyOverrides(
 
     MhwImportStats stats;
     std::vector<WeightGroup> unmappedGroups;
-    std::unordered_set<uvw::avatar::JointIndex> replacedJoints;
+    std::unordered_map<uvw::avatar::JointIndex, std::unordered_map<std::uint32_t, float>> weightsByJoint;
     for (const auto& group : groups) {
         const auto joint = group.name.starts_with("mhmask-")
             ? uvw::avatar::kInvalidJointIndex
@@ -402,38 +402,37 @@ bool MhwWeightsImporter::applyOverrides(
             ++stats.ignoredGroups;
             continue;
         }
-        if (!replacedJoints.insert(joint).second) {
-            return fail("Multiple MHW groups resolve to the same UVW joint: " + group.name);
-        }
 
-        // MPFB2 adds duplicate [vertex, weight] records within a group;
-        // accumulate them before rebuilding the joint's replacement assignments.
-        std::unordered_map<std::uint32_t, float> accumulatedWeights;
-        accumulatedWeights.reserve(group.entries.size());
+        // MPFB2 permits multiple source group names to map to the same bone.
+        // Its importer clears that target group once, then adds every mapped
+        // source group's entries; aggregate by resolved joint to match that.
+        auto& jointWeights = weightsByJoint[joint];
         for (const auto& entry : group.entries) {
             if (entry.vertex >= meshVertexCount) {
                 return fail("MHW vertex index exceeds the clothing mesh vertex count.");
             }
-            float& accumulated = accumulatedWeights[entry.vertex];
+            float& accumulated = jointWeights[entry.vertex];
             accumulated += entry.weight;
             if (!std::isfinite(accumulated)) {
                 return fail("MHW duplicate vertex assignments overflow the accumulated weight.");
             }
         }
+        ++stats.appliedGroups;
+    }
 
+    for (const auto& [joint, jointWeights] : weightsByJoint) {
         // MPFB2 replacement is group-local: clear this joint on every vertex,
-        // then apply only the assignments explicitly present in this group.
+        // then apply assignments from every source group mapped to this bone.
         for (auto& influences : perVertex) {
             std::erase_if(influences, [joint](const auto& influence) {
                 return influence.jointIndex == joint;
             });
         }
-        for (const auto& [vertex, weight] : accumulatedWeights) {
+        for (const auto& [vertex, weight] : jointWeights) {
             if (weight <= 0.0f) continue;
             perVertex[vertex].push_back({joint, weight});
             ++stats.assignedVertices;
         }
-        ++stats.appliedGroups;
     }
 
     for (const auto& influences : perVertex) {
