@@ -482,6 +482,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     const std::vector<std::string> clothingItemIds = readArguments("--clothing-item-id");
     if (invalidCommandLine) return 12;
     if (!skinPackagePath.empty() && glbPath.empty()) return 11;
+    if (!clothingMeshIndexTexts.empty() && mhcloPaths.empty()) return 12;
 
     std::ofstream logFile;
     if (!captureDir.empty()) {
