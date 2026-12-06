@@ -168,7 +168,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
     def test_accepts_weighted_fits_and_delete_vertex_ranges(self):
         rows = "0 1 2 0.2 0.3 0.5 0 0 0\n" * 3
         self.mhclo.write_text(
-            "basemesh hm08\nverts 0\n" + rows + "delete_verts\n0 - 2\n",
+            "basemesh hm08\nverts 0\n" + rows + "\ndelete_verts\n0 - 2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
@@ -186,7 +186,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_malformed_delete_vertex_list(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 0\n0\n1\n2\n"
+            "basemesh hm08\nverts 0\n0\n1\n2\n\n"
             "delete_verts\n0 nope\n",
             encoding="utf-8",
         )
@@ -214,7 +214,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
             body_positions=((0, 0, 0), (1, 0, 0), (1, 0, 0)),
         )
         self.mhclo.write_text(
-            "basemesh hm08\nverts 0\n0\n1\n1\n"
+            "basemesh hm08\nverts 0\n0\n1\n1\n\n"
             "delete_verts\n0 - 2\n",
             encoding="utf-8",
         )
@@ -256,7 +256,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_inline_delete_comment_like_runtime_parser(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 0\n0\n1\n2\n"
+            "basemesh hm08\nverts 0\n0\n1\n2\n\n"
             "delete_verts\n0 # inline comment\n",
             encoding="utf-8",
         )
