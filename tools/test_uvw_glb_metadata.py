@@ -173,7 +173,7 @@ class ExportMetadataTests(unittest.TestCase):
                 "Dress": {"topology_id": "dress", "topology_version": "1", "source_vertex_count": 3},
                 "Body": {"topology_id": "hm08", "topology_version": "8", "source_vertex_count": 20},
             }
-            with self.assertRaisesRegex(GlbContractError, "also referenced by a non-source"):
+            with self.assertRaisesRegex(GlbContractError, "shared with a non-source attribute"):
                 inject_per_mesh(path, path, metadata)
 
     def test_injects_extras_and_roundtrips(self):
