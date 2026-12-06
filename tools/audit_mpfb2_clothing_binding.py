@@ -165,6 +165,9 @@ def _parse_mhclo(path, body_source_count):
             if not words:
                 section = None
                 continue
+            # Runtime importer permits the MPFB name declaration between fit rows.
+            if words[0] == "name":
+                continue
             if section is None and words[0] == "basemesh":
                 if len(words) != 2 or basemesh is not None:
                     raise GlbContractError(f"MHCLO line {line_number}: invalid/duplicate basemesh")
