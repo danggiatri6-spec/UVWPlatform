@@ -6,8 +6,10 @@ Run Blender with an authoritative MPFB2 body mesh selected:
 
 For one selected mesh without unsupported modifiers, the script initializes
 the POINT-domain integer attribute _UVW_SOURCE_VERTEX_ID from the authoritative
-pre-modifier mesh vertex indices. Multiple selected objects must already carry the same
-source-ID namespace. The exporter never assumes independent local indices match.
+pre-modifier mesh vertex indices. Multiple selected objects must carry explicit
+source-ID attributes; each object may use the shared body topology namespace or
+an independently declared topology domain. The exporter never assumes
+independent local indices match.
 When IDs are initialized automatically, the selected authoritative mesh vertex
 count must exactly equal --source-vertex-count; an existing pre-authored ID map
 may represent a surviving subset after the approved MASK modifier.
