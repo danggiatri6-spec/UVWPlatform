@@ -33,6 +33,34 @@ def read_obj_positions(path):
         raise SourceVertexMapError("OBJ contains no vertex records")
     return positions
 
+def transform_source_positions(source_positions, matrix):
+    """Apply an explicit row-major affine 4x4 source-to-target transform."""
+    if len(matrix) != 16:
+        raise SourceVertexMapError("Source-to-mesh transform must contain 16 row-major values")
+    values = tuple(float(value) for value in matrix)
+    if not all(math.isfinite(value) for value in values):
+        raise SourceVertexMapError("Source-to-mesh transform contains non-finite values")
+    if any(abs(values[index] - expected) > 1e-12
+           for index, expected in ((12, 0.0), (13, 0.0), (14, 0.0), (15, 1.0))):
+        raise SourceVertexMapError("Source-to-mesh transform must be affine (last row 0,0,0,1)")
+    transformed = []
+    for index, position in enumerate(source_positions):
+        if len(position) != 3:
+            raise SourceVertexMapError(f"Source vertex {index} is not a 3D coordinate")
+        x, y, z = (float(value) for value in position)
+        if not all(math.isfinite(value) for value in (x, y, z)):
+            raise SourceVertexMapError(f"Source vertex {index} has non-finite coordinates")
+        result = (
+            values[0] * x + values[1] * y + values[2] * z + values[3],
+            values[4] * x + values[5] * y + values[6] * z + values[7],
+            values[8] * x + values[9] * y + values[10] * z + values[11],
+        )
+        if not all(math.isfinite(value) for value in result):
+            raise SourceVertexMapError(f"Transformed source vertex {index} is non-finite")
+        transformed.append(result)
+    return transformed
+
+
 def build_source_vertex_map(source_positions, target_positions, tolerance=1e-6):
     """Map target vertices to unique nearby OBJ vertices.
 
