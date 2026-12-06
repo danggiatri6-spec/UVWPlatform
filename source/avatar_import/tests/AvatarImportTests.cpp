@@ -619,14 +619,16 @@ TEST_CASE("MHCLO object-space offsets do not require a non-degenerate base trian
     clothing.recomputeBoundingBox();
     asset.meshes = {body, clothing};
 
-    const std::string mhclo = "verts 0\n0 1 2 0.5 0.25 0.25 0.01 0.02 0.03\n";
+    const std::string mhclo = "verts 0\n0 1 2 0.5 0.25 0.25 0.000000001 0 0\n";
     AppearanceEntry entry;
     std::string error;
     REQUIRE(MhcloClothingImporter::buildAppearanceEntry(
         mhclo, asset, 1, 0, "degenerate_offset", entry, &error));
     REQUIRE(entry.clothingFits.size() == 1);
     REQUIRE(entry.clothingFits[0].vertexFits[0].hasMhcloSourceOffset);
-    expectVec3Near(entry.clothingFits[0].vertexFits[0].mhcloSourceOffset, glm::vec3{0.01f,0.02f,0.03f});
+    REQUIRE_THAT(entry.clothingFits[0].vertexFits[0].mhcloSourceOffset.x, WithinAbs(1.0e-9f, 1.0e-12f));
+    REQUIRE(entry.clothingFits[0].vertexFits[0].mhcloSourceOffset.y == 0.0f);
+    REQUIRE(entry.clothingFits[0].vertexFits[0].mhcloSourceOffset.z == 0.0f);
     REQUIRE_FALSE(entry.clothingFits[0].vertexFits[0].hasSurfaceFrameOffset);
 }
 
