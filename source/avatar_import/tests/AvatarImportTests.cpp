@@ -856,6 +856,48 @@ TEST_CASE("MHW empty bone groups clear inherited interpolated weights", "[mhw][c
     REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(0.4f, 1e-5f));
 }
 
+TEST_CASE("MHW non-bone groups are preserved in SkinningData extensions", "[mhw][clothing][extensions]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+
+    SkinningData skin;
+    const std::array<SkinInfluence, 1> initial{{{hips, 1.0f}}};
+    skin.addVertexInfluences(initial);
+    std::string error;
+    MhwImportStats stats;
+    const std::string firstLayer =
+        R"({"weights":{"mhmask-preserve-volume":[[0,0.75]],"custom-cloth-mask":[[0,0.25]]}})";
+    REQUIRE(MhwWeightsImporter::applyOverrides(firstLayer, 1, skeleton, canonical, skin, &stats, &error));
+    REQUIRE(stats.ignoredGroups == 2);
+    const auto extension = skin.extensions.find("MPFB_mhw");
+    REQUIRE(extension != skin.extensions.end());
+    const auto* root = std::get_if<ExtensionValue::Object>(&extension->second.data);
+    REQUIRE(root != nullptr);
+    const auto groupsIt = root->find("groups");
+    REQUIRE(groupsIt != root->end());
+    const auto* groups = std::get_if<ExtensionValue::Object>(&groupsIt->second.data);
+    REQUIRE(groups != nullptr);
+    REQUIRE(groups->contains("mhmask-preserve-volume"));
+    REQUIRE(groups->contains("custom-cloth-mask"));
+    const auto* maskEntries = std::get_if<ExtensionValue::Array>(&groups->at("mhmask-preserve-volume").data);
+    REQUIRE(maskEntries != nullptr);
+    REQUIRE(maskEntries->size() == 1);
+
+    // An empty later group replaces, rather than appends to, the earlier layer.
+    REQUIRE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"mhmask-preserve-volume":[]}})", 1, skeleton, canonical, skin, &stats, &error));
+    const auto* updatedRoot = std::get_if<ExtensionValue::Object>(&skin.extensions.at("MPFB_mhw").data);
+    REQUIRE(updatedRoot != nullptr);
+    const auto* updatedGroups = std::get_if<ExtensionValue::Object>(&updatedRoot->at("groups").data);
+    REQUIRE(updatedGroups != nullptr);
+    const auto* updatedMask = std::get_if<ExtensionValue::Array>(&updatedGroups->at("mhmask-preserve-volume").data);
+    REQUIRE(updatedMask != nullptr);
+    REQUIRE(updatedMask->empty());
+    REQUIRE(updatedGroups->contains("custom-cloth-mask"));
+}
+
 TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affine weights", "[mhw][clothing][signed]") {
     SkeletonDefinition skeleton;
     const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
