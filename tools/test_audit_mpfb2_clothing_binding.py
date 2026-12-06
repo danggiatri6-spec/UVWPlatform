@@ -12,7 +12,8 @@ from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
 
 def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3,
-              body_primitive_count=1, body_source_ids=(0, 1, 2), body_indices=(0, 1, 2)):
+              body_primitive_count=1, body_source_ids=(0, 1, 2), body_indices=(0, 1, 2),
+              skip_first_body_primitive=False):
     binary = bytearray()
     views, accessors = [], []
 
@@ -42,9 +43,12 @@ def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=
                      "indices": indices, "material": 0 if name == "BodyMat" else 1,
                      "extras": contract}
         primitive_count = body_primitive_count if name == "BodyMat" else 1
+        primitives = [dict(primitive) for _ in range(primitive_count)]
+        if name == "BodyMat" and skip_first_body_primitive and primitives:
+            primitives[0]["attributes"] = {"_UVW_SOURCE_VERTEX_ID": source}
         meshes.append({
             "name": name, "extras": contract,
-            "primitives": [dict(primitive) for _ in range(primitive_count)],
+            "primitives": primitives,
         })
 
     doc = {
@@ -128,6 +132,18 @@ class ClothingBindingAuditTests(unittest.TestCase):
         report = audit(args)
         self.assertEqual(report["glb_mesh_indices"], {"body": 0, "clothing": 1})
         self.assertEqual(report["glb_primitive_indices"], {"body": 1, "clothing": 0})
+
+    def test_viewer_index_skips_unimportable_primitive_without_shifting_source_primitive_ids(self):
+        write_glb(self.glb, body_primitive_count=2, skip_first_body_primitive=True)
+        args = self.args()
+        args.body_mesh_index = 0
+        args.clothing_mesh_index = 1
+        report = audit(args)
+        self.assertEqual(report["glb_primitive_indices"], {"body": 1, "clothing": 0})
+        self.assertEqual(
+            [item["primitive_index"] for item in report["body"]["primitives"]],
+            [1],
+        )
 
     def test_accepts_weighted_fits_and_delete_vertex_ranges(self):
         rows = "0 1 2 0.2 0.3 0.5 0 0 0\\n" * 3
