@@ -376,3 +376,35 @@ TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[ass
     asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
 }
+
+TEST_CASE("Appearance entries require unique non-empty item identifiers", "[asset][appearance][identity]") {
+    AvatarAsset asset = makeMinimalValidAvatarAsset();
+
+    AppearanceEntry shirt;
+    shirt.itemId = "shirt_01";
+    shirt.slot = AppearanceSlot::Clothing;
+    asset.appearance.entries.push_back(shirt);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    AppearanceEntry jacket;
+    jacket.itemId = "jacket_01";
+    jacket.slot = AppearanceSlot::Clothing;
+    asset.appearance.entries.push_back(jacket);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    asset.appearance.entries.back().itemId = "shirt_01";
+    const auto duplicate = AvatarAssetValidator::validate(asset);
+    REQUIRE_FALSE(duplicate.valid);
+    REQUIRE(std::any_of(duplicate.errors.begin(), duplicate.errors.end(),
+        [](const std::string& error) {
+            return error.find("unique, non-empty itemId") != std::string::npos;
+        }));
+
+    asset.appearance.entries.back().itemId.clear();
+    const auto empty = AvatarAssetValidator::validate(asset);
+    REQUIRE_FALSE(empty.valid);
+    REQUIRE(std::any_of(empty.errors.begin(), empty.errors.end(),
+        [](const std::string& error) {
+            return error.find("unique, non-empty itemId") != std::string::npos;
+        }));
+}
