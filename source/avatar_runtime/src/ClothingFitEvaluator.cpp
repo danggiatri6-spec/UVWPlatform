@@ -36,7 +36,8 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
         return false;
     }
 
-    outPositions.resize(clothVCount);
+    // Keep caller-visible output unchanged unless every clothing vertex evaluates successfully.
+    std::vector<glm::vec3> evaluatedPositions(clothVCount);
     for (std::size_t v = 0; v < clothVCount; ++v) {
         const auto& vf = fit.vertexFits[v];
         glm::vec3 trianglePositions[3];
@@ -87,9 +88,14 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             if (normalLength <= 1e-8f) return false;
             dynamicOffset += (normal / normalLength) * vf.normalOffsetDistance;
         }
-        outPositions[v] = fitted + dynamicOffset + vf.normalOffset;
+        const glm::vec3 position = fitted + dynamicOffset + vf.normalOffset;
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) {
+            return false;
+        }
+        evaluatedPositions[v] = position;
     }
 
+    outPositions.swap(evaluatedPositions);
     return true;
 }
 
