@@ -23,11 +23,14 @@ When the body has SkinningData, the importer also barycentrically interpolates e
 
 For imported MPFB2 GLBs, the source topology ID/version on `MeshData` is sufficient; MHCLO fitting does not require fabricating a NativeMakeHuman manifest. After the body and clothing meshes (and body SkinningData, when available) have been added, `AvatarAssetBuilder::addMhcloClothingBinding` adds the AppearanceEntry and automatically attaches the generated clothing SkinningData. The companion clothing mesh must already be imported; the MHCLO parser does not parse OBJ geometry.
 
-Runtime fit evaluation is transactional: `ClothingFitEvaluator::evaluateClothingMesh`
-computes into a private temporary vertex buffer and replaces the caller's output
-only after every vertex passes index, weight, offset, and finite-position checks.
-A failed fit leaves the previous output vector unchanged, so callers cannot
-observe a partially refitted garment.
+Runtime fit and deformation evaluation are transactional:
+`ClothingFitEvaluator::evaluateClothingMesh` computes into a private temporary
+vertex buffer and replaces the caller's output only after every vertex passes
+index, weight, offset, and finite-position checks. `RuntimeMeshDeformer::evaluate`
+builds position, normal, and tangent streams privately and publishes all three
+only after every vertex has skinned successfully. A failed fit or deformation
+leaves the caller's previous output unchanged, so no partially refitted or
+partially skinned garment is exposed.
 
 ## Body Mask
 
