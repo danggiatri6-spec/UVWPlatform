@@ -539,9 +539,24 @@ bool validateMeshNodeTransforms(
     std::vector<ImportDiagnostic>& diagnostics) {
     const auto* nodesNode = root.get("nodes");
     const auto* meshesNode = root.get("meshes");
-    if (!nodesNode || !nodesNode->isArray() || !meshesNode || !meshesNode->isArray()) return true;
+    if (!nodesNode) return true;
+    if (!nodesNode->isArray()) {
+        diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+            "The glTF nodes member must be an array."});
+        return false;
+    }
 
     const auto& nodes = std::get<JsonArray>(nodesNode->data);
+    if (!meshesNode || !meshesNode->isArray()) {
+        for (const auto& node : nodes) {
+            if (node.get("mesh")) {
+                diagnostics.push_back({DiagnosticSeverity::Error, "GLB-NODE-TRANSFORM-01",
+                    "A node references a mesh but the glTF meshes member is missing or invalid."});
+                return false;
+            }
+        }
+        return true;
+    }
     const auto& meshes = std::get<JsonArray>(meshesNode->data);
     std::vector<std::int64_t> parent(nodes.size(), -1);
     std::vector<std::uint32_t> meshInstanceCount(meshes.size(), 0u);
