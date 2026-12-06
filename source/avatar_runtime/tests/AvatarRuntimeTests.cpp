@@ -626,11 +626,11 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     auto& scaleBinding = asset->appearance.entries[0].clothingFits[0];
     scaleBinding.hasMhcloScaleReferences = true;
     scaleBinding.mhcloScaleReferences[0] = ClothingAxisScaleReference{{0, 1}, 0.5f, 0u};
-    scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 1}, 1.0f, 1u};
-    scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{0, 1}, 1.0f, 2u};
+    scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 2}, 1.0f, 2u};
+    scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{1, 2}, 1.0f, 1u};
     for (auto& vertexFit : scaleBinding.vertexFits) {
         vertexFit.hasMhcloSourceOffset = true;
-        vertexFit.mhcloSourceOffset = {0.1f, 0.0f, 0.0f};
+        vertexFit.mhcloSourceOffset = {0.1f, 0.2f, 0.3f};
         vertexFit.hasSurfaceFrameOffset = true;
     }
     MeshMorphDeltaBuffer noBodyMorph;
@@ -638,6 +638,8 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     std::vector<glm::vec3> scaledPositions;
     REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
     REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.0f, 1e-5f));
 }
 
 TEST_CASE("RuntimeMeshDeformer preserves output streams when skinning fails mid-mesh", "[runtime][deformation][regression]") {
