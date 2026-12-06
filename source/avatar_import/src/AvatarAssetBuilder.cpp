@@ -364,7 +364,16 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
 
     _asset->appearance.entries.push_back(std::move(entry));
     if (clothingSkinning.vertexCount() > 0) {
-        _asset->skinning.push_back(std::move(clothingSkinning));
+        const auto existingSkinning = std::find_if(
+            _asset->skinning.begin(), _asset->skinning.end(),
+            [clothingMeshIndex](const uvw::asset::SkinningData& skinning) {
+                return skinning.meshIndex == clothingMeshIndex;
+            });
+        if (existingSkinning != _asset->skinning.end()) {
+            *existingSkinning = std::move(clothingSkinning);
+        } else {
+            _asset->skinning.push_back(std::move(clothingSkinning));
+        }
     }
     return true;
 }
