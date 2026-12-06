@@ -364,7 +364,8 @@ bool MhwWeightsImporter::applyOverrides(
     uvw::asset::SkinningData& inOutSkinning,
     MhwImportStats* statsOut,
     std::string* errorOut,
-    std::span<const std::uint32_t> sourceVertexIndices) {
+    std::span<const std::uint32_t> sourceVertexIndices,
+    std::size_t sourceVertexCount) {
     const auto fail = [&](std::string message) {
         if (errorOut) *errorOut = std::move(message);
         return false;
@@ -386,10 +387,15 @@ bool MhwWeightsImporter::applyOverrides(
         std::uint32_t maxSourceId = 0;
         for (std::uint32_t rv = 0; rv < meshVertexCount; ++rv) {
             const std::uint32_t sv = sourceVertexIndices[rv];
+            if (sourceVertexCount != 0 && static_cast<std::size_t>(sv) >= sourceVertexCount) {
+                return fail("MHW target sourceVertexIndices contains an ID outside the source vertex domain.");
+            }
             sourceToRenderVertices[sv].push_back(rv);
             maxSourceId = std::max(maxSourceId, sv);
         }
-        sourceVertexDomain = static_cast<std::size_t>(maxSourceId) + 1u;
+        sourceVertexDomain = sourceVertexCount != 0
+            ? sourceVertexCount
+            : static_cast<std::size_t>(maxSourceId) + 1u;
     }
 
     std::vector<WeightGroup> groups;
@@ -409,9 +415,8 @@ bool MhwWeightsImporter::applyOverrides(
     std::unordered_map<uvw::avatar::JointIndex, std::unordered_map<std::uint32_t, float>> weightsByJoint;
     for (const auto& group : groups) {
         for (const auto& entry : group.entries) {
-            if (entry.vertex >= sourceVertexDomain ||
-                (!sourceVertexIndices.empty() && !sourceToRenderVertices.contains(entry.vertex))) {
-                return fail("MHW vertex index exceeds the clothing mesh vertex count.");
+            if (static_cast<std::size_t>(entry.vertex) >= sourceVertexDomain) {
+                return fail("MHW vertex index exceeds the clothing source vertex count.");
             }
         }
         const auto joint = group.name.starts_with("mhmask-")
@@ -452,8 +457,11 @@ bool MhwWeightsImporter::applyOverrides(
             if (sourceVertexIndices.empty()) {
                 perVertex[vertex].push_back({joint, weight});
                 ++stats.assignedVertices;
-            } else {
-                for (const std::uint32_t renderVertex : sourceToRenderVertices[vertex]) {
+            } else if (const auto mapped = sourceToRenderVertices.find(vertex);
+                       mapped != sourceToRenderVertices.end()) {
+                // Valid source vertices that are not referenced by any OBJ face
+                // have no render vertex and therefore require no skin assignment.
+                for (const std::uint32_t renderVertex : mapped->second) {
                     perVertex[renderVertex].push_back({joint, weight});
                     ++stats.assignedVertices;
                 }
