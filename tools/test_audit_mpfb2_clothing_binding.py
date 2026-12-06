@@ -97,7 +97,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
         self.mhclo = self.root / "shirt.mhclo"
         self.body_obj.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\n", encoding="utf-8")
         self.garment_obj.write_text("v 0 0 1\nv 1 0 1\nv 0 1 1\n", encoding="utf-8")
-        self.mhclo.write_text("basemesh hm08\nverts 3\n0\n1\n2\n", encoding="utf-8")
+        self.mhclo.write_text("basemesh hm08\nverts 0\n0\n1\n2\n", encoding="utf-8")
         write_glb(self.glb)
 
     def tearDown(self):
@@ -129,25 +129,20 @@ class ClothingBindingAuditTests(unittest.TestCase):
             audit(self.args())
 
     def test_rejects_garment_fit_record_count_mismatch(self):
-        self.mhclo.write_text("basemesh hm08\nverts 3\n0\n1\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "verts declares 3 fit records but contains 2"):
-            audit(self.args())
-
-    def test_rejects_verts_declaration_smaller_than_fit_records(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 2\n0\n1\n2\n",
+            "basemesh hm08\\nverts 999\\n0\\n1\\n",
             encoding="utf-8",
         )
-        with self.assertRaisesRegex(ValueError, "verts declares 2 fit records but contains 3"):
+        with self.assertRaisesRegex(ValueError, "MHCLO fit record count 2 != garment OBJ raw vertex count 3"):
             audit(self.args())
 
-    def test_rejects_verts_declaration_larger_than_fit_records(self):
+    def test_verts_argument_is_reserved_start_index_not_fit_record_count(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 4\n0\n1\n2\n",
+            "basemesh hm08\\nverts 999\\n0\\n1\\n2\\n",
             encoding="utf-8",
         )
-        with self.assertRaisesRegex(ValueError, "verts declares 4 fit records but contains 3"):
-            audit(self.args())
+        report = audit(self.args())
+        self.assertEqual(report["mhclo"]["fit_record_count"], 3)
 
     def test_viewer_indices_flatten_all_glb_primitives(self):
         write_glb(self.glb, body_primitive_count=2)
@@ -173,7 +168,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
     def test_accepts_weighted_fits_and_delete_vertex_ranges(self):
         rows = "0 1 2 0.2 0.3 0.5 0 0 0\n" * 3
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n" + rows + "delete_verts\n0 - 2\n",
+            "basemesh hm08\nverts 0\n" + rows + "delete_verts\n0 - 2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
@@ -182,7 +177,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_malformed_weighted_body_reference(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n"
+            "basemesh hm08\nverts 0\n"
             "0 nope 2 0.2 0.3 0.5 0 0 0\n1\n2\n",
             encoding="utf-8",
         )
@@ -191,7 +186,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_malformed_delete_vertex_list(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n0\n1\n2\n"
+            "basemesh hm08\nverts 0\n0\n1\n2\n"
             "delete_verts\n0 nope\n",
             encoding="utf-8",
         )
@@ -209,7 +204,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
     def test_rejects_weighted_fit_without_matching_body_triangle(self):
         write_glb(self.glb, body_indices=(0, 1, 1))
         rows = "0 1 2 0.2 0.3 0.5 0 0 0\n" * 3
-        self.mhclo.write_text("basemesh hm08\nverts 3\n" + rows, encoding="utf-8")
+        self.mhclo.write_text("basemesh hm08\nverts 0\n" + rows, encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "do not identify one unique triangle"):
             audit(self.args())
 
@@ -219,7 +214,7 @@ class ClothingBindingAuditTests(unittest.TestCase):
             body_positions=((0, 0, 0), (1, 0, 0), (1, 0, 0)),
         )
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n0\n1\n1\n"
+            "basemesh hm08\nverts 0\n0\n1\n1\n"
             "delete_verts\n0 - 2\n",
             encoding="utf-8",
         )
@@ -229,23 +224,39 @@ class ClothingBindingAuditTests(unittest.TestCase):
     def test_rejects_body_seam_duplicates_with_inconsistent_positions(self):
         write_glb(self.glb, body_source_ids=(0, 1, 1))
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n0\n1\n1\n",
+            "basemesh hm08\nverts 0\n0\n1\n1\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "inconsistent positions"):
             audit(self.args())
 
-    def test_name_metadata_inside_vertices_does_not_end_fit_section(self):
+    def test_name_metadata_inside_vertices_terminates_fit_section(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n0\nname Shirt\n1\n2\n",
+            "basemesh hm08\\nverts 0\\n0\\nname Shirt\\n1\\n2\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "MHCLO fit record count 1 != garment OBJ raw vertex count 3"):
+            audit(self.args())
+
+    def test_material_metadata_inside_vertices_does_not_terminate_fit_section(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 0\\n0\\nmaterial shirt.mhmat\\n1\\n2\\n",
             encoding="utf-8",
         )
         report = audit(self.args())
         self.assertEqual(report["mhclo"]["fit_record_count"], 3)
 
+    def test_delete_verts_without_blank_separator_is_consumed_as_vertices_terminator(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 0\\n0\\n1\\n2\\ndelete_verts\\n0 - 2\\n",
+            encoding="utf-8",
+        )
+        report = audit(self.args())
+        self.assertEqual(report["mhclo"]["delete_vertex_count"], 0)
+
     def test_rejects_inline_delete_comment_like_runtime_parser(self):
         self.mhclo.write_text(
-            "basemesh hm08\nverts 3\n0\n1\n2\n"
+            "basemesh hm08\nverts 0\n0\n1\n2\n"
             "delete_verts\n0 # inline comment\n",
             encoding="utf-8",
         )
