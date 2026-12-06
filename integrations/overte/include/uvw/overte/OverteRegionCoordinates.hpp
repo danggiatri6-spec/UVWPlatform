@@ -21,6 +21,7 @@ namespace uvw::overte {
 // The region origin remains the authoritative large-world anchor.
 [[nodiscard]] std::optional<world::WorldPosition> fromOverteLocalPosition(
     const glm::vec3& localPosition,
-    const world::WorldPosition& regionOrigin) noexcept;
+    const world::WorldPosition& regionOrigin,
+    double maxDistance) noexcept;
 
 } // namespace uvw::overte
