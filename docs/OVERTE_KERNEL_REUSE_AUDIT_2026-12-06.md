@@ -74,6 +74,21 @@ UVW 应继续以 Overte 作为第一阶段桌面 Viewer 和现有虚拟世界客
 
 ---
 
+### 2.4 EntityTree 生命周期连接实现进展
+
+基于固定版本 `EntityTree.h/.cpp` 的真实接口，已增加 Qt/Overte Host 专用目标 `uvw::overte_entity_tree_adapter`：
+
+- 创建：`EntityTree::addEntity(EntityItemID, EntityItemProperties)`
+- 更新：`EntityTree::updateEntity(EntityItemID, EntityItemProperties)`
+- 查询：`EntityTree::findEntityByEntityItemID(EntityItemID)`
+- 删除：`EntityTree::deleteEntity(EntityItemID, force=false, ignoreWarnings=true)`
+
+适配器将 `WorldPosition` 转换到 Region Origin 局部坐标；将 `WorldEntityId` 映射到 RFC 4122 UUID；将 UVW Transform 的 rotation/scale 映射到 Overte rotation/dimensions。它只允许更新/删除当前适配器实例成功创建并跟踪的实体，避免 UUID 碰撞时覆盖或删除不属于 UVW 的实体；实体类型不能通过 upsert 偷换。
+
+该目标已加入固定 Overte 补丁 `0002`，并在 `libraries/entities/CMakeLists.txt` 中、Overte `entities` 目标定义后创建，以避免在 `model-networking` 目标定义阶段提前链接尚未定义的实体库。
+
+**验收边界：** 该 Qt-backed Host 目标尚未在真实 Overte 构建中编译，尚无 live EntityTree create/update/delete 测试。独立 UVW CI 只验证 Qt-free 坐标与 ID 适配器，不能替代 Overte Host 验收。适配器目前以单 Region、单拥有线程和进程内 ownership tracking 为前提；没有跨线程调度、持久化 ownership registry 或跨 Region 迁移。
+
 ### 2.3 已实现的 UVW / Overte 边界适配基础
 
 本次源码审计后，UVW 已在 `integrations/overte` 增加两项不依赖 Qt 的可测试适配：
