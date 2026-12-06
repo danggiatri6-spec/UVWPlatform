@@ -74,6 +74,10 @@ public:
         std::uint32_t* meshIndexOut = nullptr,
         std::string* errorOut = nullptr);
 
+    /// Binds an MHCLO sidecar to existing GLB meshes. Both meshes must carry
+    /// complete source topology metadata and _UVW_SOURCE_VERTEX_ID correspondence;
+    /// unlike the in-memory importer path, this file-binding path never assumes
+    /// source vertex identity from matching render indices.
     [[nodiscard]] bool addMhcloClothingBindingFromFiles(
         const std::filesystem::path& mhcloPath,
         std::string_view rigType,
