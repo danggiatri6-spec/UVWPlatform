@@ -23,24 +23,28 @@ except ImportError:
 
 
 def _mesh_contract(mesh, mesh_index):
-    owners = [mesh.get("extras", {})]
-    owners.extend(p.get("extras", {}) for p in mesh.get("primitives", []))
     keys = ("uvwSourceTopology", "uvwSourceTopologyVersion", "uvwSourceVertexCount")
-    contracts = []
-    for owner in owners:
-        if any(key in owner for key in keys):
-            if not all(key in owner for key in keys):
-                raise GlbContractError(f"GLB mesh {mesh_index} has incomplete source-topology metadata")
-            contracts.append(tuple(owner[key] for key in keys))
-    if not contracts or len(set(contracts)) != 1:
-        raise GlbContractError(f"GLB mesh {mesh_index} has missing or conflicting mesh/primitive source metadata")
-    topology, version, count = contracts[0]
-    if not isinstance(topology, str) or not topology or not isinstance(version, str) or not version:
-        raise GlbContractError(f"GLB mesh {mesh_index} has invalid topology ID/version")
-    if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
-        raise GlbContractError(f"GLB mesh {mesh_index} has invalid source vertex count")
-    return {"topology_id": topology, "topology_version": version, "source_vertex_count": count}
 
+    def read_contract(owner, label):
+        if not isinstance(owner, dict) or any(key not in owner for key in keys):
+            raise GlbContractError(f"GLB mesh {mesh_index} {label} has missing/incomplete source-topology metadata")
+        topology, version, count = (owner[key] for key in keys)
+        if not isinstance(topology, str) or not topology or not isinstance(version, str) or not version:
+            raise GlbContractError(f"GLB mesh {mesh_index} {label} has invalid topology ID/version")
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+            raise GlbContractError(f"GLB mesh {mesh_index} {label} has invalid source vertex count")
+        return topology, version, count
+
+    mesh_contract = read_contract(mesh.get("extras", {}), "mesh")
+    for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+        primitive_contract = read_contract(primitive.get("extras", {}),
+                                            f"primitive {primitive_index}")
+        if primitive_contract != mesh_contract:
+            raise GlbContractError(
+                f"GLB mesh {mesh_index} primitive {primitive_index} conflicts with mesh source metadata"
+            )
+    topology, version, count = mesh_contract
+    return {"topology_id": topology, "topology_version": version, "source_vertex_count": count}
 
 def _primitive_source_ids(doc, binary, mesh, mesh_index, contract, check_duplicate_positions=False):
     accessors = doc.get("accessors", [])
