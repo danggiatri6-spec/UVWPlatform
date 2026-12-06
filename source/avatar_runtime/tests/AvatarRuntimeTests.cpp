@@ -630,8 +630,8 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     asset->meshes[0].positions = {{0, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     asset->meshes[0].recomputeBoundingBox();
     scaleBinding.mhcloScaleReferences[0] = ClothingAxisScaleReference{{0, 1}, 1.0f, 0u};
-    scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 2}, 1.0f, 2u};
-    scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{0, 1}, 1.0f, 1u};
+    scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 1}, 1.0f, 1u};
+    scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{0, 2}, 1.0f, 2u};
     for (auto& vertexFit : scaleBinding.vertexFits) {
         vertexFit.hasMhcloSourceOffset = true;
         vertexFit.mhcloSourceOffset = {0.1f, 0.2f, 0.3f};
