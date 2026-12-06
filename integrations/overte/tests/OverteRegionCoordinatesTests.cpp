@@ -40,7 +40,7 @@ TEST_CASE("Overte region conversion rejects positions outside the region bound")
 
 TEST_CASE("Overte region conversion enforces the requested float precision budget") {
     const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
-    const WorldPosition position{{0, 0, 0}, {100000.1, 0.0, 0.0}};
+    const WorldPosition position{{391, 0, 0}, {-95.9, 0.0, 0.0}}; // 100000.1m from origin
 
     REQUIRE_FALSE(toOverteLocalPosition(position, origin, 200000.0, 0.001).has_value());
     REQUIRE(toOverteLocalPosition(position, origin, 200000.0, 1.0).has_value());
