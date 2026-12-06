@@ -53,9 +53,9 @@ The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte
 - `include/uvw/overte/OverteEntityTreeAdapter.hpp`
 - `src/OverteEntityTreeAdapter.cpp`
 
-The adapter accepts a UVW `WorldEntityId`, `WorldTransform`, Overte entity type, and base dimensions. It converts the large-world position relative to the adapter's immutable Region Origin, applies transform scale to dimensions, converts the identity through RFC 4122 UUID bytes, and uses Overte's native `EntityTree::addEntity`, `updateEntity`, `findEntityByEntityItemID`, and `deleteEntity` lifecycle.
+The adapter accepts a UVW `WorldEntityId`, `WorldTransform`, Overte entity type, and base dimensions. It rejects any entity bounds that would be clamped beyond Overte's finite `HALF_TREE_SCALE` extent. It converts the large-world position relative to the adapter's immutable Region Origin, applies transform scale to dimensions, converts the identity through RFC 4122 UUID bytes, and uses Overte's native `EntityTree::addEntity`, `updateEntity`, `findEntityByEntityItemID`, and `deleteEntity` lifecycle.
 
-Ownership is deliberately conservative: an adapter instance tracks only IDs it successfully created. It refuses to overwrite or delete an existing EntityTree item that it did not create. An entity type cannot be changed by an upsert. The adapter must be created and used on the owning Region/EntityTree thread; the first implementation does not add cross-thread dispatch or durable ownership recovery.
+Ownership is deliberately conservative: an adapter instance tracks only IDs it successfully created. It refuses to overwrite or delete an existing EntityTree item that it did not create. An entity type cannot be changed by an upsert. The adapter is intended for the authoritative Region process and must be created and used on the owning Region/EntityTree thread. Overte still enforces its NodeList edit/rez permissions; this adapter does not bypass them and does not itself implement UVW game authority. The first implementation does not add cross-thread dispatch or durable ownership recovery.
 
 Host build target (after applying the pinned patches and configuring with `UVW_SOURCE_ROOT`):
 
