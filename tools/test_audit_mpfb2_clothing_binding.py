@@ -210,6 +210,14 @@ class ClothingBindingAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inconsistent positions"):
             audit(self.args())
 
+    def test_name_metadata_inside_vertices_does_not_end_fit_section(self):
+        self.mhclo.write_text(
+            "basemesh hm08\nverts 3\n0\nname Shirt\n1\n2\n",
+            encoding="utf-8",
+        )
+        report = audit(self.args())
+        self.assertEqual(report["mhclo"]["fit_record_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
