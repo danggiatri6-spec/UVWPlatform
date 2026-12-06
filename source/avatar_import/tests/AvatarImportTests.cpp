@@ -1270,6 +1270,45 @@ TEST_CASE("MHCLO rejects inconsistent positions for duplicated source vertex IDs
     REQUIRE(error.find("inconsistent positions") != std::string::npos);
 }
 
+TEST_CASE("MHCLO rejects split source vertices with conflicting skinning weights", "[clothing][mhclo][topology]") {
+    AvatarAsset asset;
+    MeshData body;
+    body.name = "SplitBody";
+    body.sourceTopologyId = "hm08";
+    body.sourceTopologyVersion = "1.0";
+    body.sourceVertexCount = 13;
+    body.sourceVertexIndices = {10, 11, 12, 10};
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0,0,0}};
+    body.indices = {3, 1, 2};
+    asset.meshes.push_back(body);
+
+    MeshData clothing;
+    clothing.name = "Garment";
+    clothing.positions = {{0,0,0}};
+    asset.meshes.push_back(clothing);
+
+    SkinningData bodySkinning;
+    bodySkinning.meshIndex = 0;
+    const SkinInfluence influences0[] = {{0, 1.0f}};
+    const SkinInfluence influences1[] = {{1, 1.0f}};
+    const SkinInfluence influences2[] = {{2, 1.0f}};
+    const SkinInfluence influences3[] = {{3, 1.0f}};
+    bodySkinning.addVertexInfluences(influences0);
+    bodySkinning.addVertexInfluences(influences1);
+    bodySkinning.addVertexInfluences(influences2);
+    bodySkinning.addVertexInfluences(influences3);
+    asset.skinning.push_back(bodySkinning);
+
+    AppearanceEntry entry;
+    SkinningData clothingSkinning;
+    std::string error;
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
+        "basemesh hm08\nverts 0\n10\n", asset, 1, 0,
+        "conflicting_source_weights", entry, &error, &clothingSkinning));
+    REQUIRE(error.find("source vertex ID 10") != std::string::npos);
+    REQUIRE(error.find("inconsistent skinning influences") != std::string::npos);
+}
+
 TEST_CASE("MHCLO source-triangle index rejects ambiguous duplicate body triangles", "[clothing][mhclo][topology]") {
     AvatarAsset asset;
     MeshData body;
