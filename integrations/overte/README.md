@@ -70,9 +70,9 @@ if (!local) {
 }
 ```
 
-The inverse conversion adds an Overte local `glm::vec3` back to the authoritative region origin. The region distance and float precision budget are explicit caller policy; the adapter does not silently clamp or rebase. The initial 512m example corresponds to Overte PhysicsEngine's `HALF_SIMULATION_EXTENT`, not a declaration that every UVW region must have that size.
+The inverse conversion adds an Overte local `glm::vec3` back to the authoritative region origin and enforces the same explicit maximum region radius. The region distance and float precision budget are caller policy; the adapter does not silently clamp or rebase. The initial 512m example corresponds to Overte PhysicsEngine's `HALF_SIMULATION_EXTENT`, not a declaration that every UVW region must have that size.
 
-Standalone tests cover very large absolute cell coordinates, local conversion, round-trip behavior, out-of-region rejection, float precision budget, and invalid inputs. These tests validate the coordinate boundary only; they do not prove a live Overte host or Region Authority integration.
+Standalone tests cover very large absolute cell coordinates, local conversion, round-trip behavior, out-of-region rejection in both directions, float precision budget, invalid inputs, and RFC 4122 UUID byte-order/identity round trips. These tests validate the coordinate boundary only; they do not prove a live Overte host or Region Authority integration.
 
 ### Entity identity mapping
 
