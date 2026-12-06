@@ -115,8 +115,12 @@ def _parse_mhclo(path, body_source_count):
                     raise GlbContractError(f"MHCLO line {line_number}: weighted fit requires 9 fields")
                 else:
                     weights = [float(value) for value in words[3:6]]
-                    if not all(math.isfinite(value) for value in weights) or abs(sum(weights) - 1.0) > 1e-3:
+                    offsets = [float(value) for value in words[6:9]]
+                    if (not all(math.isfinite(value) for value in weights)
+                            or abs(sum(weights) - 1.0) > 1e-3):
                         raise GlbContractError(f"MHCLO line {line_number}: invalid barycentric weights")
+                    if not all(math.isfinite(value) for value in offsets):
+                        raise GlbContractError(f"MHCLO line {line_number}: non-finite fit offset")
                 if any(value < 0 or value >= body_source_count for value in refs):
                     raise GlbContractError(f"MHCLO line {line_number}: body reference outside body OBJ source domain")
                 fits.append({"line": line_number, "body_source_vertices": refs})
