@@ -74,7 +74,7 @@ TEST_CASE("WorldPosition rejects non-finite input and integer overflow transacti
     WorldPosition valid{};
     REQUIRE_FALSE(valid.addDelta({std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0}));
     REQUIRE((valid.cell == WorldCell{0, 0, 0}));
-    REQUIRE(valid.offset == glm::dvec3(0.0));
+    REQUIRE(glm::all(glm::equal(valid.offset, glm::dvec3(0.0))));
 }
 
 TEST_CASE("WorldTransform validates normalized rotation and non-zero finite scale") {
