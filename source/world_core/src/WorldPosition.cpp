@@ -1,6 +1,7 @@
 #include <uvw/world/WorldPosition.hpp>
 
 #include <cmath>
+#include <glm/geometric.hpp>
 #include <limits>
 
 namespace uvw::world {
@@ -16,8 +17,11 @@ bool normalizeAxis(std::int64_t& cell, double& offset) noexcept {
         static_cast<long double>(WorldPosition::CellSize);
     const long double cellDelta = std::floor(shifted);
 
-    if (cellDelta < static_cast<long double>(std::numeric_limits<std::int64_t>::min()) ||
-        cellDelta > static_cast<long double>(std::numeric_limits<std::int64_t>::max())) {
+    // Use an exclusive +2^63 bound: on MSVC, long double has double precision,
+    // so casting INT64_MAX to long double rounds up to +2^63.
+    const long double minCellDelta = -std::ldexp(1.0L, 63);
+    const long double maxCellDeltaExclusive = std::ldexp(1.0L, 63);
+    if (cellDelta < minCellDelta || cellDelta >= maxCellDeltaExclusive) {
         return false;
     }
 
