@@ -30,14 +30,14 @@ TEST_CASE("WorldEntityId is stable, comparable, and hashable") {
 TEST_CASE("WorldPosition normalizes positive and negative cell crossings") {
     WorldPosition p{{0, 0, 0}, {128.0, -128.0, 384.25}};
     REQUIRE(p.normalize());
-    REQUIRE(p.cell == WorldCell{1, 0, 2});
+    REQUIRE((p.cell == WorldCell{1, 0, 2}));
     REQUIRE(p.offset.x == -128.0);
     REQUIRE(p.offset.y == -128.0);
     REQUIRE(p.offset.z == -127.75);
     REQUIRE(p.isCanonical());
 
     REQUIRE(p.addDelta({-256.0, 300.0, -0.25}));
-    REQUIRE(p.cell == WorldCell{0, 1, 2});
+    REQUIRE((p.cell == WorldCell{0, 1, 2}));
     REQUIRE(p.offset.x == -128.0);
     REQUIRE(p.offset.y == -84.0);
     REQUIRE(p.offset.z == -128.0);
@@ -73,7 +73,7 @@ TEST_CASE("WorldPosition rejects non-finite input and integer overflow transacti
 
     WorldPosition valid{};
     REQUIRE_FALSE(valid.addDelta({std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0}));
-    REQUIRE(valid.cell == WorldCell{0, 0, 0});
+    REQUIRE((valid.cell == WorldCell{0, 0, 0}));
     REQUIRE(valid.offset == glm::dvec3(0.0));
 }
 
