@@ -1,6 +1,6 @@
 # UVW 实现差距矩阵 (`IMPLEMENTATION_GAP_MATRIX.md`)
 
-> **基线**：GitHub `danggiatri6-spec/uvw` `main` (`cefa8a6b24508f355933cf70f3959bdf8802c176`)
+ > **基线**：GitHub `danggiatri6-spec/uvw` `feature/mpfb2-glb-morph-import`（平台方向审计基线：`331500b31a846685347364d6cecf3f54bb1489fc`）。本表需在后续代码提交后继续更新。
 
 | 系统 / 能力项 | 审计状态 | 源码与测试证据 | 实际完成边界与缺失项 |
 | :--- | :--- | :--- | :--- |
@@ -14,9 +14,9 @@
 | **面部动画 (`FacialAnimator`)** | **已由源代码确认**<br>**已由自动化测试验证** | `ProceduralBlink`、`EyeGazeController`、`LipSyncDriver`<br>`AvatarRuntimeTests.cpp` (Test Case 18) | 仅在合成骨架上验证权重/角度限位数值；未经真实人脸网格视觉验证，未接入真实音频流。 |
 | **独立皮肤包 (`SkinPackage`)** | **已由源代码确认**<br>**已由自动化测试验证** | `parseSkinPackageJson()`、`applySkinPackage()`、`exportSkinPackageFromInstance()`、`saveSkinPackageToFile()`<br>`AvatarRuntimeTests.cpp` (Test Cases 19–20) | 仅完成 JSON 清单读写与 `RuntimeSkinOverride` 元数据挂载；**未进入渲染路径**（无 PNG/KTX2 解码与 GPU 纹理绑定）。 |
 | **真实 OBJ / GLB / VRM 导入器** | **已由源代码确认**<br>**已由自动化测试验证** | `ObjImporter`、`GlbVrmImporter`<br>`AvatarImportTests.cpp` | 仅验证内存最小 OBJ 四边形与内存构造 15 骨 GLB；缺 `.mtl` 贴图、GLB 贴图/Morph/动画、`sparse`、`VRMC_vrm` 骨表映射与真实外部文件测试。 |
-| **Overte `AvatarRenderBridge`** | **尚未实现** | `source/` 全目录检索无对应实现 | 无渲染器桥接代码，当前无法在 Overte 渲染器中显示 UVW Avatar。 |
+| **AvatarRenderBridge（引擎无关接口）** | **已实现并有单元测试** | `source/avatar_render_bridge/`、`AvatarRenderBridgeTests.cpp` | 已有 AvatarInstance 到抽象 `IAvatarRenderBackend` 的同步桥接；尚无完整生产级 GPU 后端、纹理资源管线及 Viewer 集成。该模块不是 Overte Renderer 集成。 |
 | **Vulkan 1.3 / RHI 抽象层** | **仅有文档描述**<br>**尚未实现** | `docs/RHI_EVALUATION.md`、`docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md` | 存在 `ADR-003` 暂不锁定与新文档表述不一致；无任何 RHI 代码或最小渲染原型。 |
-| **SDL3 桌面 Viewer** | **仅有文档描述**<br>**尚未实现** | `docs/PRODUCT_SPEC.md`、`docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md` | 无窗口、相机、输入或界面代码，无法启动进入世界。 |
-| **世界 ECS / Octree / Jolt 物理** | **仅有文档描述**<br>**尚未实现** | `docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 无 `uvw_ecs`、无 Octree、无 `uvw_physics`。 |
-| **网络同步 / 空间语音 / 沙箱 / OpenXR / 服务端** | **仅有文档描述**<br>**尚未实现** | `docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 均无源码实现。 |
+| **桌面 Viewer** | **存在 V0 诊断原型；产品 Viewer 尚未实现** | `source/v0_viewer/`、`source/v0_viewer/main.cpp` | 已有 Windows-only Win32/OpenGL Avatar 诊断窗口与测试；尚非 SDL3 Viewer，无完整世界加载、玩家控制、Creator Mode 或平台 UI，实际窗口/视觉验收仍须独立证明。 |
+| **世界运行时 / 大世界空间索引 / Jolt 物理** | **尚未实现** | `source/CMakeLists.txt`、`docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 当前没有平台 World Runtime、稳定 Entity/Transform/Chunk 模型、空间索引或 Jolt 物理模块。 |
+| **权威区域服务 / 多客户端复制 / 空间语音 / 游戏沙箱 / 平台服务** | **尚未实现** | `source/` 当前模块清单、`docs/SYSTEM_ARCHITECTURE.md`、`docs/TECH_STACK.md` | 尚无 Region Authority、会话/网络复制、兴趣管理、持久化、空间语音、Luau Game Host、世界/游戏目录、身份与调度服务。 |
 | **根目录工程管理与可移植构建** | **已由源代码确认** | `README.md`、`source/CMakePresets.json` | 根 `README.md` 仅 1 行；预设硬编码本地 `K:/UVW` 与 `J:/uvw_build` 路径。 |
