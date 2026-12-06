@@ -896,6 +896,8 @@ TEST_CASE("MHW non-bone groups are preserved in SkinningData extensions", "[mhw]
     REQUIRE(updatedMask != nullptr);
     REQUIRE(updatedMask->empty());
     REQUIRE(updatedGroups->contains("custom-cloth-mask"));
+    REQUIRE(MhwWeightsImporter::normalizeFinalWeights(1, skin, &error));
+    REQUIRE(skin.extensions.contains("MPFB_mhw"));
 }
 
 TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affine weights", "[mhw][clothing][signed]") {
