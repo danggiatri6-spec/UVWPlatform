@@ -146,9 +146,9 @@ class ClothingBindingAuditTests(unittest.TestCase):
         )
 
     def test_accepts_weighted_fits_and_delete_vertex_ranges(self):
-        rows = "0 1 2 0.2 0.3 0.5 0 0 0\\n" * 3
+        rows = "0 1 2 0.2 0.3 0.5 0 0 0\n" * 3
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 3\\n" + rows + "delete_verts\\n0 - 2\\n",
+            "basemesh hm08\nverts 3\n" + rows + "delete_verts\n0 - 2\n",
             encoding="utf-8",
         )
         report = audit(self.args())
@@ -157,8 +157,8 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_malformed_weighted_body_reference(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 3\\n"
-            "0 nope 2 0.2 0.3 0.5 0 0 0\\n1\\n2\\n",
+            "basemesh hm08\nverts 3\n"
+            "0 nope 2 0.2 0.3 0.5 0 0 0\n1\n2\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "malformed weighted fit"):
@@ -166,8 +166,8 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_malformed_delete_vertex_list(self):
         self.mhclo.write_text(
-            "basemesh hm08\\nverts 3\\n0\\n1\\n2\\n"
-            "delete_verts\\n0 nope\\n",
+            "basemesh hm08\nverts 3\n0\n1\n2\n"
+            "delete_verts\n0 nope\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(ValueError, "malformed delete_verts list"):
@@ -180,8 +180,8 @@ class ClothingBindingAuditTests(unittest.TestCase):
 
     def test_rejects_weighted_fit_without_matching_body_triangle(self):
         write_glb(self.glb, body_indices=(0, 1, 1))
-        rows = "0 1 2 0.2 0.3 0.5 0 0 0\\n" * 3
-        self.mhclo.write_text("basemesh hm08\\nverts 3\\n" + rows, encoding="utf-8")
+        rows = "0 1 2 0.2 0.3 0.5 0 0 0\n" * 3
+        self.mhclo.write_text("basemesh hm08\nverts 3\n" + rows, encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "do not identify one unique triangle"):
             audit(self.args())
 
