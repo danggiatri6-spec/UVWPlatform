@@ -148,3 +148,41 @@ default/min/max/expressionTags on both Shape Keys. The body-bundle builder
 requires at least one shared slider ID and rejects cross-gender semantic drift.
 The default ID includes the mesh name to prevent accidental cross-mesh coupling;
 explicit shared IDs are the opt-in mechanism for a gender-neutral slider name.
+
+## Authoring source IDs from an authoritative OBJ
+
+For meshes whose Blender vertex order differs from the original MPFB2 OBJ, use
+the Blender authoring helper before running the GLB exporter:
+
+    blender --background body.blend --python tools/author_mpfb2_source_ids.py -- --object Body --source-obj basemesh.obj --topology-id hm08 --topology-version 8.0 --tolerance 0.000001
+
+The helper reads OBJ vertex records in their original file order and writes
+their zero-based indices into the Blender POINT-domain INT attribute
+`_UVW_SOURCE_VERTEX_ID`. It also writes the three per-object topology custom
+properties consumed by `export_mpfb2_glb.py`. Run it separately for each
+object/domain (for example, HeadMat and BodyMat can each map to the same
+basemesh OBJ and share the same HM08 namespace; a garment maps to its own
+companion OBJ and garment topology ID).
+
+Matching is deliberately conservative: Blender mesh-local coordinates and OBJ
+coordinates must be in the same coordinate space. Every target vertex must
+have exactly one OBJ source vertex within the configured Euclidean tolerance.
+A target vertex may reuse a source ID (for example, duplicated seam vertices),
+but unmatched vertices and ambiguous coincident/near-coincident source
+vertices are rejected. The helper never falls back to matching by vertex
+count, current vertex order, mesh name, or nearest candidate when ambiguous.
+If the source contains coincident vertices that cannot be distinguished by
+coordinates, author the map from a stronger provenance source instead of
+increasing tolerance or guessing.
+
+The helper refuses to overwrite an existing source-ID attribute. Preserve the
+attribute through any subsequent topology-preserving edits and bake object
+transforms before GLB export as required by the GLB transform contract. After
+authoring, inspect the printed source/target counts and run the Python
+validator; the real Blender export and Viewer import still require separate
+acceptance.
+
+The per-mesh GLB postprocessor also rejects a source accessor reused by two
+different topology domains, or reused as a non-source vertex attribute/index
+accessor. It revalidates source-ID ranges and metadata after writing the GLB;
+metadata round-trip alone is not treated as proof of correspondence.
