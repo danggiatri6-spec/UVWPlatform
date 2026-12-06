@@ -14,7 +14,7 @@
 4. **Persistent World + Platform Services**：再接入世界目录、持久化、身份/权限、社交语音、区域切换和资产分发。
 5. **UGC Game Runtime + Studio**：最后打通 Luau 沙箱、游戏实例调度与共享运行时的 Game Studio 工作流。
 
-在开始自研 ECS、空间索引或物理层前，先审计 Overte EntityTree/Octree、Avatar Mixer、Renderer 与现有网络通道，优先复用成熟内核并建立 UVW Adapter，避免重复实现。该项源码审计已完成，决策与限制见 [OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md](OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md)：首期复用 Overte Interface/Renderer、EntityTree 场景兼容层、AvatarManager/AvatarMixer；EntityServer 的客户端 simulation-owner 租约不等于服务器权威玩法模拟；先验证现有 Bullet 客户端角色控制，再决定是否需要 Jolt。Avatar 当前只做阻塞纵向切片的必要工作：Overte 真实 GPU 显示、基础 locomotion/animation、玩家外观加载。服装拟合算法、皮肤编辑器和额外 Avatar 功能不再作为当前最高优先级。
+在开始自研 ECS、空间索引或物理层前，先审计 Overte EntityTree/Octree、Avatar Mixer、Renderer 与现有网络通道，优先复用成熟内核并建立 UVW Adapter，避免重复实现。该项源码审计已完成，决策与限制见 [OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md](OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md)：首期复用 Overte Interface/Renderer、EntityTree 场景兼容层、AvatarManager/AvatarMixer；EntityServer 的客户端 simulation-owner 租约不等于服务器权威玩法模拟；先验证现有 Bullet 客户端角色控制，再决定是否需要 Jolt。 目前已增加 Qt-free 坐标/UUID 适配器，以及调用 Overte 原生 EntityTree add/update/find/delete 的 Host 生命周期 Adapter；后者仍需固定版本 Overte Host 编译与运行验收。Avatar 当前只做阻塞纵向切片的必要工作：Overte 真实 GPU 显示、基础 locomotion/animation、玩家外观加载。服装拟合算法、皮肤编辑器和额外 Avatar 功能不再作为当前最高优先级。
 
 
 ---
