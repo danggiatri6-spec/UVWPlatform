@@ -591,6 +591,12 @@ TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric wei
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(tooFew, asset, 1, 0, "bad", entry, &error));
     const std::string badWeights = "verts 0\n0 1 2 0.8 0.8 0.0 0 0 0\n0\n0\n";
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(badWeights, asset, 1, 0, "bad", entry, &error));
+    const std::string partialScale = "x_scale 0 1 1.0\nverts 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(partialScale, asset, 1, 0, "bad_scale", entry, &error));
+    const std::string duplicateScale = "x_scale 0 1 1.0\nx_scale 1 2 1.0\ny_scale 0 1 1.0\nz_scale 1 2 1.0\nverts 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(duplicateScale, asset, 1, 0, "bad_scale", entry, &error));
+    const std::string unmappedScale = "x_scale 0 9 1.0\ny_scale 0 1 1.0\nz_scale 1 2 1.0\nverts 0\n0\n0\n";
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(unmappedScale, asset, 1, 0, "bad_scale", entry, &error));
 }
 
 
