@@ -11,6 +11,7 @@ add_library(uvw_avatar_asset STATIC
     src/MeshData.cpp
     src/SkinningData.cpp
     src/MorphTargetData.cpp
+    src/UvTriangleRasterizer.cpp
     src/AvatarAssetValidator.cpp
 )
 
@@ -51,4 +52,15 @@ if(UVW_AVATAR_ASSET_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_avatar_asset_tests COMMAND uvw_avatar_asset_tests)
+
+    add_executable(uvw_uv_rasterizer_tests tests/UvTriangleRasterizerTests.cpp)
+    target_link_libraries(uvw_uv_rasterizer_tests PRIVATE uvw::avatar_asset Catch2::Catch2WithMain)
+    target_compile_features(uvw_uv_rasterizer_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_uv_rasterizer_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_uv_rasterizer_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME uvw_uv_rasterizer_tests COMMAND uvw_uv_rasterizer_tests)
 endif()
