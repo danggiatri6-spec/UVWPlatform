@@ -534,6 +534,26 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit topology identity mismatch.");
             }
+            if (fit.hasMhcloScaleReferences) {
+                std::uint8_t seenAxes = 0u;
+                for (const auto& scale : fit.mhcloScaleReferences) {
+                    if (scale.coordinateAxis > 2u ||
+                        (seenAxes & static_cast<std::uint8_t>(1u << scale.coordinateAxis)) != 0u ||
+                        scale.bodyVertexIndices[0] >= bodyVCount ||
+                        scale.bodyVertexIndices[1] >= bodyVCount ||
+                        scale.bodyVertexIndices[0] == scale.bodyVertexIndices[1] ||
+                        !std::isfinite(scale.referenceDistance) || scale.referenceDistance <= 1.0e-8f) {
+                        res.valid = false;
+                        res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit has invalid MHCLO axis scale references.");
+                        break;
+                    }
+                    seenAxes |= static_cast<std::uint8_t>(1u << scale.coordinateAxis);
+                }
+                if (seenAxes != 0x07u) {
+                    res.valid = false;
+                    res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit must define all three MHCLO axis scale references.");
+                }
+            }
             if (fit.vertexFits.size() != clothVCount) {
                 res.valid = false;
                 res.errors.push_back("Appearance entry '" + entry.itemId + "' clothingFit vertexFits count mismatch.");
@@ -542,7 +562,8 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             for (const auto& vf : fit.vertexFits) {
                 float wSum = 0.0f;
                 bool badVert = !isFiniteVec3(vf.normalOffset) ||
-                    !std::isfinite(vf.normalOffsetDistance) || !isFiniteVec3(vf.surfaceFrameOffset);
+                    !std::isfinite(vf.normalOffsetDistance) || !isFiniteVec3(vf.surfaceFrameOffset) ||
+                    !isFiniteVec3(vf.mhcloSourceOffset);
                 for (int k = 0; k < 3; ++k) {
                     if (vf.bodyVertexIndices[k] >= bodyVCount || !std::isfinite(vf.weights[k])) {
                         badVert = true;
