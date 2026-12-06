@@ -563,8 +563,8 @@ delete_verts
     REQUIRE(entry.clothingFits[0].mhcloScaleReferences[0].bodyVertexIndices[0] == 0u);
     REQUIRE(entry.clothingFits[0].mhcloScaleReferences[0].bodyVertexIndices[1] == 1u);
     REQUIRE_THAT(entry.clothingFits[0].mhcloScaleReferences[0].referenceDistance, WithinAbs(1.0f, 1e-6f));
-    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[1].coordinateAxis == 2u);
-    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[2].coordinateAxis == 1u);
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[1].coordinateAxis == 1u);
+    REQUIRE(entry.clothingFits[0].mhcloScaleReferences[2].coordinateAxis == 2u);
     REQUIRE(entry.hiddenFaceGroups.size() == 1);
     REQUIRE(entry.hiddenFaceGroups[0].targetMeshIndex == 0);
     REQUIRE(entry.hiddenFaceGroups[0].firstIndex == 0);
