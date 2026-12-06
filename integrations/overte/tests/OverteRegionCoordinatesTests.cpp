@@ -1,0 +1,59 @@
+#include <uvw/overte/OverteRegionCoordinates.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+
+using uvw::overte::fromOverteLocalPosition;
+using uvw::overte::toOverteLocalPosition;
+using uvw::world::WorldPosition;
+
+TEST_CASE("Overte region coordinates preserve local offsets at huge world cells") {
+    constexpr std::int64_t cell = 9007199254740993LL;
+    const WorldPosition origin{{cell, -cell, cell}, {12.0, -30.0, 48.0}};
+    const WorldPosition position{{cell + 1, -cell, cell}, {-100.0, -20.0, 60.0}};
+
+    const auto local = toOverteLocalPosition(position, origin, 512.0);
+    REQUIRE(local.has_value());
+    REQUIRE(local->x == Approx(144.0f));
+    REQUIRE(local->y == Approx(10.0f));
+    REQUIRE(local->z == Approx(12.0f));
+
+    const auto world = fromOverteLocalPosition(*local, origin);
+    REQUIRE(world.has_value());
+    const auto roundTrip = world->relativeTo(position, 1.0);
+    REQUIRE(roundTrip.has_value());
+    REQUIRE(glm::length(*roundTrip) <= 0.001);
+}
+
+TEST_CASE("Overte region conversion rejects positions outside the region bound") {
+    const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
+    const WorldPosition distant{{3, 0, 0}, {0.0, 0.0, 0.0}};
+
+    REQUIRE_FALSE(toOverteLocalPosition(distant, origin, 512.0).has_value());
+}
+
+TEST_CASE("Overte region conversion enforces the requested float precision budget") {
+    const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
+    const WorldPosition position{{0, 0, 0}, {100000.0, 0.0, 0.0}};
+
+    REQUIRE_FALSE(toOverteLocalPosition(position, origin, 200000.0, 0.001).has_value());
+    REQUIRE(toOverteLocalPosition(position, origin, 200000.0, 1.0).has_value());
+}
+
+TEST_CASE("Overte region conversion rejects invalid inputs transactionally") {
+    const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
+    WorldPosition nonCanonical{{0, 0, 0}, {128.0, 0.0, 0.0}};
+    const auto invalid = toOverteLocalPosition(nonCanonical, origin, 512.0);
+    REQUIRE_FALSE(invalid.has_value());
+
+    const auto nanPosition = fromOverteLocalPosition(
+        glm::vec3(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f), origin);
+    REQUIRE_FALSE(nanPosition.has_value());
+
+    const auto invalidOrigin = fromOverteLocalPosition(
+        glm::vec3(1.0f), nonCanonical);
+    REQUIRE_FALSE(invalidOrigin.has_value());
+}
