@@ -24,7 +24,7 @@ TEST_CASE("Overte region coordinates preserve local offsets at huge world cells"
     REQUIRE(local->y == Catch::Approx(10.0f));
     REQUIRE(local->z == Catch::Approx(12.0f));
 
-    const auto world = fromOverteLocalPosition(*local, origin);
+    const auto world = fromOverteLocalPosition(*local, origin, 512.0);
     REQUIRE(world.has_value());
     const auto roundTrip = world->relativeTo(position, 1.0);
     REQUIRE(roundTrip.has_value());
@@ -46,6 +46,13 @@ TEST_CASE("Overte region conversion enforces the requested float precision budge
     REQUIRE(toOverteLocalPosition(position, origin, 200000.0, 1.0).has_value());
 }
 
+
+TEST_CASE("Overte reverse coordinate conversion enforces region radius") {
+    const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
+    REQUIRE_FALSE(fromOverteLocalPosition(glm::vec3(600.0f, 0.0f, 0.0f), origin, 512.0).has_value());
+    REQUIRE(fromOverteLocalPosition(glm::vec3(500.0f, 0.0f, 0.0f), origin, 512.0).has_value());
+}
+
 TEST_CASE("Overte region conversion rejects invalid inputs transactionally") {
     const WorldPosition origin{{0, 0, 0}, {0.0, 0.0, 0.0}};
     WorldPosition nonCanonical{{0, 0, 0}, {128.0, 0.0, 0.0}};
@@ -53,10 +60,10 @@ TEST_CASE("Overte region conversion rejects invalid inputs transactionally") {
     REQUIRE_FALSE(invalid.has_value());
 
     const auto nanPosition = fromOverteLocalPosition(
-        glm::vec3(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f), origin);
+        glm::vec3(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f), origin, 512.0);
     REQUIRE_FALSE(nanPosition.has_value());
 
     const auto invalidOrigin = fromOverteLocalPosition(
-        glm::vec3(1.0f), nonCanonical);
+        glm::vec3(1.0f), nonCanonical, 512.0);
     REQUIRE_FALSE(invalidOrigin.has_value());
 }
