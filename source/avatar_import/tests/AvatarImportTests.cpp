@@ -800,6 +800,28 @@ TEST_CASE("MHW custom garment weights replace matching interpolated bone groups"
 
 
 
+TEST_CASE("MHW empty bone groups clear inherited interpolated weights", "[mhw][clothing][replacement]") {
+    SkeletonDefinition skeleton;
+    const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
+    const auto arm = skeleton.addJoint("LeftUpperArm", hips, Transform{});
+    CanonicalRigBinding canonical;
+    REQUIRE(canonical.bind(CanonicalBones::Hips, hips));
+    REQUIRE(canonical.bind(CanonicalBones::LeftUpperArm, arm));
+
+    SkinningData skin;
+    const std::array<SkinInfluence, 2> initial{{{hips, 0.4f}, {arm, 0.6f}}};
+    skin.addVertexInfluences(initial);
+    const std::string mhw = R"({"weights":{"LeftUpperArm":[]}})";
+    MhwImportStats stats;
+    std::string error;
+    REQUIRE(MhwWeightsImporter::applyOverrides(mhw, 1, skeleton, canonical, skin, &stats, &error));
+    REQUIRE(stats.appliedGroups == 1);
+    REQUIRE(stats.assignedVertices == 0);
+    REQUIRE(skin.vertexInfluences(0).size() == 1);
+    REQUIRE(skin.vertexInfluences(0)[0].jointIndex == hips);
+    REQUIRE_THAT(skin.vertexInfluences(0)[0].weight, WithinAbs(0.4f, 1e-5f));
+}
+
 TEST_CASE("MHW overrides preserve signed MHCLO interpolation and normalize affine weights", "[mhw][clothing][signed]") {
     SkeletonDefinition skeleton;
     const auto hips = skeleton.addJoint("Hips", kInvalidJointIndex, Transform{});
