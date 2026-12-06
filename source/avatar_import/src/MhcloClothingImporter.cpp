@@ -442,6 +442,50 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             if (bodySkinning->vertexCount() != bodyMesh.vertexCount()) {
                 return fail("MHCLO body SkinningData vertex count does not match the body mesh.");
             }
+            const auto& bodyOffsets = bodySkinning->vertexInfluenceOffsets;
+            const auto& bodyInfluences = bodySkinning->influences;
+            if (bodyOffsets.size() != bodyMesh.vertexCount() + 1u ||
+                bodyOffsets.empty() || bodyOffsets.front() != 0u ||
+                bodyOffsets.back() != bodyInfluences.size()) {
+                return fail("MHCLO body SkinningData has malformed CSR offsets.");
+            }
+            for (std::size_t vertex = 0; vertex < bodyMesh.vertexCount(); ++vertex) {
+                if (bodyOffsets[vertex] > bodyOffsets[vertex + 1u] ||
+                    bodyOffsets[vertex + 1u] > bodyInfluences.size()) {
+                    return fail("MHCLO body SkinningData has malformed CSR offsets.");
+                }
+            }
+            for (const auto& [sourceId, renderVertices] : sourceToBodyVertices) {
+                if (renderVertices.size() < 2u) continue;
+                const auto sortedInfluences = [&](std::uint32_t vertex) {
+                    std::vector<uvw::asset::SkinInfluence> result;
+                    const auto begin = bodyOffsets[vertex];
+                    const auto end = bodyOffsets[vertex + 1u];
+                    result.insert(result.end(), bodyInfluences.begin() + begin, bodyInfluences.begin() + end);
+                    std::sort(result.begin(), result.end(), [](const auto& lhs, const auto& rhs) {
+                        if (lhs.jointIndex != rhs.jointIndex) return lhs.jointIndex < rhs.jointIndex;
+                        return lhs.weight < rhs.weight;
+                    });
+                    return result;
+                };
+                const auto reference = sortedInfluences(renderVertices.front());
+                for (std::size_t duplicate = 1; duplicate < renderVertices.size(); ++duplicate) {
+                    const auto candidate = sortedInfluences(renderVertices[duplicate]);
+                    if (candidate.size() != reference.size()) {
+                        return fail("MHCLO body source vertex ID " + std::to_string(sourceId) +
+                                    " has inconsistent skinning influences across render duplicates.");
+                    }
+                    for (std::size_t influence = 0; influence < reference.size(); ++influence) {
+                        if (reference[influence].jointIndex != candidate[influence].jointIndex ||
+                            !std::isfinite(reference[influence].weight) ||
+                            !std::isfinite(candidate[influence].weight) ||
+                            std::abs(reference[influence].weight - candidate[influence].weight) > 1e-6f) {
+                            return fail("MHCLO body source vertex ID " + std::to_string(sourceId) +
+                                        " has inconsistent skinning influences across render duplicates.");
+                        }
+                    }
+                }
+            }
             uvw::asset::SkinningData clothingSkinning;
             clothingSkinning.meshIndex = clothingMeshIndex;
             clothingSkinning.inverseBindMatrices = bodySkinning->inverseBindMatrices;
