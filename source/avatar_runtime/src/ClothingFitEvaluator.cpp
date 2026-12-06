@@ -36,6 +36,20 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
         return false;
     }
 
+    glm::vec3 axisScale{1.0f};
+    if (fit.hasMhcloScaleReferences) {
+        for (const auto& reference : fit.mhcloScaleReferences) {
+            if (reference.coordinateAxis > 2u || reference.bodyVertexIndices[0] >= bodyVCount || reference.bodyVertexIndices[1] >= bodyVCount || !std::isfinite(reference.referenceDistance) || reference.referenceDistance <= 1.0e-8f) return false;
+            glm::vec3 p0 = bodyMesh.positions[reference.bodyVertexIndices[0]];
+            glm::vec3 p1 = bodyMesh.positions[reference.bodyVertexIndices[1]];
+            if (bodyDeltas) { p0 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[0]]; p1 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[1]]; }
+            const float currentDistance = std::abs(p1[reference.coordinateAxis] - p0[reference.coordinateAxis]);
+            const float factor = currentDistance / reference.referenceDistance;
+            if (!std::isfinite(factor) || factor <= 1.0e-8f) return false;
+            axisScale[reference.coordinateAxis] = factor;
+        }
+    }
+
     // Keep caller-visible output unchanged unless every clothing vertex evaluates successfully.
     std::vector<glm::vec3> evaluatedPositions(clothVCount);
     for (std::size_t v = 0; v < clothVCount; ++v) {
@@ -77,9 +91,12 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             const glm::vec3 tangent = deformedEdge / tangentLength;
             const glm::vec3 normal = deformedCross / normalLength;
             const glm::vec3 bitangent = glm::cross(normal, tangent);
-            dynamicOffset += tangent * vf.surfaceFrameOffset.x +
-                             bitangent * vf.surfaceFrameOffset.y +
-                             normal * vf.surfaceFrameOffset.z;
+            glm::vec3 frameOffset = vf.surfaceFrameOffset;
+            if (fit.hasMhcloScaleReferences && vf.hasMhcloSourceOffset) {
+                const glm::vec3 scaledOffset = vf.mhcloSourceOffset * axisScale;
+                frameOffset = glm::vec3{glm::dot(scaledOffset, tangent), glm::dot(scaledOffset, bitangent), glm::dot(scaledOffset, normal)};
+            }
+            dynamicOffset += tangent * frameOffset.x + bitangent * frameOffset.y + normal * frameOffset.z;
         }
         if (std::abs(vf.normalOffsetDistance) > 1e-8f) {
             glm::vec3 normal = glm::cross(trianglePositions[1] - trianglePositions[0],
