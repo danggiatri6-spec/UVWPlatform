@@ -440,9 +440,10 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             auto& target = fit.mhcloScaleReferences[axis];
             if (!resolveSourceVertex(source.v0, target.bodyVertexIndices[0]) || !resolveSourceVertex(source.v1, target.bodyVertexIndices[1])) return fail("MHCLO scale reference points to an unmapped body vertex.");
             target.referenceDistance = source.distance;
-            // MHCLO records are named in Blender XYZ, while the imported MakeHuman
-            // mesh basis is XZY relative to Blender: Y/Z are exchanged.
-            target.coordinateAxis = static_cast<std::uint8_t>(axis == 1u ? 2u : (axis == 2u ? 1u : 0u));
+            // The MHCLO file offsets and UVW body positions are both MakeHuman Y-up.
+            // MPFB2 converts both through Blender's Z-up basis internally; in this
+            // importer-facing basis the scale components therefore remain X/Y/Z.
+            target.coordinateAxis = static_cast<std::uint8_t>(axis);
         }
         fit.hasMhcloScaleReferences = true;
     }
