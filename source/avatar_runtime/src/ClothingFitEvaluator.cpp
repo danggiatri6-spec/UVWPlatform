@@ -80,9 +80,9 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             bodyMesh.positions[vf.bodyVertexIndices[2]] - bodyMesh.positions[vf.bodyVertexIndices[0]]);
         const float baseEdgeLength = glm::length(baseEdge);
         const float baseNormalLength = glm::length(baseCross);
-        if (fit.hasMhcloScaleReferences && vf.hasMhcloSourceOffset) {
-            // MPFB2 adds the axis-scaled MHCLO offset directly in the mesh's
-            // object-space basis; it does not rotate the offset with the triangle frame.
+        if (vf.hasMhcloSourceOffset) {
+            // MPFB2 adds the MHCLO offset directly in object space. Axis references
+            // refine its per-component scale when present; otherwise factors stay 1.
             dynamicOffset += vf.mhcloSourceOffset * axisScale;
         } else if (vf.hasSurfaceFrameOffset) {
             if (baseEdgeLength <= 1e-8f || baseNormalLength <= 1e-8f) return false;
