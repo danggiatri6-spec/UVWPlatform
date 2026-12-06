@@ -1453,6 +1453,8 @@ TEST_CASE("Morph revision invalidates cached clothing fits without accumulating 
 
     AvatarInstance instance = AvatarInstance::create(asset);
     REQUIRE(instance.isReady());
+    // Isolate this test from the fixture's unrelated default teeth morph on mesh 1.
+    REQUIRE(instance.morphState().setMorphWeight("teeth.smile", 0.0f));
 
     std::vector<glm::vec3> originalFit;
     REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, originalFit));
