@@ -164,9 +164,9 @@ def main():
         raise GlbContractError("MPFB2 body export requires at least one authored semantic Shape Key")
     inject_morph_metadata(output,morph_metadata)
     print(f"UVW_EXPORT_OK objects={len(objects)} skinned_nodes={skinned_mesh_nodes} "
-          f"primitives={primitive_count} "
-          f"topology={args.topology_id}@{args.topology_version} "
-          f"source_vertices={args.source_vertex_count} output={output}")
+          f"primitives={primitive_count} source_topology_domains={len(objects)} "
+          f"default_topology={args.topology_id}@{args.topology_version} "
+          f"default_source_vertices={args.source_vertex_count} output={output}")
 
 
 if __name__ == "__main__":
