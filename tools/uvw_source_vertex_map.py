@@ -20,11 +20,13 @@ def read_obj_positions(path):
                     raise SourceVertexMapError(f"OBJ line {line_number} has an incomplete vertex record")
                 try:
                     xyz = tuple(float(value) for value in fields[1:4])
+                    weight = float(fields[4]) if len(fields) >= 5 else 1.0
                 except ValueError as exc:
                     raise SourceVertexMapError(f"OBJ line {line_number} has invalid vertex coordinates") from exc
-                if not all(math.isfinite(value) for value in xyz):
-                    raise SourceVertexMapError(f"OBJ line {line_number} has non-finite vertex coordinates")
-                positions.append(xyz)
+                if (not all(math.isfinite(value) for value in xyz)
+                        or not math.isfinite(weight) or weight == 0.0):
+                    raise SourceVertexMapError(f"OBJ line {line_number} has non-finite coordinates or invalid homogeneous weight")
+                positions.append(tuple(value / weight for value in xyz))
     except UnicodeDecodeError as exc:
         raise SourceVertexMapError("OBJ must be UTF-8 text") from exc
     if not positions:
