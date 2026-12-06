@@ -178,7 +178,9 @@ Add/retain tests proving:
 
 ### P1 — Global scale parity
 
-Decide and document whether UVW import guarantees normalized object scale. If not, extend the binding with an explicit global source scale factor (or normalized source-unit metadata) to reproduce MPFB2's scale_factor fallback when MHCLO axis references are absent. Do not use renderer node transforms as a hidden input to garment fitting.
+**Import contract now made explicit:** the GLB importer accepts only identity transforms on mesh nodes and their ancestors, and rejects a source mesh referenced by multiple nodes. Mesh object transforms must be baked into exported geometry. This prevents non-unit node scale or translation from being silently dropped. OBJ import reads the source `v` coordinates directly and has no scene-node transform to apply.
+
+**Remaining MPFB2 limitation:** MPFB2's `scale_factor` is a Blender object property and is not recoverable from an ordinary MHCLO text file when no axis scale references are present. UVW therefore uses unit offset factors in that case; it must not guess the missing value from renderer transforms. Full parity requires the producing pipeline to bake object scale before export or provide explicit versioned source-scale metadata. The MHCLO axis-reference path remains the authoritative runtime scale path when all three references are present.
 
 ### P1 — Garment morph authoring contract
 
@@ -203,7 +205,7 @@ Continue preserving non-bone MHW groups losslessly. Do not interpret mhmask-pres
 
 ## 8. Acceptance boundary
 
-This audit is source-level only. It does not claim local compilation, unit-test execution, visual validation with real MPFB2 garments, or production performance measurements. The regression suite now includes body-Morph refit invalidation, exact restoration to the base fit after reset, and garment-local Morph application exactly once. The next implementation batch should extend real-asset and Viewer validation; explicit render ordering remains a separate renderer/appearance contract change. Full local Debug/Release/CTest remains for the agreed centralized Antigravity acceptance pass.
+This audit is source-level only. It does not claim local compilation, unit-test execution, visual validation with real MPFB2 garments, or production performance measurements. The regression suite includes body-Morph refit invalidation, exact restoration to the base fit after reset, and garment-local Morph application exactly once. The GLB importer now has regression coverage for rejecting non-identity mesh-node scale/translation and multiple mesh-node instances. The next implementation batch should extend real-asset and Viewer validation; explicit render ordering remains a separate renderer/appearance contract change. Full local Debug/Release/CTest remains for the agreed centralized Antigravity acceptance pass.
 
 ## 9. Source links
 
