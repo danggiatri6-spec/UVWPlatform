@@ -23,6 +23,12 @@ When the body has SkinningData, the importer also barycentrically interpolates e
 
 For imported MPFB2 GLBs, the source topology ID/version on `MeshData` is sufficient; MHCLO fitting does not require fabricating a NativeMakeHuman manifest. After the body and clothing meshes (and body SkinningData, when available) have been added, `AvatarAssetBuilder::addMhcloClothingBinding` adds the AppearanceEntry and automatically attaches the generated clothing SkinningData. The companion clothing mesh must already be imported; the MHCLO parser does not parse OBJ geometry.
 
+Runtime fit evaluation is transactional: `ClothingFitEvaluator::evaluateClothingMesh`
+computes into a private temporary vertex buffer and replaces the caller's output
+only after every vertex passes index, weight, offset, and finite-position checks.
+A failed fit leaves the previous output vector unchanged, so callers cannot
+observe a partially refitted garment.
+
 ## Body Mask
 
 A `HiddenFaceGroup` is accepted only when either its UVW native topology ID or imported source topology ID/version matches the target mesh, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
