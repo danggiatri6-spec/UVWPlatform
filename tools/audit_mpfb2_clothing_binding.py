@@ -159,12 +159,12 @@ def _parse_mhclo(path, body_source_count):
     section = None
     with Path(path).open("r", encoding="utf-8", errors="strict") as stream:
         for line_number, line in enumerate(stream, 1):
-            if line.lstrip().startswith("#"):
-                continue
-            # Match the runtime tokenizer: only full-line comments are skipped.
+            # Match splitWords(): a standalone '#' token starts a comment.
             words = line.split()
             if not words:
                 section = None
+                continue
+            if words[0] == "#":
                 continue
             # Runtime importer permits the MPFB name declaration between fit rows.
             if words[0] == "name":
