@@ -32,6 +32,14 @@ only after every vertex has skinned successfully. A failed fit or deformation
 leaves the caller's previous output unchanged, so no partially refitted or
 partially skinned garment is exposed.
 
+## Appearance item identity
+
+Every `AppearanceEntry` must have a non-empty, asset-unique `itemId`.
+Runtime appearance operations address items by this identifier; duplicate IDs
+would collapse distinct garments onto one lookup entry and make visibility or
+material changes ambiguous. `AvatarAssetValidator` rejects empty or duplicate
+IDs before an asset can become a ready runtime instance.
+
 ## Body Mask
 
 A `HiddenFaceGroup` is accepted only when either its UVW native topology ID or imported source topology ID/version matches the target mesh, vertex/index counts match, its FNV-1a fingerprint matches, and its index range is triangle-aligned and in bounds. Legacy unversioned groups are ignored.
