@@ -449,6 +449,7 @@ def _validate_per_mesh_source_contract(doc, binary, resolved):
     """Validate source accessors and ensure their semantic domains are unambiguous."""
     meshes, accessors = doc.get("meshes", []), doc.get("accessors", [])
     source_accessor_domains = {}
+    source_values = {}
     non_source_accessors = set()
     total = 0
     for mesh_index, mesh in enumerate(meshes):
@@ -490,13 +491,19 @@ def _validate_per_mesh_source_contract(doc, binary, resolved):
                     f"Source-ID accessor {source_accessor} is shared across different topology domains"
                 )
             source_accessor_domains[source_accessor] = domain
-            for vertex in range(count):
-                source_id = struct.unpack_from(
-                    FORMAT[component], binary, start + vertex * stride)[0]
-                if source_id >= source_count:
-                    raise GlbContractError(
-                        f"Mesh {mesh_index} source ID {source_id} outside [0, {source_count})"
-                    )
+            values = tuple(
+                struct.unpack_from(FORMAT[component], binary, start + vertex * stride)[0]
+                for vertex in range(count)
+            )
+            if any(source_id >= source_count for source_id in values):
+                invalid = next(source_id for source_id in values if source_id >= source_count)
+                raise GlbContractError(
+                    f"Mesh {mesh_index} source ID {invalid} outside [0, {source_count})"
+                )
+            previous_values = source_values.get(source_accessor)
+            if previous_values is not None and previous_values != values:
+                raise GlbContractError("Shared source-ID accessor resolved to inconsistent values")
+            source_values[source_accessor] = values
             total += 1
     shared = set(source_accessor_domains).intersection(non_source_accessors)
     if shared:
@@ -505,7 +512,7 @@ def _validate_per_mesh_source_contract(doc, binary, resolved):
         )
     if total == 0:
         raise GlbContractError("No mesh primitives found")
-    return total
+    return total, source_values
 
 
 def inject_per_mesh(input_path, output_path, metadata_by_mesh):
@@ -558,7 +565,7 @@ def inject_per_mesh(input_path, output_path, metadata_by_mesh):
             raise GlbContractError(f"Conflicting source metadata aliases for glTF mesh {mesh_index}")
         resolved[mesh_index] = dict(next(iter(contracts)))
 
-    _validate_per_mesh_source_contract(doc, binary, resolved)
+    primitive_count, source_values = _validate_per_mesh_source_contract(doc, binary, resolved)
 
     asset_extras = doc.get("asset", {}).get("extras", {})
     if any(key in asset_extras for key in (
@@ -604,7 +611,9 @@ def inject_per_mesh(input_path, output_path, metadata_by_mesh):
         check_binary = get_binary(check_doc, check_chunks)
         if len(check_doc.get("meshes", [])) != len(resolved):
             raise GlbContractError("glTF mesh count changed during per-mesh rewrite")
-        if _validate_per_mesh_source_contract(check_doc, check_binary, resolved) != _validate_per_mesh_source_contract(doc, binary, resolved):
+        checked_count, checked_source_values = _validate_per_mesh_source_contract(
+            check_doc, check_binary, resolved)
+        if checked_count != primitive_count or checked_source_values != source_values:
             raise GlbContractError("Per-mesh source correspondence changed during rewrite")
         for mesh_index, contract in resolved.items():
             mesh = check_doc["meshes"][mesh_index]
