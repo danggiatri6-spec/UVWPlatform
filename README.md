@@ -11,6 +11,7 @@ Product direction and milestone acceptance:
 - [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Implementation gap matrix](docs/IMPLEMENTATION_GAP_MATRIX.md)
 - [Branch integration audit](docs/BRANCH_INTEGRATION_AUDIT_2026-12-06.md)
+- [Overte kernel reuse audit](docs/OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [Desktop-first / XR-ready specification](docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)
 
