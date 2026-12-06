@@ -65,3 +65,15 @@ The repository now includes tools/export_mpfb2_glb.py and tools/uvw_glb_metadata
 MHCLO barycentric coordinates may be signed because they can extrapolate beyond a source triangle. Interpolating the source vertices' joint weights with those coordinates is an affine operation; the resulting per-joint coefficients can also be negative or exceed 1 while their algebraic sum remains 1.
 
 UVW marks only these derived clothing SkinningData records with allowSignedWeights. The CPU RuntimeMeshDeformer applies the signed coefficients without clamping and normalizes by their algebraic sum. Ordinary imported skinning remains subject to the default non-negative [0, 1] weight policy. Renderer backends that consume allowSignedWeights data must preserve signed coefficients and must not clamp them to zero or renormalize only the positive subset.
+
+## glTF mesh-node transform contract
+
+The current `GlbVrmImporter` reads mesh accessor positions and morph deltas as authored in the glTF mesh coordinate space. It does not yet instantiate the glTF scene graph or bake node/world transforms into `MeshData`. To prevent a non-unit object scale or translation from being silently discarded, import preflight now rejects:
+
+- any non-identity TRS or `matrix` transform on a node that references a mesh;
+- any non-identity transform on an ancestor of such a mesh node;
+- a source mesh referenced by more than one node, because the current AvatarAsset importer emits one UVW mesh per source primitive and does not represent multiple scene instances.
+
+The importer accepts identity mesh-node transforms. Exporters must bake object transforms into geometry before producing the GLB. Joint-local transforms remain a separate skeleton concern and are not treated as mesh-node transforms.
+
+This is deliberately fail-closed. Correct future support must apply world transforms consistently to base positions, normals (inverse-transpose), tangents, Morph Target deltas, skin bind data and the mesh/skeleton relationship; applying scale to positions alone would corrupt skinning and morph semantics. This contract does not claim full support for arbitrary glTF scene instancing.
