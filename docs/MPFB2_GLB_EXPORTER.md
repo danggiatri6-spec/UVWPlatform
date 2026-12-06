@@ -165,16 +165,24 @@ object/domain (for example, HeadMat and BodyMat can each map to the same
 basemesh OBJ and share the same HM08 namespace; a garment maps to its own
 companion OBJ and garment topology ID).
 
-Matching is deliberately conservative: Blender mesh-local coordinates and OBJ
-coordinates must be in the same coordinate space. Every target vertex must
-have exactly one OBJ source vertex within the configured Euclidean tolerance.
-A target vertex may reuse a source ID (for example, duplicated seam vertices),
-but unmatched vertices and ambiguous coincident/near-coincident source
-vertices are rejected. The helper never falls back to matching by vertex
-count, current vertex order, mesh name, or nearest candidate when ambiguous.
-If the source contains coincident vertices that cannot be distinguished by
-coordinates, author the map from a stronger provenance source instead of
-increasing tolerance or guessing.
+Matching is deliberately conservative: by default, Blender mesh-local
+coordinates and OBJ coordinates must already be in the same coordinate space.
+If the OBJ uses a different axis basis, unit scale, or origin, supply an
+explicit row-major affine 4x4 matrix mapping OBJ coordinates into Blender
+mesh-local coordinates with `--source-to-mesh` followed by its 16 values.
+For example, the matrix is applied to source positions before matching; it
+does not modify the Blender object or exported geometry. Do not guess this
+matrix: derive it from the actual import/export coordinate convention.
+
+Every target vertex must have exactly one OBJ source vertex within the
+configured Euclidean tolerance after the optional transform. A target vertex
+may reuse a source ID (for example, duplicated seam vertices), but unmatched
+vertices and ambiguous coincident/near-coincident source vertices are rejected.
+The helper never falls back to matching by vertex count, current vertex order,
+mesh name, or nearest candidate when ambiguous. If the source contains
+coincident vertices that cannot be distinguished by coordinates, author the
+map from a stronger provenance source instead of increasing tolerance or
+guessing.
 
 The helper refuses to overwrite an existing source-ID attribute. Preserve the
 attribute through any subsequent topology-preserving edits and bake object
