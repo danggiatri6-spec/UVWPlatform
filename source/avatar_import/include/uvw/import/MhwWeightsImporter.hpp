@@ -18,7 +18,8 @@ public:
         const uvw::avatar::CanonicalRigBinding& canonicalRig,
         uvw::asset::SkinningData& inOutSkinning,
         MhwImportStats* statsOut = nullptr, std::string* errorOut = nullptr,
-        std::span<const std::uint32_t> sourceVertexIndices = {});
+        std::span<const std::uint32_t> sourceVertexIndices = {},
+        std::size_t sourceVertexCount = 0);
     /// Normalize final per-vertex algebraic sums after all ordered MHW sidecar layers.
     [[nodiscard]] static bool normalizeFinalWeights(
         std::size_t meshVertexCount, uvw::asset::SkinningData& inOutSkinning,
