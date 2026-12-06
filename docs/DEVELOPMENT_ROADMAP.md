@@ -2,6 +2,20 @@
 
 **开发纪律**：每个阶段/里程碑必须以**最小可运行原型 + 自动化测试 + 明确验收标准 + 文档更新与代码一致性核对**收尾；没有文档交付与一致性检查，不算里程碑完成。
 
+## 当前执行优先级修正（2026-12-06）
+
+**产品目标是全球虚拟世界与 UGC 游戏平台，不是 Avatar/服装制作工具。** Avatar 子系统是平台基础能力，不应无限扩张为独立主线。平台纵向切片与模块边界见 [PLATFORM_ENGINEERING_DIRECTION.md](PLATFORM_ENGINEERING_DIRECTION.md)。
+
+当前主线：
+1. **World Runtime**：Entity ID、64 位大世界位置、Transform、ECS、Chunk、Tick 与序列化。
+2. **Desktop Viewer**：正式 SDL3 Viewer、相机/输入/玩家控制、世界加载；RHI 必须经过最小原型实测后锁定。
+3. **Authoritative Region + Multiplayer**：同一 World Runtime 支持本地 Viewer 与 headless Region Host；实现服务器权威状态、客户端预测/插值、兴趣管理和双客户端验收。
+4. **Persistent World + Platform Services**：世界目录、持久化、身份/权限、社交语音、区域切换与资产分发。
+5. **UGC Game Runtime + Studio**：Luau 沙箱、游戏实例调度、Studio 与 Viewer 共享运行时。
+
+Avatar 只优先完成阻塞可玩纵向切片的实际 GPU 显示、基础 locomotion/animation 与玩家外观加载；服装算法和独立 Avatar 编辑能力暂不作为平台主线。
+
+
 ---
 
 ## 阶段一 / 1.5：项目规划、源码审计与架构决策（已完成）

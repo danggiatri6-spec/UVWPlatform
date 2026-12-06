@@ -1,0 +1,57 @@
+name: UVW World Runtime CI
+
+on:
+  push:
+    branches:
+      - feature/world-runtime-foundation
+    paths:
+      - "source/**"
+      - ".github/workflows/world-runtime-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "source/**"
+      - ".github/workflows/world-runtime-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Configure, build, and test (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build libglm-dev catch2
+      - name: Configure
+        run: cmake -S source -B build/world-runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/world-runtime --parallel
+      - name: Test
+        run: ctest --test-dir build/world-runtime --output-on-failure
+
+  windows:
+    name: Configure, build, and test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install vcpkg dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: 'source/vcpkg.json'
+          runVcpkgInstall: true
+      - name: Configure
+        run: cmake -S source -B build/world-runtime -A x64 -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Build
+        run: cmake --build build/world-runtime --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build/world-runtime -C Release --output-on-failure
