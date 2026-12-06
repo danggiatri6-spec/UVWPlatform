@@ -195,3 +195,23 @@ The per-mesh GLB postprocessor also rejects a source accessor reused by two
 different topology domains, or reused as a non-source vertex attribute/index
 accessor. It revalidates source-ID ranges and metadata after writing the GLB;
 metadata round-trip alone is not treated as proof of correspondence.
+
+
+## Existing-GLB clothing correspondence audit
+
+After binding an MHCLO sidecar to a clothing mesh already exported in the GLB,
+use `tools/audit_mpfb2_clothing_binding.py` to compare the selected Viewer mesh
+indices with the per-mesh topology metadata, authoritative body/garment OBJ
+source counts, and MHCLO basemesh/fit-record declarations. The command and
+required evidence are documented in
+`docs/MPFB2_BODY_BUNDLE_ACCEPTANCE.md`.
+
+The audit reports the glTF mesh/primitive pair behind each Viewer mesh index
+and the primitive material index/name. It rejects body topology mismatches,
+body/garment source-count mismatches, garment fit-record-count mismatches,
+out-of-domain MHCLO body references, and missing source-ID metadata.
+
+This is deliberately not a coordinate-correspondence proof: a successful
+audit does not prove the source-to-Blender transform or the correctness of
+each individual source ID. The authoring helper's strict coordinate matching,
+real Blender export logs, and Viewer visual acceptance remain required.
