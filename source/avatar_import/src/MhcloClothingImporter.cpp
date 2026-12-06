@@ -211,6 +211,7 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     struct PendingScaleReference { std::uint32_t v0=0; std::uint32_t v1=0; float distance=0.0f; bool present=false; };
     std::array<PendingScaleReference, 3> pendingScaleReferences{};
     std::string declaredBasemesh;
+    bool sawBasemesh = false;
     std::vector<uvw::asset::ClothingVertexFit> sourceVertexFits;
     std::unordered_set<std::uint32_t> deletedVertices;
     ParseSection section = ParseSection::None;
@@ -250,7 +251,11 @@ bool MhcloClothingImporter::buildAppearanceEntry(
             scale.present = true;
             continue;
         }
-        if (section == ParseSection::None && words[0] == "basemesh" && words.size() >= 2) {
+        if (section == ParseSection::None && words[0] == "basemesh") {
+            if (words.size() != 2 || sawBasemesh || words[1].empty()) {
+                return fail("MHCLO basemesh declaration must contain exactly one topology ID and appear only once.");
+            }
+            sawBasemesh = true;
             declaredBasemesh = words[1];
             const std::string& bodyTopo = !bodyMesh.sourceTopologyId.empty()
                 ? bodyMesh.sourceTopologyId
