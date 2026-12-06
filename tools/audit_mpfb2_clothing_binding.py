@@ -173,15 +173,22 @@ def _parse_mhclo(path, body_source_count):
             # Runtime importer permits the MPFB name declaration between fit rows.
             if words[0] == "name":
                 continue
-            if section is None and words[0] == "basemesh":
+            # Section directives are valid after a preceding section without
+            # requiring a blank line (matching MPFB2's token-based parser).
+            if words[0] == "basemesh":
                 if len(words) != 2 or basemesh is not None:
                     raise GlbContractError(f"MHCLO line {line_number}: invalid/duplicate basemesh")
                 basemesh = words[1]
+                section = None
                 continue
-            if section is None and words[0] == "verts":
+            if words[0] == "verts":
+                if len(words) != 2 or not words[1].isdigit():
+                    raise GlbContractError(f"MHCLO line {line_number}: invalid verts declaration")
                 section = "verts"
                 continue
-            if section is None and words[0] == "delete_verts":
+            if words[0] == "delete_verts":
+                if len(words) != 1:
+                    raise GlbContractError(f"MHCLO line {line_number}: malformed delete_verts declaration")
                 section = "delete_verts"
                 continue
             if section == "verts":
