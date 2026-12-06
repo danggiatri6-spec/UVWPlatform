@@ -1241,6 +1241,35 @@ TEST_CASE("MHCLO maps split body meshes via sourceVertexIndices and fails closed
 }
 
 
+TEST_CASE("MHCLO rejects inconsistent positions for duplicated source vertex IDs", "[clothing][mhclo][topology]") {
+    AvatarAsset asset;
+    MeshData body;
+    body.name = "SplitBody";
+    body.sourceTopologyId = "hm08";
+    body.sourceTopologyVersion = "1.0";
+    body.sourceVertexCount = 13;
+    body.sourceVertexIndices = {10, 11, 12, 10};
+    // Render vertex 3 claims to be the same source vertex as render vertex 0,
+    // but its position differs. Choosing either one would make exact-index fits
+    // and interpolated garment skinning depend on arbitrary seam ordering.
+    body.positions = {{0,0,0}, {1,0,0}, {0,1,0}, {0.01f,0,0}};
+    body.indices = {3, 1, 2};
+    asset.meshes.push_back(body);
+
+    MeshData clothing;
+    clothing.name = "Garment";
+    clothing.positions = {{0,0,0}};
+    asset.meshes.push_back(clothing);
+
+    AppearanceEntry entry;
+    std::string error;
+    REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
+        "basemesh hm08\nverts 0\n10\n", asset, 1, 0,
+        "inconsistent_source_vertex", entry, &error));
+    REQUIRE(error.find("source vertex ID 10") != std::string::npos);
+    REQUIRE(error.find("inconsistent positions") != std::string::npos);
+}
+
 TEST_CASE("MHCLO source-triangle index rejects ambiguous duplicate body triangles", "[clothing][mhclo][topology]") {
     AvatarAsset asset;
     MeshData body;
