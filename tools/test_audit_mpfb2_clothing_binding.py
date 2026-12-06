@@ -7,8 +7,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from audit_mpfb2_clothing_binding import audit
-from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
+try:
+    from audit_mpfb2_clothing_binding import audit
+    from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
+except ImportError:
+    from tools.audit_mpfb2_clothing_binding import audit
+    from tools.uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
 
 
 def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3,
