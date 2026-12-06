@@ -10,6 +10,7 @@ Product direction and milestone acceptance:
 - [Platform engineering direction](docs/PLATFORM_ENGINEERING_DIRECTION.md)
 - [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Implementation gap matrix](docs/IMPLEMENTATION_GAP_MATRIX.md)
+- [Branch integration audit](docs/BRANCH_INTEGRATION_AUDIT_2026-12-06.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [Desktop-first / XR-ready specification](docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)
 
