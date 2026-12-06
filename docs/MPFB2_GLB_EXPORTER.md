@@ -202,7 +202,7 @@ metadata round-trip alone is not treated as proof of correspondence.
 After binding an MHCLO sidecar to a clothing mesh already exported in the GLB,
 use `tools/audit_mpfb2_clothing_binding.py` to compare the selected Viewer mesh
 indices with the per-mesh topology metadata, authoritative body/garment OBJ
-source counts, and MHCLO basemesh/fit-record declarations. The command and
+source counts, and MHCLO basemesh and fit records. The command and
 required evidence are documented in
 `docs/MPFB2_BODY_BUNDLE_ACCEPTANCE.md`.
 
