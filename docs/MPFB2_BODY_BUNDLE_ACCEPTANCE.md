@@ -253,8 +253,9 @@ summing to one, finite offsets, and strict `delete_verts` range/list syntax.
 Malformed weighted body references and malformed tokens after the first
 `delete_verts` index are rejected rather than silently treated as section ends.
 MPFB `name` metadata is also permitted between fit rows without terminating
-the vertex section, matching the runtime parser. Only full-line comments are
-ignored; inline comment tokens follow the runtime parser's strict token rules.
+the vertex section, matching the runtime parser. Only standalone `#` comment
+tokens are ignored; inline comment tokens follow the runtime parser's strict
+token rules.
 
 Run the focused tests:
 
