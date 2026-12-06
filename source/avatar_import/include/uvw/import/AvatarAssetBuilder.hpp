@@ -44,7 +44,8 @@ public:
     void addResource(uvw::asset::ResourceRef resource);
 
     /// Adds an MHCLO garment fit binding after its clothing/body meshes are present.
-    /// If body SkinningData exists, interpolated clothing SkinningData is attached automatically.
+    /// If body SkinningData exists, interpolated clothing SkinningData replaces any
+    /// existing SkinningData for clothingMeshIndex, or is appended for a newly added mesh.
     [[nodiscard]] bool addMhcloClothingBinding(
         std::string_view mhcloText,
         std::uint32_t clothingMeshIndex,
