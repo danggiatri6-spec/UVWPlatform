@@ -211,7 +211,41 @@ is actually the body surface visible through garment gaps or failed Body Mask
 triangles; compare garment-only, body-only and combined captures. Do not change
 the SkinPackage override scope to all materials as a workaround.
 
-## 7. Acceptance report
+## 7. Automated existing-GLB clothing correspondence audit
+
+After the GLB and MHCLO sidecars are exported, run the audit against the exact
+authoritative body OBJ and garment companion OBJ used for source-ID authoring:
+
+    python tools/audit_mpfb2_clothing_binding.py --glb <release/female/body-and-clothing.glb> --body-mesh-index <viewer-body-mesh-index> --clothing-mesh-index <viewer-clothing-mesh-index> --body-source-obj <source/female-body.obj> --garment-source-obj <source/shirt.obj> --mhclo <clothing/shirt.mhclo> --report <release/audits/shirt.json>
+
+The Viewer mesh indices are UVW imported mesh indices: the importer emits one
+runtime MeshData for each importable glTF primitive. The audit maps these
+indices back to glTF mesh/primitive indices and records material assignments.
+Do not assume glTF mesh index and Viewer mesh index are identical when a mesh
+contains multiple primitives or preceding primitives are skipped.
+
+The audit checks:
+- Body topology ID equals the MHCLO `basemesh` token.
+- Body and garment source counts equal their respective raw OBJ `v` record counts.
+- MHCLO fit-record count equals the garment raw OBJ vertex count.
+- Selected body and garment primitives contain complete in-range source-ID
+  accessors and have per-mesh/per-primitive metadata.
+- Selected GLB mesh nodes retain a glTF skin.
+- MHCLO body references and delete_verts stay inside the body source domain.
+- Material indices/names are recorded for the selected body and clothing meshes.
+
+Run the focused tests:
+
+    python tools/test_audit_mpfb2_clothing_binding.py
+
+A PASS is a structural/count-alignment result only. It cannot prove that the
+Blender source-to-mesh transform was correct or that every authored source ID
+points to the intended OBJ position. It also cannot establish visual clothing
+fit, Body Mask behavior, skin appearance or renderer correctness. Those still
+require actual Blender logs and Viewer captures.
+
+## 8. Acceptance report
+
 
 
 Return one report with:
