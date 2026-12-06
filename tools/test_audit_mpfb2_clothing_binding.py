@@ -246,6 +246,15 @@ class ClothingBindingAuditTests(unittest.TestCase):
         report = audit(self.args())
         self.assertEqual(report["mhclo"]["fit_record_count"], 3)
 
+    def test_comments_and_vertexboneweights_metadata_do_not_terminate_fit_section(self):
+        self.mhclo.write_text(
+            "basemesh hm08\\nverts 0\\n0\\n# retained comment\\n"
+            "vertexboneweights_file shirt.mhw\\n1\\n2\\n",
+            encoding="utf-8",
+        )
+        report = audit(self.args())
+        self.assertEqual(report["mhclo"]["fit_record_count"], 3)
+
     def test_delete_verts_without_blank_separator_is_consumed_as_vertices_terminator(self):
         self.mhclo.write_text(
             "basemesh hm08\nverts 0\n0\n1\n2\ndelete_verts\n0 - 2\n",
