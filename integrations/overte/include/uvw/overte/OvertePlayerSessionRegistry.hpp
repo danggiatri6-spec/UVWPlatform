@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <compare>
 #include <cstdint>
 #include <map>
