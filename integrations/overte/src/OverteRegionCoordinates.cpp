@@ -44,19 +44,26 @@ std::optional<glm::vec3> toOverteLocalPosition(
 
 std::optional<world::WorldPosition> fromOverteLocalPosition(
     const glm::vec3& localPosition,
-    const world::WorldPosition& regionOrigin) noexcept {
+    const world::WorldPosition& regionOrigin,
+    double maxDistance) noexcept {
     if (!regionOrigin.isCanonical() ||
         !std::isfinite(localPosition.x) ||
         !std::isfinite(localPosition.y) ||
-        !std::isfinite(localPosition.z)) {
+        !std::isfinite(localPosition.z) ||
+        !std::isfinite(maxDistance) || maxDistance < 0.0) {
+        return std::nullopt;
+    }
+
+    const glm::dvec3 local(
+        static_cast<double>(localPosition.x),
+        static_cast<double>(localPosition.y),
+        static_cast<double>(localPosition.z));
+    if (glm::length(local) > maxDistance) {
         return std::nullopt;
     }
 
     world::WorldPosition result = regionOrigin;
-    if (!result.addDelta(glm::dvec3(
-            static_cast<double>(localPosition.x),
-            static_cast<double>(localPosition.y),
-            static_cast<double>(localPosition.z)))) {
+    if (!result.addDelta(local)) {
         return std::nullopt;
     }
     return result;
