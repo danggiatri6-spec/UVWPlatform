@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from uvw_glb_metadata import (
-    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, validate, read_glb, get_binary, resolve_source_accessor, validate_skin_contract
+    GlbContractError, MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK, inject, inject_per_mesh, validate, read_glb, get_binary, resolve_source_accessor, validate_skin_contract
 )
 
 
@@ -40,7 +40,100 @@ def fixture(path, ids=(0, 1, 2, 0), component=5121, normalized=False, shared_att
                      struct.pack("<II", len(binary), BIN_CHUNK) + binary)
 
 
+def multi_mesh_fixture(path, garment_ids=(0, 1, 2), body_ids=(10, 11, 12)):
+    binary = bytearray()
+    views, accessors, meshes = [], [], []
+    for name, ids in (("Dress", garment_ids), ("Body", body_ids)):
+        while len(binary) % 4:
+            binary.append(0)
+        pos_offset = len(binary)
+        binary.extend(bytes(len(ids) * 12))
+        pos_view = len(views)
+        views.append({"buffer": 0, "byteOffset": pos_offset, "byteLength": len(ids) * 12})
+        pos_accessor = len(accessors)
+        accessors.append({"bufferView": pos_view, "componentType": 5126,
+                          "count": len(ids), "type": "VEC3"})
+        while len(binary) % 4:
+            binary.append(0)
+        source_offset = len(binary)
+        binary.extend(b"".join(struct.pack("<I", value) for value in ids))
+        source_view = len(views)
+        views.append({"buffer": 0, "byteOffset": source_offset, "byteLength": len(ids) * 4})
+        source_accessor = len(accessors)
+        accessors.append({"bufferView": source_view, "componentType": 5125,
+                          "count": len(ids), "type": "SCALAR"})
+        meshes.append({
+            "name": name,
+            "primitives": [{"attributes": {
+                "POSITION": pos_accessor, "_UVW_SOURCE_VERTEX_ID": source_accessor
+            }}],
+        })
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views,
+        "accessors": accessors,
+        "meshes": meshes,
+        "nodes": [{"name": "DressObject", "mesh": 0}, {"name": "BodyObject", "mesh": 1}],
+    }
+    payload = json.dumps(doc, separators=(",", ":")).encode()
+    payload += b" " * ((-len(payload)) % 4)
+    binary.extend(b"\0" * ((-len(binary)) % 4))
+    total = 12 + 8 + len(payload) + 8 + len(binary)
+    path.write_bytes(struct.pack("<III", MAGIC, VERSION, total) +
+                     struct.pack("<II", len(payload), JSON_CHUNK) + payload +
+                     struct.pack("<II", len(binary), BIN_CHUNK) + binary)
+
+
 class ExportMetadataTests(unittest.TestCase):
+    def test_injects_independent_source_topologies_per_mesh(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "multi.glb"
+            multi_mesh_fixture(path)
+            metadata = {
+                "DressObject": {
+                    "topology_id": "female-casualsuit01",
+                    "topology_version": "1.0",
+                    "source_vertex_count": 3,
+                },
+                "Body": {
+                    "topology_id": "hm08",
+                    "topology_version": "8.0",
+                    "source_vertex_count": 20,
+                },
+            }
+            self.assertEqual(inject_per_mesh(path, path, metadata), 2)
+            doc, chunks = read_glb(path)
+            self.assertNotIn("uvwSourceTopology", doc["asset"].get("extras", {}))
+            self.assertEqual(doc["meshes"][0]["extras"]["uvwSourceTopology"], "female-casualsuit01")
+            self.assertEqual(doc["meshes"][0]["extras"]["uvwSourceVertexCount"], 3)
+            self.assertEqual(doc["meshes"][1]["extras"]["uvwSourceTopology"], "hm08")
+            self.assertEqual(doc["meshes"][1]["extras"]["uvwSourceVertexCount"], 20)
+            self.assertEqual(
+                doc["meshes"][1]["primitives"][0]["extras"]["uvwSourceTopologyVersion"], "8.0"
+            )
+
+    def test_per_mesh_injection_rejects_source_id_outside_its_own_domain(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "bad_multi.glb"
+            multi_mesh_fixture(path, garment_ids=(0, 1, 3))
+            metadata = {
+                "Dress": {"topology_id": "dress", "topology_version": "1", "source_vertex_count": 3},
+                "Body": {"topology_id": "body", "topology_version": "1", "source_vertex_count": 20},
+            }
+            with self.assertRaisesRegex(GlbContractError, "Mesh 0 source ID 3"):
+                inject_per_mesh(path, path, metadata)
+
+    def test_per_mesh_injection_requires_metadata_for_every_mesh(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "missing.glb"
+            multi_mesh_fixture(path)
+            metadata = {
+                "Dress": {"topology_id": "dress", "topology_version": "1", "source_vertex_count": 3},
+            }
+            with self.assertRaisesRegex(GlbContractError, "no per-mesh source metadata"):
+                inject_per_mesh(path, path, metadata)
+
     def test_injects_extras_and_roundtrips(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "test.glb"
