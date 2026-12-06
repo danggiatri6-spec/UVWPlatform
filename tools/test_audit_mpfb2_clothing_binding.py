@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from audit_mpfb2_clothing_binding import audit
+from uvw_glb_metadata import MAGIC, VERSION, JSON_CHUNK, BIN_CHUNK
+
+
+def write_glb(path: Path, *, body_topology="hm08", body_count=3, clothing_count=3):
+    binary = bytearray()
+    views, accessors = [], []
+
+    def append(payload, component, kind, count):
+        while len(binary) % 4:
+            binary.append(0)
+        offset = len(binary)
+        binary.extend(payload)
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(payload)})
+        accessors.append({"bufferView": len(views) - 1, "componentType": component,
+                          "count": count, "type": kind})
+        return len(accessors) - 1
+
+    meshes = []
+    for name, topology, source_count in (
+        ("BodyMat", body_topology, body_count),
+        ("Shirt", "shirt-v1", clothing_count),
+    ):
+        position = append(struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0), 5126, "VEC3", 3)
+        source = append(struct.pack("<3H", 0, 1, 2), 5123, "SCALAR", 3)
+        indices = append(struct.pack("<3H", 0, 1, 2), 5123, "SCALAR", 3)
+        contract = {"uvwSourceTopology": topology, "uvwSourceTopologyVersion": "v1",
+                    "uvwSourceVertexCount": source_count}
+        meshes.append({
+            "name": name, "extras": contract,
+            "primitives": [{"attributes": {"POSITION": position, "_UVW_SOURCE_VERTEX_ID": source},
+                            "indices": indices, "material": 0 if name == "BodyMat" else 1,
+                            "extras": contract}],
+        })
+
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views, "accessors": accessors,
+        "materials": [{"name": "BodyMat"}, {"name": "ShirtMat"}],
+        "meshes": meshes,
+        "nodes": [{"name": "BodyMat", "mesh": 0, "skin": 0},
+                  {"name": "Shirt", "mesh": 1, "skin": 0},
+                  {"name": "root"}],
+        "skins": [{"joints": [2], "inverseBindMatrices": 0}],
+    }
+    # The audit does not consume skin accessors; add a valid-looking index slot
+    # only to keep the document shape representative of an exported GLB.
+    while len(binary) % 4:
+        binary.append(0)
+    payload = json.dumps(doc, separators=(",", ":")).encode()
+    payload += b" " * ((-len(payload)) % 4)
+    binary_payload = bytes(binary)
+    total = 12 + 8 + len(payload) + 8 + len(binary_payload)
+    with path.open("wb") as stream:
+        stream.write(struct.pack("<III", MAGIC, VERSION, total))
+        stream.write(struct.pack("<II", len(payload), JSON_CHUNK))
+        stream.write(payload)
+        stream.write(struct.pack("<II", len(binary_payload), BIN_CHUNK))
+        stream.write(binary_payload)
+
+
+class ClothingBindingAuditTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.glb = self.root / "body_clothing.glb"
+        self.body_obj = self.root / "body.obj"
+        self.garment_obj = self.root / "shirt.obj"
+        self.mhclo = self.root / "shirt.mhclo"
+        self.body_obj.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\n", encoding="utf-8")
+        self.garment_obj.write_text("v 0 0 1\nv 1 0 1\nv 0 1 1\n", encoding="utf-8")
+        self.mhclo.write_text("basemesh hm08\nverts 3\n0\n1\n2\n", encoding="utf-8")
+        write_glb(self.glb)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def args(self):
+        return SimpleNamespace(
+            glb=self.glb, body_mesh_index=0, clothing_mesh_index=1,
+            body_source_obj=self.body_obj, garment_source_obj=self.garment_obj,
+            mhclo=self.mhclo,
+        )
+
+    def test_accepts_aligned_body_garment_and_mhclo_domains(self):
+        report = audit(self.args())
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["body"]["raw_source_vertex_count"], 3)
+        self.assertEqual(report["clothing"]["topology"]["topology_id"], "shirt-v1")
+        self.assertEqual(report["mhclo"]["fit_record_count"], 3)
+        self.assertEqual(report["glb_mesh_indices"], {"body": 0, "clothing": 1})
+
+    def test_rejects_body_topology_mismatch(self):
+        write_glb(self.glb, body_topology="other")
+        with self.assertRaisesRegex(ValueError, "does not match MHCLO basemesh"):
+            audit(self.args())
+
+    def test_rejects_body_source_count_mismatch(self):
+        write_glb(self.glb, body_count=4)
+        with self.assertRaisesRegex(ValueError, "body OBJ raw vertex count"):
+            audit(self.args())
+
+    def test_rejects_garment_fit_record_count_mismatch(self):
+        self.mhclo.write_text("basemesh hm08\nverts 3\n0\n1\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "fit record count"):
+            audit(self.args())
+
+    def test_viewer_indices_are_flattened_primitive_indices(self):
+        args = self.args()
+        args.body_mesh_index = 1
+        args.clothing_mesh_index = 0
+        with self.assertRaisesRegex(ValueError, "Body GLB topology ID"):
+            audit(args)
+
+
+if __name__ == "__main__":
+    unittest.main()
