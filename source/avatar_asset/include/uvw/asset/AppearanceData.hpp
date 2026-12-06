@@ -58,6 +58,7 @@ struct ClothingVertexFit {
     // Optional local surface-frame offset for authored fits; MHCLO source offsets are retained separately in object space.
     glm::vec3 surfaceFrameOffset{0.0f, 0.0f, 0.0f};
     bool hasSurfaceFrameOffset = false;
+    // Original MHCLO offset in the imported MakeHuman Y-up object-space basis.
     glm::vec3 mhcloSourceOffset{0.0f};
     bool hasMhcloSourceOffset = false;
 };
