@@ -45,7 +45,7 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             if (bodyDeltas) { p0 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[0]]; p1 += bodyDeltas->positionDeltas[reference.bodyVertexIndices[1]]; }
             const float currentDistance = std::abs(p1[reference.coordinateAxis] - p0[reference.coordinateAxis]);
             const float factor = currentDistance / reference.referenceDistance;
-            if (!std::isfinite(factor) || factor <= 1.0e-8f) return false;
+            if (!std::isfinite(factor) || factor < 0.0f) return false;
             axisScale[reference.coordinateAxis] = factor;
         }
     }
