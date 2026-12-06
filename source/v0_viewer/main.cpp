@@ -478,6 +478,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
     const std::vector<std::string> mhcloPaths = readArguments("--mhclo");
     const std::string clothingRigType = readArgument("--rig-type");
     const std::string bodyMeshIndexText = readArgument("--body-mesh-index");
+    const std::vector<std::string> clothingMeshIndexTexts = readArguments("--clothing-mesh-index");
     const std::vector<std::string> clothingItemIds = readArguments("--clothing-item-id");
     if (invalidCommandLine) return 12;
     if (!skinPackagePath.empty() && glbPath.empty()) return 11;
@@ -565,16 +566,24 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                 if (logFile.is_open()) logFile << "Supply either no --clothing-item-id values or one for every --mhclo.\n";
                 return 8;
             }
-            std::uint32_t bodyMeshIndex = 0;
-            try {
-                std::size_t consumed = 0;
-                const unsigned long parsed = std::stoul(bodyMeshIndexText, &consumed);
-                if (consumed != bodyMeshIndexText.size() ||
-                    parsed > static_cast<unsigned long>(std::numeric_limits<std::uint32_t>::max())) {
-                    throw std::out_of_range("body mesh index");
+            if (!clothingMeshIndexTexts.empty() && clothingMeshIndexTexts.size() != mhcloPaths.size()) {
+                if (logFile.is_open()) logFile << "Supply either no --clothing-mesh-index values or one for every --mhclo.\n";
+                return 8;
+            }
+            const auto parseMeshIndex = [](const std::string& text, std::uint32_t& value) {
+                try {
+                    std::size_t consumed = 0;
+                    const unsigned long parsed = std::stoul(text, &consumed);
+                    if (consumed != text.size() ||
+                        parsed > static_cast<unsigned long>(std::numeric_limits<std::uint32_t>::max())) return false;
+                    value = static_cast<std::uint32_t>(parsed);
+                    return true;
+                } catch (...) {
+                    return false;
                 }
-                bodyMeshIndex = static_cast<std::uint32_t>(parsed);
-            } catch (...) {
+            };
+            std::uint32_t bodyMeshIndex = 0;
+            if (!parseMeshIndex(bodyMeshIndexText, bodyMeshIndex)) {
                 if (logFile.is_open()) logFile << "Invalid --body-mesh-index value.\n";
                 return 8;
             }
@@ -587,17 +596,31 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmdLine, int showCmd) {
                     : clothingItemIds[clothingIndex];
                 std::uint32_t clothingMeshIndex = 0;
                 std::string clothingError;
-                if (!builder.addMhcloClothingAssetFromFiles(
+                bool clothingLoaded = false;
+                if (!clothingMeshIndexTexts.empty()) {
+                    if (!parseMeshIndex(clothingMeshIndexTexts[clothingIndex], clothingMeshIndex)) {
+                        if (logFile.is_open()) logFile << "Invalid --clothing-mesh-index value for item=" << itemId << "\n";
+                        return 8;
+                    }
+                    clothingLoaded = builder.addMhcloClothingBindingFromFiles(
+                        clothingPath, clothingRigType, clothingMeshIndex, bodyMeshIndex,
+                        itemId, &clothingError);
+                } else {
+                    clothingLoaded = builder.addMhcloClothingAssetFromFiles(
                         clothingPath, clothingRigType, bodyMeshIndex, itemId,
-                        &clothingMeshIndex, &clothingError)) {
+                        &clothingMeshIndex, &clothingError);
+                }
+                if (!clothingLoaded) {
                     if (logFile.is_open()) logFile << "MHCLOImportFailed: item=" << itemId << " " << clothingError << "\n";
                     logEvent(logFile, "MHCLOImportFailed");
                     return 8;
                 }
                 if (logFile.is_open()) {
-                    logFile << "MHCLO mesh loaded: item=" << itemId
-                            << " meshIndex=" << clothingMeshIndex
-                            << " bodyMeshIndex=" << bodyMeshIndex << "\n";
+                    logFile << "MHCLO clothing binding loaded: item=" << itemId
+                            << " clothingMeshIndex=" << clothingMeshIndex
+                            << " bodyMeshIndex=" << bodyMeshIndex
+                            << (clothingMeshIndexTexts.empty() ? " (companion OBJ imported)" : " (existing GLB mesh bound)")
+                            << "\n";
                 }
                 logEvent(logFile, "MHCLOClothingLoaded");
             }
