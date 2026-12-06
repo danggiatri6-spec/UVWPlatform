@@ -252,6 +252,8 @@ single-index fit rows, nine-field weighted rows, finite barycentric weights
 summing to one, finite offsets, and strict `delete_verts` range/list syntax.
 Malformed weighted body references and malformed tokens after the first
 `delete_verts` index are rejected rather than silently treated as section ends.
+MPFB `name` metadata is also permitted between fit rows without terminating
+the vertex section, matching the runtime parser.
 
 Run the focused tests:
 
