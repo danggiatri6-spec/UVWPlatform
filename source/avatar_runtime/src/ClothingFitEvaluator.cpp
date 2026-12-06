@@ -86,19 +86,17 @@ bool ClothingFitEvaluator::evaluateClothingMesh(
             !std::isfinite(vf.mhcloSourceOffset.z)) return false;
 
         glm::vec3 dynamicOffset{0.0f};
-        const glm::vec3 baseEdge = bodyMesh.positions[vf.bodyVertexIndices[1]] -
-                                   bodyMesh.positions[vf.bodyVertexIndices[0]];
-        const glm::vec3 baseCross = glm::cross(
-            baseEdge,
-            bodyMesh.positions[vf.bodyVertexIndices[2]] - bodyMesh.positions[vf.bodyVertexIndices[0]]);
-        const float baseEdgeLength = glm::length(baseEdge);
-        const float baseNormalLength = glm::length(baseCross);
         if (vf.hasMhcloSourceOffset) {
             // MPFB2 adds the MHCLO offset directly in object space. Axis references
             // refine its per-component scale when present; otherwise factors stay 1.
             dynamicOffset += vf.mhcloSourceOffset * axisScale;
         } else if (vf.hasSurfaceFrameOffset) {
-            if (baseEdgeLength <= 1e-8f || baseNormalLength <= 1e-8f) return false;
+            const glm::vec3 baseEdge = bodyMesh.positions[vf.bodyVertexIndices[1]] -
+                                       bodyMesh.positions[vf.bodyVertexIndices[0]];
+            const glm::vec3 baseCross = glm::cross(
+                baseEdge,
+                bodyMesh.positions[vf.bodyVertexIndices[2]] - bodyMesh.positions[vf.bodyVertexIndices[0]]);
+            if (glm::length(baseEdge) <= 1e-8f || glm::length(baseCross) <= 1e-8f) return false;
             const glm::vec3 deformedEdge = trianglePositions[1] - trianglePositions[0];
             const glm::vec3 deformedCross = glm::cross(
                 deformedEdge, trianglePositions[2] - trianglePositions[0]);
