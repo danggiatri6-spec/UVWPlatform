@@ -30,7 +30,9 @@ index, weight, offset, and finite-position checks. `RuntimeMeshDeformer::evaluat
 builds position, normal, and tangent streams privately and publishes all three
 only after every vertex has skinned successfully. A failed fit or deformation
 leaves the caller's previous output unchanged, so no partially refitted or
-partially skinned garment is exposed.
+partially skinned garment is exposed. The deformer also rejects non-finite
+morph-adjusted inputs and non-finite post-skinning position/normal/tangent
+streams before publishing any output.
 
 ## Appearance item identity
 
