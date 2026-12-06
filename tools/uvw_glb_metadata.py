@@ -444,6 +444,145 @@ def inject(input_path, output_path, topology_id, topology_version, source_count)
             temporary.unlink()
     return count
 
+
+def inject_per_mesh(input_path, output_path, metadata_by_mesh):
+    """Inject independent source-topology contracts per exported glTF mesh.
+
+    metadata_by_mesh keys may be Blender object names or mesh datablock names.
+    Every exported mesh must resolve to one unambiguous contract. Unlike
+    inject(), this deliberately does not write a global asset.extras topology.
+    """
+    if not isinstance(metadata_by_mesh, dict) or not metadata_by_mesh:
+        raise GlbContractError("Per-mesh source metadata is required")
+    normalized = {}
+    for key, value in metadata_by_mesh.items():
+        if not isinstance(key, str) or not key.strip() or not isinstance(value, dict):
+            raise GlbContractError("Per-mesh metadata keys and values are invalid")
+        topology_id = str(value.get("topology_id", "")).strip()
+        topology_version = str(value.get("topology_version", "")).strip()
+        source_count = value.get("source_vertex_count")
+        if (not topology_id or not topology_version or isinstance(source_count, bool)
+                or not isinstance(source_count, int) or source_count <= 0
+                or source_count > 0x100000000):
+            raise GlbContractError(f"Invalid source-topology contract for mesh alias {key!r}")
+        normalized[key] = {
+            "uvwSourceTopology": topology_id,
+            "uvwSourceTopologyVersion": topology_version,
+            "uvwSourceVertexCount": source_count,
+        }
+
+    doc, chunks = read_glb(input_path)
+    meshes = doc.get("meshes", [])
+    if not meshes:
+        raise GlbContractError("No glTF meshes found")
+    binary = bytearray(get_binary(doc, chunks))
+    max_source_count = max(item["uvwSourceVertexCount"] for item in normalized.values())
+    normalize_float_source_accessors(doc, binary, max_source_count)
+
+    resolved = {}
+    nodes = doc.get("nodes", [])
+    for mesh_index, mesh in enumerate(meshes):
+        aliases = {mesh.get("name", "")}
+        aliases.update(node.get("name", "") for node in nodes
+                       if node.get("mesh") == mesh_index and isinstance(node.get("name", ""), str))
+        keys = {key for key in aliases if key in normalized}
+        if not keys:
+            raise GlbContractError(
+                f"glTF mesh {mesh_index} ({mesh.get('name', '')!r}) has no per-mesh source metadata"
+            )
+        contracts = {tuple(sorted(normalized[key].items())) for key in keys}
+        if len(contracts) != 1:
+            raise GlbContractError(f"Conflicting source metadata aliases for glTF mesh {mesh_index}")
+        contract = dict(next(iter(contracts)))
+        resolved[mesh_index] = contract
+        primitives = mesh.get("primitives", [])
+        if not primitives:
+            raise GlbContractError(f"glTF mesh {mesh_index} has no primitives")
+        for primitive_index, primitive in enumerate(primitives):
+            attrs = primitive.get("attributes", {})
+            if "POSITION" not in attrs or ATTRIBUTE not in attrs:
+                raise GlbContractError(
+                    f"Mesh {mesh_index} primitive {primitive_index} lacks POSITION or {ATTRIBUTE}"
+                )
+            accessors = doc.get("accessors", [])
+            pos_index = int(attrs["POSITION"])
+            if pos_index < 0 or pos_index >= len(accessors):
+                raise GlbContractError("Invalid POSITION accessor")
+            pos = accessors[pos_index]
+            if (pos.get("type") != "VEC3" or pos.get("componentType") != 5126
+                    or pos.get("normalized", False)):
+                raise GlbContractError("POSITION must be a non-normalized FLOAT VEC3 accessor")
+            component, count, stride, start = resolve_source_accessor(
+                doc, binary, int(attrs[ATTRIBUTE]))
+            if count != int(pos.get("count", 0)):
+                raise GlbContractError(
+                    f"Mesh {mesh_index} source-ID count {count} != POSITION count {pos.get('count')}"
+                )
+            source_count = contract["uvwSourceVertexCount"]
+            for vertex in range(count):
+                source_id = struct.unpack_from(FORMAT[component], binary, start + vertex * stride)[0]
+                if source_id >= source_count:
+                    raise GlbContractError(
+                        f"Mesh {mesh_index} source ID {source_id} outside [0, {source_count})"
+                    )
+
+    asset_extras = doc.get("asset", {}).get("extras", {})
+    if any(key in asset_extras for key in (
+            "uvwSourceTopology", "uvwSourceTopologyVersion", "uvwSourceVertexCount")):
+        raise GlbContractError(
+            "Per-mesh source metadata cannot coexist with global asset.extras topology metadata"
+        )
+
+    def apply_extras(owner, contract, label):
+        target = owner.setdefault("extras", {})
+        for key, value in contract.items():
+            if key in target and target[key] != value:
+                raise GlbContractError(
+                    f"Conflicting {key} in {label}: existing={target[key]!r}, requested={value!r}"
+                )
+        target.update(contract)
+
+    for mesh_index, mesh in enumerate(meshes):
+        contract = resolved[mesh_index]
+        apply_extras(mesh, contract, f"mesh[{mesh_index}].extras")
+        for primitive_index, primitive in enumerate(mesh.get("primitives", [])):
+            apply_extras(primitive, contract, f"mesh[{mesh_index}].primitive[{primitive_index}].extras")
+
+    bin_padding = b"\0" * ((-len(binary)) % 4)
+    chunks = [(kind, (bytes(binary) + bin_padding) if kind == BIN_CHUNK else payload)
+              for kind, payload in chunks]
+    payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
+    payload += b" " * ((-len(payload)) % 4)
+    out, seen = bytearray(struct.pack("<III", MAGIC, VERSION, 0)), False
+    for kind, chunk in chunks:
+        if kind == JSON_CHUNK:
+            chunk, seen = payload, True
+        out += struct.pack("<II", len(chunk), kind) + chunk
+    if not seen:
+        raise GlbContractError("JSON chunk missing during per-mesh rewrite")
+    struct.pack_into("<I", out, 8, len(out))
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".uvw-tmp")
+    try:
+        temporary.write_bytes(out)
+        check_doc, check_chunks = read_glb(temporary)
+        check_binary = get_binary(check_doc, check_chunks)
+        if len(check_doc.get("meshes", [])) != len(resolved):
+            raise GlbContractError("glTF mesh count changed during per-mesh rewrite")
+        for mesh_index, contract in resolved.items():
+            mesh = check_doc["meshes"][mesh_index]
+            if mesh.get("extras", {}).get("uvwSourceTopology") != contract["uvwSourceTopology"]:
+                raise GlbContractError("Per-mesh source metadata failed round-trip validation")
+            for primitive in mesh.get("primitives", []):
+                if primitive.get("extras", {}).get("uvwSourceVertexCount") != contract["uvwSourceVertexCount"]:
+                    raise GlbContractError("Per-primitive source metadata failed round-trip validation")
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    return sum(len(mesh.get("primitives", [])) for mesh in meshes)
+
 MORPH_CATEGORIES = {"Body", "Face", "Expression", "Custom", "Muscle"}
 
 def validate_morph_contract(doc, binary):
