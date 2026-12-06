@@ -341,6 +341,16 @@ bool AvatarAssetBuilder::addMhcloClothingBinding(
         return false;
     }
 
+    const auto existingSkinningCount = static_cast<std::size_t>(std::count_if(
+        _asset->skinning.begin(), _asset->skinning.end(),
+        [clothingMeshIndex](const uvw::asset::SkinningData& skinning) {
+            return skinning.meshIndex == clothingMeshIndex;
+        }));
+    if (existingSkinningCount > 1u) {
+        if (errorOut) *errorOut = "MHCLO binding cannot replace ambiguous duplicate SkinningData entries for the clothing mesh.";
+        return false;
+    }
+
     bool hasMhwOverrideLayer = false;
     for (const auto layer : mhwJsonLayers) {
         if (layer.empty()) continue;
@@ -498,6 +508,22 @@ bool AvatarAssetBuilder::addMhcloClothingBindingFromFiles(
     std::string* errorOut) {
     if (!MhwSidecarResolver::isValidRigType(rigType)) {
         if (errorOut) *errorOut = "MHCLO rig type contains invalid path characters.";
+        return false;
+    }
+    if (clothingMeshIndex >= _asset->meshes.size() || bodyMeshIndex >= _asset->meshes.size() ||
+        clothingMeshIndex == bodyMeshIndex) {
+        if (errorOut) *errorOut = "MHCLO existing-mesh binding has invalid clothing/body mesh indices.";
+        return false;
+    }
+    const auto& bodyMesh = _asset->meshes[bodyMeshIndex];
+    if (bodyMesh.sourceTopologyId.empty() || bodyMesh.sourceTopologyVersion.empty() ||
+        bodyMesh.sourceVertexCount == 0 ||
+        bodyMesh.sourceVertexIndices.size() != bodyMesh.vertexCount()) {
+        if (errorOut) {
+            *errorOut = "MHCLO existing-GLB binding requires explicit sourceTopologyId, sourceTopologyVersion, "
+                        "sourceVertexCount, and one _UVW_SOURCE_VERTEX_ID per body render vertex; "
+                        "identity-by-index fallback is not accepted.";
+        }
         return false;
     }
 
