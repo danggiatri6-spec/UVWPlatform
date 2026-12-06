@@ -290,6 +290,11 @@ def audit(args):
     if body_primitive_index not in body_primitives or clothing_primitive_index not in clothing_primitives:
         raise GlbContractError("Selected Viewer primitive does not carry an importable source-ID mapping")
     selected_body_ids = body_primitives[body_primitive_index]["_source_ids"]
+    if (mhclo["delete_vertex_max"] is not None
+            and mhclo["delete_vertex_max"] > max(selected_body_ids)):
+        raise GlbContractError(
+            "MHCLO delete_verts exceeds the maximum source ID represented by the selected Viewer body mesh"
+        )
     unique_triangles, ambiguous_triangles = _body_triangle_source_keys(
         doc, binary, selected_body_primitive, selected_body_ids)
     mapped_body_ids = set(selected_body_ids)
