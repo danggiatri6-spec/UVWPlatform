@@ -218,6 +218,15 @@ class ClothingBindingAuditTests(unittest.TestCase):
         report = audit(self.args())
         self.assertEqual(report["mhclo"]["fit_record_count"], 3)
 
+    def test_rejects_inline_delete_comment_like_runtime_parser(self):
+        self.mhclo.write_text(
+            "basemesh hm08\nverts 3\n0\n1\n2\n"
+            "delete_verts\n0 # inline comment\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "malformed delete_verts list"):
+            audit(self.args())
+
 
 if __name__ == "__main__":
     unittest.main()
