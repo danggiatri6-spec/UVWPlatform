@@ -144,3 +144,10 @@ The V0 preview texture cache key includes the logical resource ID plus URI, SHA-
 ### MHCLO source-triangle lookup complexity
 
 The importer builds a source-topology triangle index once per garment binding. Weighted MHCLO vertex records now resolve their sorted source-vertex triplet through a hash lookup instead of rescanning every body triangle for every garment vertex. Duplicate render triangles that collapse to the same source-topology triplet are marked ambiguous and rejected, preserving the previous fail-closed behavior for seam-split topology. Regression coverage is in `AvatarImportTests.cpp` under `[clothing][mhclo][topology]`.
+
+
+### Morph evaluation cache and garment refit invalidation
+
+`RuntimeMorphState` exposes a monotonic revision that advances when a Morph Target or expression weight actually changes, when weights are reset, and when the state is cleared/reinitialized. `AvatarInstance` keeps an instance-local cache of per-mesh `MeshMorphDeltaBuffer` values keyed by mesh index and this revision. Body meshes shared by multiple clothing fit bindings therefore reuse one evaluated Morph delta buffer for the same avatar state; changing any body or expression weight invalidates all prior entries without mutating the shared `AvatarAsset`.
+
+The cache stores only Morph deltas, never fitted or skinned positions. `ClothingFitEvaluator` continues to reconstruct garment positions from immutable body bind-space positions plus the current body Morph deltas on each fit request. Garment-local Morph deltas are still applied once after fit, and the garment is independently skinned afterward. Returning Morph weights to their defaults therefore reproduces the original fit rather than accumulating prior refit offsets. Cache lifetime follows the owning `AvatarInstance`, including move operations and destruction. The cache is intended for the instance's serialized evaluation/update path; concurrent mutation and evaluation of one `AvatarInstance` is not a supported thread-safety contract.
