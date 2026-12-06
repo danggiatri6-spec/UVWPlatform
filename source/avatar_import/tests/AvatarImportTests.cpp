@@ -1009,6 +1009,8 @@ TEST_CASE("MHW importer rejects invalid vertex indices and weights", "[mhw][clot
         R"({"weights":{"Hips":[[2,1.0]]}})", 1, skeleton, canonical, skin, nullptr, &error));
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
         R"({"weights":{"Hips":[[0,1.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"mhmask-preserve-volume":[[2,0.5]]}})", 1, skeleton, canonical, skin, nullptr, &error));
 }
 
 
