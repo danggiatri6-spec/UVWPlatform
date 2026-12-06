@@ -26,6 +26,33 @@ A `uvw-skin-override-v1` package can be applied at launch. For this MPFB2 previe
 
 The preview resolves local image paths from the package and replaces the corresponding HeadSkin / BodySkin base-color texture for this AvatarInstance only. The shared AvatarAsset remains unchanged.
 
+## Apply MHCLO to clothing already present in the GLB
+
+When the GLB already contains the clothing mesh, bind its companion `.mhclo` file
+to that existing mesh instead of importing the companion OBJ a second time:
+
+```powershell
+.\uvw_v0_viewer.exe --glb "K:\UVW\experiments\makehuman_uv_poc\glb\uvw_female_head_body_mat.glb" --mhclo "K:\path\to\female_casualsuit01.mhclo" --rig-type "default_no_toes" --body-mesh-index 2 --clothing-mesh-index 0
+```
+
+- `--clothing-mesh-index` is optional; provide one value for each `--mhclo` when
+  binding existing GLB meshes. The index refers to the imported GLB mesh order.
+- `--body-mesh-index` identifies the MPFB2 basemesh used by the MHCLO references.
+- When `--clothing-mesh-index` is omitted, the Viewer retains the companion-OBJ
+  workflow: it imports the OBJ named by `obj_file` in the MHCLO and appends it as
+  a new garment mesh.
+- Both paths load adjacent MHW sidecars in MPFB2 precedence order and attach the
+  MHCLO fit plus topology-validated body hidden-face mask to the appearance item.
+- Use the existing-mesh path only when that GLB mesh has the same source vertex
+  identity/topology expected by the MHCLO. A topology or source-vertex mismatch
+  must fail import rather than applying a mask or fit to unrelated geometry.
+
+For the included female preview asset, the validation report identifies
+`Mesh[0]` as `female_casualsuit01` and `Mesh[2]` as the body mesh. This is
+the intended test path for checking whether MHCLO refit prevents the body Morphs
+from protruding through the dress and whether `delete_verts` hides covered body
+triangles.
+
 ## Controls
 
 - Left mouse drag: orbit the avatar.
