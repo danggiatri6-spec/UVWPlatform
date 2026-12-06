@@ -235,6 +235,8 @@ bool MhcloClothingImporter::buildAppearanceEntry(
         return false;
     };
 
+    struct PendingScaleReference { std::uint32_t v0=0; std::uint32_t v1=0; float distance=0.0f; bool present=false; };
+    std::array<PendingScaleReference, 3> pendingScaleReferences{};
     std::string declaredBasemesh;
     std::vector<uvw::asset::ClothingVertexFit> sourceVertexFits;
     std::unordered_set<std::uint32_t> deletedVertices;
@@ -256,6 +258,14 @@ bool MhcloClothingImporter::buildAppearanceEntry(
 
         // MPFB recognizes name even when it appears between vertex records.
         if (words[0] == "name") continue;
+        if (section == ParseSection::None && (words[0] == "x_scale" || words[0] == "y_scale" || words[0] == "z_scale")) {
+            if (words.size() != 4) return fail("MHCLO scale reference requires two vertex indices and a distance.");
+            const std::size_t axis = words[0] == "x_scale" ? 0u : (words[0] == "y_scale" ? 1u : 2u);
+            auto& scale = pendingScaleReferences[axis];
+            if (scale.present || !parseIndex(words[1], scale.v0) || !parseIndex(words[2], scale.v1) || !parseFloat(words[3], scale.distance) || scale.distance <= 1.0e-8f || scale.v0 == scale.v1) return fail("Invalid or duplicate MHCLO axis scale reference.");
+            scale.present = true;
+            continue;
+        }
         if (section == ParseSection::None && words[0] == "basemesh" && words.size() >= 2) {
             declaredBasemesh = words[1];
             const std::string& bodyTopo = !bodyMesh.sourceTopologyId.empty()
@@ -334,6 +344,8 @@ bool MhcloClothingImporter::buildAppearanceEntry(
                     !parseFloat(words[8], rawOffset.z)) {
                     return fail("MHCLO line " + std::to_string(lineNumber) + ": invalid offset vector.");
                 }
+                fit.mhcloSourceOffset = rawOffset;
+                fit.hasMhcloSourceOffset = !isZeroOffset(rawOffset);
                 if (!isZeroOffset(rawOffset)) {
                     if (!encodeSurfaceFrameOffset(bodyMesh, fit.bodyVertexIndices, rawOffset, fit.surfaceFrameOffset)) {
                         return fail("MHCLO line " + std::to_string(lineNumber) + ": cannot encode offset on a degenerate body triangle.");
@@ -415,10 +427,23 @@ bool MhcloClothingImporter::buildAppearanceEntry(
     entry.visible = true;
     entry.meshIndices.push_back(clothingMeshIndex);
 
+    const bool anyScaleReference = std::any_of(pendingScaleReferences.begin(), pendingScaleReferences.end(), [](const auto& v) { return v.present; });
+    const bool allScaleReferences = std::all_of(pendingScaleReferences.begin(), pendingScaleReferences.end(), [](const auto& v) { return v.present; });
+    if (anyScaleReference != allScaleReferences) return fail("MHCLO scaling requires x_scale, y_scale, and z_scale together.");
     uvw::asset::ClothingFitBinding fit;
     fit.clothingMeshIndex = clothingMeshIndex;
     fit.bodyMeshIndex = bodyMeshIndex;
     fit.vertexFits = std::move(vertexFits);
+    if (allScaleReferences) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const auto& source = pendingScaleReferences[axis];
+            auto& target = fit.mhcloScaleReferences[axis];
+            if (!resolveSourceVertex(source.v0, target.bodyVertexIndices[0]) || !resolveSourceVertex(source.v1, target.bodyVertexIndices[1])) return fail("MHCLO scale reference points to an unmapped body vertex.");
+            target.referenceDistance = source.distance;
+            target.coordinateAxis = static_cast<std::uint8_t>(axis);
+        }
+        fit.hasMhcloScaleReferences = true;
+    }
     if (!bodyMesh.sourceTopologyId.empty()) {
         fit.targetSourceTopologyId = bodyMesh.sourceTopologyId;
         fit.targetSourceTopologyVersion = bodyMesh.sourceTopologyVersion;
