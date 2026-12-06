@@ -1881,7 +1881,23 @@ TEST_CASE("MHW overrides expand source vertex weights to UV-split render vertice
     REQUIRE(inf2[0].jointIndex == hips);
     REQUIRE_THAT(inf2[0].weight, WithinAbs(1.0f, 1e-6f));
 
-    // Out-of-range source vertex ID (> max sourceId) must still be rejected.
+    // Without an explicit source domain, an ID beyond the mapped source range is rejected.
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
         R"({"weights":{"Spine":[[3,0.5]]}})", 4, skeleton, canonical, skin, nullptr, &error, sourceVertexIndices));
+
+    // OBJ source vertex 3 exists in the raw v table but is not referenced by a face.
+    // Its MHW assignment is valid and must be ignored rather than treated as out of range.
+    REQUIRE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Spine":[[3,0.5]]}})", 4, skeleton, canonical, skin,
+        nullptr, &error, sourceVertexIndices, 4));
+    REQUIRE(error.empty());
+    REQUIRE(skin.vertexInfluences(0).size() == 2);
+    REQUIRE(skin.vertexInfluences(1).size() == 2);
+    REQUIRE(skin.vertexInfluences(2).size() == 1);
+    REQUIRE(skin.vertexInfluences(3).size() == 2);
+
+    // IDs at or beyond the declared raw OBJ source vertex count remain invalid.
+    REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
+        R"({"weights":{"Spine":[[4,0.5]]}})", 4, skeleton, canonical, skin,
+        nullptr, &error, sourceVertexIndices, 4));
 }
