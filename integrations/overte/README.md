@@ -74,6 +74,18 @@ The inverse conversion adds an Overte local `glm::vec3` back to the authoritativ
 
 Standalone tests cover very large absolute cell coordinates, local conversion, round-trip behavior, out-of-region rejection, float precision budget, and invalid inputs. These tests validate the coordinate boundary only; they do not prove a live Overte host or Region Authority integration.
 
+### Entity identity mapping
+
+Overte's `EntityItemID` derives from `QUuid`; its entity packet reader uses RFC 4122 UUID bytes. UVW now has an explicit, Qt-independent byte mapping:
+
+- `include/uvw/overte/OverteEntityId.hpp`
+- `src/OverteEntityId.cpp`
+- `tests/OverteEntityIdTests.cpp`
+
+`WorldEntityId.high` and `.low` are encoded as two consecutive unsigned 64-bit big-endian words. This is the exact 16-byte sequence passed to/from Overte `QUuid::fromRfc4122()` / `QUuid::toRfc4122()`. The mapping preserves the all-zero null sentinel. Host code must use RFC 4122 byte conversion; do not construct a QUuid by reinterpreting the in-memory layout of the two uint64 values.
+
+The adapter tests cover a known byte vector, null identity, and arbitrary 128-bit round trips. The mapping does not yet provide a persistent ID registry or prove that UVW entities are inserted into a live EntityTree.
+
 ## Current Avatar-to-HFM path
 
 The new adapter is in:
