@@ -19,17 +19,20 @@ The audited files are referenced under the workstation path `K:\UVW\research\ava
 
 ## 3. Current importer capability and blockers
 
-The existing `GlbVrmImporter` is a real, limited GLB/VRM binary importer. Its current code reads GLB JSON/BIN chunks, basic PBR material factors, the first skin's joint list, POSITION/NORMAL/TEXCOORD_0, triangle indices, and JOINTS_0/WEIGHTS_0 into the current AvatarAsset builder. The existing GLB test is a synthetic 15-joint triangle fixture.
+The GLB importer source was audited on the separate integration line `feature/platform-world-runtime-core` at commit `3c2af9545aaeff51a66e876150c7e7847e8aaa33` (importer blob `19ea866531f1440a842cd886c6c1871de92f30b5`). This code is **not present in the C2 PR's own base branch**; the repository currently has separate development lines for skin conversion (PR #14–#16) and the full MPFB2/avatar importer (PR #11–#13). PR #17 is the integration-line follow-up for explicit material semantics.
+
+The audited importer already reads GLB JSON/BIN chunks; PBR material factors and texture references; embedded image bytes from bufferViews and base64 data URIs; external image URIs; primitive POSITION/NORMAL/TANGENT/UV attributes; JOINTS_0/1 and WEIGHTS_0/1; the first skin's inverse-bind matrices; and primitive morph POSITION/NORMAL/TANGENT deltas with target names and UVW morph metadata. It is therefore incorrect to describe image-resource preservation, morph import, or inverse-bind-matrix reading as wholly unimplemented. The current tests are synthetic; they do not prove Ara asset compatibility or image decoding/rendering.
 
 It is **not yet sufficient to accept the Ara 3D Gen assets**:
 
-1. **Images and textures:** the importer does not parse `images`, `textures`, samplers, embedded image bufferViews, or image dimensions, and does not create ResourceRefs for the source texture payloads. The asset model can refer to resources, but there is no end-to-end image decode/upload/render path.
-2. **Morph targets:** the importer does not decode primitive `targets` or preserve `extras.targetNames`; the reported 34 facial/viseme targets would be lost.
-3. **Inverse bind matrices:** the importer does not read `skins[0].inverseBindMatrices`; the AvatarAsset bind pose is built from imported joint transforms. This requires explicit comparison against the source IBM data before accepting skin deformation.
-4. **Material semantics:** imported materials default to `MaterialSemanticRole::Generic`. Material names must not be guessed into skin roles. The C1 fail-closed runtime contract requires explicit `HeadSkin` and `BodySkin` roles before skin overrides are permitted.
-5. **Accessor validation:** the current accessor reader does not fully enforce glTF accessor component/type contracts before reading vertex attributes. It must be hardened against unsupported component types, sparse accessors, invalid stride/alignment, and malformed data before production asset ingestion.
-6. **Scene transforms and hierarchy:** the current joint extraction uses skin-joint nodes and their direct parent relation only. Non-joint helper ancestors and mesh-node transforms need explicit coverage; source rest-pose/model-space equivalence must be demonstrated, not inferred from matching joint names.
-7. **Production texture output:** the current importer does not perform the planned Head/Body texture split, de-lighting, UV repacking, or texture baking.
+1. **Image resource pipeline:** image payloads and material texture references are preserved, but image bytes are not decoded to inspect dimensions, channel format, color profile, alpha, or actual pixel content. Sampler state is not fully represented. There is no end-to-end image decode, GPU upload, or rendered-material acceptance.
+2. **Morph acceptance:** primitive `targets` are decoded for POSITION/NORMAL/TANGENT and `extras.targetNames` plus UVW morph metadata/default weights are supported. However, the reported 34 facial/viseme targets have not been independently counted or verified on the actual Ara files, nor checked against the UVW facial control contract.
+3. **Inverse-bind validation:** the importer reads the first skin's FLOAT MAT4 inverse-bind accessor and maps matrices into UVW joint order when the counts and mapping are complete. Invalid/missing data can leave this optional array empty; no source-vs-runtime bind-pose equivalence test has been run on Ara assets.
+4. **Material semantics:** the audited importer version infers semantic roles from material names (for example, `HeadMat` / `BodyMat`). This is not a trusted source of skin identity and conflicts with the fail-closed policy. PR #17 replaces name inference with explicit `material.extras.uvwSemanticRole`; until that change is integrated and CI-verified, untrusted names must not authorize skin overrides.
+5. **Accessor validation:** the reader performs basic bufferView/accessor range, count, element-size, and stride bounds checks, but does not implement sparse accessors or the complete glTF component/type/alignment/stride validation matrix. Several unsupported optional attributes are skipped rather than consistently causing a hard import failure. Production input needs strict fail-closed validation.
+6. **Skeleton and scene hierarchy:** the audited importer reads only the first skin. It builds the deform skeleton from skin-joint nodes and links a joint to its parent only when that parent is also in the skin's joint list; non-joint helper ancestors are not preserved in this importer path. Mesh-node and ancestor transforms are rejected unless identity, and multiple node instances of one mesh are rejected. Rest-pose/model-space equivalence still requires explicit evidence.
+7. **Skin-weight safety:** invalid or unresolved influences are currently skipped, and a vertex with no usable influences receives a joint-0 fallback. That behavior is not acceptable as a silent production acceptance path; malformed/incomplete weights must be diagnosed and rejected or explicitly reported under a documented static/unskinned policy.
+8. **Production texture output:** the importer does not perform the planned Head/Body texture split, de-lighting, UV repacking, or texture baking.
 
 Until these gaps are addressed, a successful `ImportResult` from the current importer is not a complete Ara asset acceptance result.
 
@@ -79,7 +82,10 @@ Implement and test, in separate reviewable increments:
 - Actual female GLB import: **NOT RUN — binary not present in inspected repository branch**.
 - Actual male GLB import: **NOT RUN — binary not present in inspected repository branch**.
 - Texture decode and 2K Head/Body output: **NOT IMPLEMENTED / NOT VERIFIED**.
-- Morph and inverse-bind preservation by current GLB importer: **NOT IMPLEMENTED**.
+- Image resource payload/reference preservation: **IMPLEMENTED IN THE SEPARATE IMPORTER BRANCH; image decoding/dimension inspection/rendering NOT IMPLEMENTED**.
+- Morph delta and inverse-bind parsing: **IMPLEMENTED IN THE SEPARATE IMPORTER BRANCH; actual Ara asset correctness NOT VERIFIED**.
+- Explicit material semantics: **IN PROGRESS IN PR #17; not yet integrated or CI-verified**.
+- Accessor strictness, helper-joint hierarchy, and fail-closed skin-weight validation: **REMAINING IMPORTER GAPS**.
 - UVW runtime visual acceptance: **NOT RUN**.
 - C1 skin semantic guard: Ubuntu Debug and Release CI passed in run [47742401431](https://github.com/danggiatri6-spec/uvw/actions/runs/47742401431); this validates the C1 code/tests only and does not change the real-asset status.
 
