@@ -47,11 +47,11 @@ TEST_CASE("Surface mapper finds nearest source triangles and normalized barycent
 
     for (const auto& sample : report.samples) {
         REQUIRE(sample.mapped);
-        REQUIRE(sample.distance == Approx(0.01f).margin(1.0e-5f));
+        REQUIRE(std::abs(sample.distance - 0.01f) < 1.0e-5f);
         const float sum = sample.sourceBarycentric.x +
                           sample.sourceBarycentric.y +
                           sample.sourceBarycentric.z;
-        REQUIRE(sum == Approx(1.0f).margin(1.0e-5f));
+        REQUIRE(std::abs(sum - 1.0f) < 1.0e-5f);
         REQUIRE(sample.confidence >= 0.0f);
         REQUIRE(sample.confidence <= 1.0f);
     }
