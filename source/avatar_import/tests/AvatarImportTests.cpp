@@ -428,7 +428,7 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
     pushU32(0x004e4942u);
     glb.insert(glb.end(), bin.begin(), bin.end());
 
-    GlbVrmImporter importer(AvatarSourceFormat::Glb);
+    GlbVrmImporter importer(AvatarSourceFormat::GltfBinary);
     const ImportResult result = importer.importFromBytes(glb);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
@@ -439,9 +439,9 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
     REQUIRE(morph.name == "body.raise");
     REQUIRE(morph.meshIndex == 0);
     REQUIRE(morph.category == uvw::asset::MorphCategory::Custom);
-    REQUIRE(morph.defaultWeight == Catch::Approx(0.65f));
+    REQUIRE_THAT(morph.defaultWeight, WithinAbs(0.65f, 1e-6f));
     REQUIRE(morph.positionDeltas.size() == 3);
-    REQUIRE(morph.positionDeltas[0].z == Catch::Approx(0.25f));
-    REQUIRE(morph.positionDeltas[1].z == Catch::Approx(0.5f));
-    REQUIRE(morph.positionDeltas[2].z == Catch::Approx(0.75f));
+    REQUIRE_THAT(morph.positionDeltas[0].z, WithinAbs(0.25f, 1e-6f));
+    REQUIRE_THAT(morph.positionDeltas[1].z, WithinAbs(0.5f, 1e-6f));
+    REQUIRE_THAT(morph.positionDeltas[2].z, WithinAbs(0.75f, 1e-6f));
 }
