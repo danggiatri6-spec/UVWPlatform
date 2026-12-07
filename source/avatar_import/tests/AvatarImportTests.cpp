@@ -382,8 +382,8 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
       "images": [{"bufferView": 8, "mimeType": "image/png"}, {"uri": "data:image/png;base64,iVBORw0KGgo="}],
       "textures": [{"source": 0}, {"source": 1}],
       "materials": [
-        {"name": "BodyMat", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}},
-        {"name": "HeadMat"},
+        {"name": "BodyMat", "extras": {"uvwSemanticRole": "BodySkin"}, "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1], "baseColorTexture": {"index": 1, "texCoord": 2}}, "normalTexture": {"index": 0}},
+        {"name": "HeadMat", "extras": {"uvwSemanticRole": "HeadSkin"}},
         {"name": "MPFB_Female_Base.female_casualsuit01"}
       ],
       "meshes": [{"name": "Body", "weights": [0.25], "extras": {"targetNames": ["TestSmile"]}, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 12, "TANGENT": 13, "JOINTS_0": 2, "WEIGHTS_0": 3, "JOINTS_1": 8, "WEIGHTS_1": 9, "TEXCOORD_1": 11, "TEXCOORD_2": 4}, "targets": [{"POSITION": 5, "NORMAL": 6, "TANGENT": 7}], "indices": 1, "material": 0}]}],
@@ -555,7 +555,8 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->resources[1].embeddedData.size() == sizeof(pngBytes));
     REQUIRE(res.asset->materials[0].semanticRole == MaterialSemanticRole::BodySkin);
     REQUIRE(res.asset->materials[1].semanticRole == MaterialSemanticRole::HeadSkin);
-    REQUIRE(res.asset->materials[2].semanticRole == MaterialSemanticRole::Clothing);
+    // A familiar clothing/material name is not a trusted semantic declaration.
+    REQUIRE(res.asset->materials[2].semanticRole == MaterialSemanticRole::Generic);
     REQUIRE(res.asset->materials[0].baseColorTexture.resourceId == res.asset->resources[1].resourceId);
     REQUIRE(res.asset->materials[0].baseColorTexture.texCoordSet == 2);
     REQUIRE(res.asset->materials[0].normalTexture.resourceId == res.asset->resources[0].resourceId);
