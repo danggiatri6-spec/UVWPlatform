@@ -14,6 +14,7 @@ add_library(uvw_avatar_asset STATIC
     src/UvTriangleRasterizer.cpp
     src/SurfaceMapper.cpp
     src/BaseColorBaker.cpp
+    src/SkinUvProfile.cpp
     src/AvatarAssetValidator.cpp
 )
 
@@ -87,4 +88,15 @@ if(UVW_AVATAR_ASSET_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_base_color_baker_tests COMMAND uvw_base_color_baker_tests)
+
+    add_executable(uvw_skin_uv_profile_tests tests/SkinUvProfileTests.cpp)
+    target_link_libraries(uvw_skin_uv_profile_tests PRIVATE uvw::avatar_asset Catch2::Catch2WithMain)
+    target_compile_features(uvw_skin_uv_profile_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_skin_uv_profile_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_skin_uv_profile_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME uvw_skin_uv_profile_tests COMMAND uvw_skin_uv_profile_tests)
 endif()
