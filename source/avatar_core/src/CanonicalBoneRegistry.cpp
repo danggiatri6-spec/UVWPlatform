@@ -1,5 +1,7 @@
 #include "uvw/avatar/CanonicalBoneRegistry.hpp"
 
+#include <algorithm>
+#include <array>
 #include <unordered_set>
 
 namespace uvw::avatar {
@@ -96,8 +98,27 @@ RigCapabilities CanonicalRigBinding::computeCapabilities() const noexcept {
     caps.hasNeck = hasBone(CanonicalBones::Neck);
     caps.hasShoulders = hasBone(CanonicalBones::LeftShoulder) && hasBone(CanonicalBones::RightShoulder);
     caps.hasToes = hasBone(CanonicalBones::LeftToes) && hasBone(CanonicalBones::RightToes);
-    caps.hasLeftFingers = hasBone(CanonicalBones::LeftIndexProximal);
-    caps.hasRightFingers = hasBone(CanonicalBones::RightIndexProximal);
+    // A side advertises full finger capability only when all 15 standard
+    // finger joints (five digits × three segments) are bound.
+    constexpr std::array<BoneID, 15> leftFingerBones{
+        CanonicalBones::LeftThumbProximal, CanonicalBones::LeftThumbIntermediate, CanonicalBones::LeftThumbDistal,
+        CanonicalBones::LeftIndexProximal, CanonicalBones::LeftIndexIntermediate, CanonicalBones::LeftIndexDistal,
+        CanonicalBones::LeftMiddleProximal, CanonicalBones::LeftMiddleIntermediate, CanonicalBones::LeftMiddleDistal,
+        CanonicalBones::LeftRingProximal, CanonicalBones::LeftRingIntermediate, CanonicalBones::LeftRingDistal,
+        CanonicalBones::LeftLittleProximal, CanonicalBones::LeftLittleIntermediate, CanonicalBones::LeftLittleDistal
+    };
+    constexpr std::array<BoneID, 15> rightFingerBones{
+        CanonicalBones::RightThumbProximal, CanonicalBones::RightThumbIntermediate, CanonicalBones::RightThumbDistal,
+        CanonicalBones::RightIndexProximal, CanonicalBones::RightIndexIntermediate, CanonicalBones::RightIndexDistal,
+        CanonicalBones::RightMiddleProximal, CanonicalBones::RightMiddleIntermediate, CanonicalBones::RightMiddleDistal,
+        CanonicalBones::RightRingProximal, CanonicalBones::RightRingIntermediate, CanonicalBones::RightRingDistal,
+        CanonicalBones::RightLittleProximal, CanonicalBones::RightLittleIntermediate, CanonicalBones::RightLittleDistal
+    };
+    const auto hasCompleteFingerSet = [this](const auto& bones) noexcept {
+        return std::all_of(bones.begin(), bones.end(), [this](BoneID id) { return hasBone(id); });
+    };
+    caps.hasLeftFingers = hasCompleteFingerSet(leftFingerBones);
+    caps.hasRightFingers = hasCompleteFingerSet(rightFingerBones);
     caps.hasEyes = hasBone(CanonicalBones::LeftEye) && hasBone(CanonicalBones::RightEye);
     caps.hasJaw = hasBone(CanonicalBones::Jaw);
     caps.hasTwistBones = hasBone(CanonicalBones::LeftUpperArmTwist) &&
