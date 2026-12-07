@@ -507,6 +507,17 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         foundInstanceDiagnostic = foundInstanceDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-02";
     REQUIRE(foundInstanceDiagnostic);
 
+    const auto invalidSemanticJson = replaceOnce(
+        json, "\"uvwSemanticRole\": \"BodySkin\"",
+        "\"uvwSemanticRole\": \"BadRole_\"");
+    REQUIRE_FALSE(invalidSemanticJson.empty());
+    const ImportResult invalidSemantic = importer.importFromBytes(buildGlbForJson(invalidSemanticJson));
+    REQUIRE_FALSE(invalidSemantic.success);
+    bool foundSemanticDiagnostic = false;
+    for (const auto& diagnostic : invalidSemantic.diagnostics)
+        foundSemanticDiagnostic = foundSemanticDiagnostic || diagnostic.code == "GLB-MATERIAL-SEMANTIC-01";
+    REQUIRE(foundSemanticDiagnostic);
+
     REQUIRE(res.asset != nullptr);
     REQUIRE(res.asset->origin == uvw::asset::AvatarOrigin::ImportedExternal);
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
