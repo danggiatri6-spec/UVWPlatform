@@ -89,8 +89,12 @@ struct LinearRgba {
 
 bool Rgba8Image::isValid() const noexcept {
     if (width == 0U || height == 0U) return false;
-    const std::uint64_t required =
-        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4ULL;
+    if (colorEncoding != ImageColorEncoding::SRgb &&
+        colorEncoding != ImageColorEncoding::Linear) return false;
+    const std::uint64_t texelCount =
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
+    if (texelCount > std::numeric_limits<std::uint64_t>::max() / 4ULL) return false;
+    const std::uint64_t required = texelCount * 4ULL;
     return required == pixels.size();
 }
 
