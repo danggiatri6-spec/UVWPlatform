@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -264,6 +265,33 @@ float readFloat(const std::uint8_t* p) noexcept {
     return v;
 }
 
+
+bool readMorphVec3Accessor(
+    const JsonNode& root,
+    std::span<const std::uint8_t> bin,
+    const JsonNode* accessorNode,
+    std::size_t expectedCount,
+    std::vector<glm::vec3>& out) {
+    if (!accessorNode || !accessorNode->isNumber()) return false;
+    const auto slice = resolveAccessor(root, bin, accessorNode->asInt(-1));
+    if (!slice || slice->type != "VEC3" || slice->componentType != 5126 ||
+        slice->count != expectedCount || slice->stride < sizeof(float) * 3) {
+        return false;
+    }
+
+    out.resize(expectedCount);
+    for (std::size_t i = 0; i < expectedCount; ++i) {
+        const auto* p = slice->ptr + i * slice->stride;
+        const glm::vec3 delta{readFloat(p), readFloat(p + 4), readFloat(p + 8)};
+        if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z)) {
+            out.clear();
+            return false;
+        }
+        out[i] = delta;
+    }
+    return true;
+}
+
 std::string toLowerAscii(std::string_view s) {
     std::string out(s);
     for (char& c : out) {
@@ -326,6 +354,22 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
     if (jsonChunk.empty() || !MiniJsonParser(jsonChunk).parse(root) || !root.isObject()) {
         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-JSON-01", "Failed to parse GLB JSON chunk."});
         return fail;
+    }
+
+    // Node-level morph weights override mesh defaults in glTF. This importer
+    // currently has no per-mesh-instance morph state, so reject rather than silently
+    // flattening distinct instance weights into shared AvatarAsset defaults.
+    if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
+        for (const auto& node : std::get<JsonArray>(nodes->data)) {
+            if (node.get("weights")) {
+                fail.diagnostics.push_back(ImportDiagnostic{
+                    DiagnosticSeverity::Error,
+                    "GLB-MORPH-09",
+                    "Node-level morph weights are valid glTF instance state but are not yet representable by this importer."
+                });
+                return fail;
+            }
+        }
     }
 
     const bool isVrm = root.get("extensions") &&
@@ -502,6 +546,103 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
 
                 const auto matIdx = static_cast<std::uint32_t>(prim.get("material") ? prim.get("material")->asInt(0) : 0);
                 meshData.submeshes.push_back(uvw::asset::SubmeshRange{0, static_cast<std::uint32_t>(meshData.indices.size()), matIdx});
+
+                // glTF morph targets are primitive-local and use the primitive's vertex order.
+                if (const auto* targetsNode = prim.get("targets")) {
+                    if (!targetsNode->isArray()) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-01", "Primitive morph targets must be an array."});
+                        return fail;
+                    }
+                    const auto& targets = std::get<JsonArray>(targetsNode->data);
+                    const JsonArray* targetNames = nullptr;
+                    if (const auto* extras = m.get("extras"); extras && extras->isObject()) {
+                        if (const auto* names = extras->get("targetNames"); names && names->isArray()) {
+                            targetNames = &std::get<JsonArray>(names->data);
+                        }
+                    }
+                    const JsonArray* defaultWeights = nullptr;
+                    if (const auto* weights = m.get("weights")) {
+                        if (!weights->isArray()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-02", "Mesh default weights must be an array."});
+                            return fail;
+                        }
+                        defaultWeights = &std::get<JsonArray>(weights->data);
+                    }
+                    if (defaultWeights && defaultWeights->size() != targets.size()) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-02", "Mesh default weights count does not match morph target count."});
+                        return fail;
+                    }
+
+                    for (std::size_t targetIndex = 0; targetIndex < targets.size(); ++targetIndex) {
+                        const auto& targetNode = targets[targetIndex];
+                        if (!targetNode.isObject()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-03", "Morph target entry must be an object."});
+                            return fail;
+                        }
+                        const auto& targetAttributes = std::get<JsonObject>(targetNode.data);
+                        if (targetAttributes.empty()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-08", "Morph target object must contain at least one supported attribute."});
+                            return fail;
+                        }
+                        for (const auto& [semantic, accessor] : targetAttributes) {
+                            (void)accessor;
+                            if (semantic != "POSITION" && semantic != "NORMAL" && semantic != "TANGENT") {
+                                fail.diagnostics.push_back(ImportDiagnostic{
+                                    DiagnosticSeverity::Error,
+                                    "GLB-MORPH-08",
+                                    "Morph target attribute '" + semantic + "' is not supported by MorphTargetData; refusing to drop it silently."
+                                });
+                                return fail;
+                            }
+                        }
+
+                        uvw::asset::MorphTargetData morph;
+                        morph.meshIndex = meshCounter;
+                        morph.category = uvw::asset::MorphCategory::Custom;
+                        morph.morphId = "gltf.mesh" + std::to_string(meshCounter) +
+                            ".target" + std::to_string(targetIndex);
+                        if (targetNames && targetIndex < targetNames->size()) {
+                            morph.name = (*targetNames)[targetIndex].asString();
+                        }
+                        if (morph.name.empty()) morph.name = "MorphTarget_" + std::to_string(targetIndex);
+                        // glTF defines morph weights as unrestricted finite JSON numbers;
+                        // unlike logical expression channels, they are not limited to [0, 1].
+                        morph.minWeight = std::numeric_limits<float>::lowest();
+                        morph.maxWeight = std::numeric_limits<float>::max();
+                        if (defaultWeights && !(*defaultWeights)[targetIndex].isNumber()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-04", "Morph target default weight must be a number."});
+                            return fail;
+                        }
+                        morph.defaultWeight = defaultWeights
+                            ? static_cast<float>((*defaultWeights)[targetIndex].asNumber())
+                            : 0.0f;
+                        if (!std::isfinite(morph.defaultWeight)) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-04", "Morph target default weight must be representable as a finite float."});
+                            return fail;
+                        }
+
+                        morph.positionDeltas.assign(posSlice->count, glm::vec3(0.0f));
+                        if (const auto* positionNode = targetNode.get("POSITION")) {
+                            if (!readMorphVec3Accessor(root, binChunk, positionNode, posSlice->count, morph.positionDeltas)) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-05", "Morph POSITION accessor is invalid or unsupported; expected dense FLOAT VEC3 data matching the base mesh vertex count."});
+                                return fail;
+                            }
+                        }
+                        if (const auto* normalNode = targetNode.get("NORMAL")) {
+                            if (!readMorphVec3Accessor(root, binChunk, normalNode, posSlice->count, morph.normalDeltas)) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-06", "Morph NORMAL accessor is invalid or unsupported; expected dense FLOAT VEC3 data matching the base mesh vertex count."});
+                                return fail;
+                            }
+                        }
+                        if (const auto* tangentNode = targetNode.get("TANGENT")) {
+                            if (!readMorphVec3Accessor(root, binChunk, tangentNode, posSlice->count, morph.tangentDeltas)) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-07", "Morph TANGENT accessor is invalid or unsupported; expected dense FLOAT VEC3 data matching the base mesh vertex count."});
+                                return fail;
+                            }
+                        }
+                        builder.addMorphTarget(std::move(morph));
+                    }
+                }
 
                 // Skinning (JOINTS_0 + WEIGHTS_0)
                 if (!skinJointNodes.empty()) {
