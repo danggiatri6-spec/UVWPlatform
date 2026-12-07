@@ -95,3 +95,36 @@ TEST_CASE("BaseColor baker rejects invalid source images and mapping coordinates
     REQUIRE_FALSE(BaseColorBaker::bake(sourceMesh, validImage, invalidMapping,
         BaseColorBakeOptions{4, 4, true}).valid);
 }
+
+TEST_CASE("BaseColor baker respects bottom-left UV and top-left image origins", "[avatar][bake]") {
+    const auto sourceMesh = makePlane();
+    Rgba8Image sourceImage;
+    sourceImage.width = 2;
+    sourceImage.height = 2;
+    sourceImage.colorEncoding = ImageColorEncoding::Linear;
+    // Top row: red, green. Bottom row: blue, white.
+    sourceImage.pixels = {
+        255, 0, 0, 255, 0, 255, 0, 255,
+        0, 0, 255, 255, 255, 255, 255, 255
+    };
+
+    SurfaceMappingReport mapping;
+    mapping.valid = true;
+    mapping.complete = true;
+    SurfaceMappingSample sample;
+    sample.targetX = 0;
+    sample.targetY = 0;
+    sample.sourceTriangleIndex = 0;
+    sample.sourceBarycentric = {1.0f, 0.0f, 0.0f};
+    sample.mapped = true;
+    mapping.samples.push_back(sample);
+
+    const auto baked = BaseColorBaker::bake(
+        sourceMesh, sourceImage, mapping, BaseColorBakeOptions{1, 1, true});
+    REQUIRE(baked.valid);
+    REQUIRE(baked.complete);
+    REQUIRE(baked.image.pixels[0] == 0U);
+    REQUIRE(baked.image.pixels[1] == 0U);
+    REQUIRE(baked.image.pixels[2] == 255U);
+    REQUIRE(baked.image.pixels[3] == 255U);
+}
