@@ -29,6 +29,7 @@ SkinSourceUvDescriptor makeMatchingSource(const SkinUvProfile& target) {
     SkinSourceUvDescriptor source;
     source.sourceProfileId = target.profileId;
     source.sourceProfileVersion = target.version;
+    source.bodyVariant = target.bodyVariant;
     source.uvSetIndex = target.uvSetIndex;
     source.coordinateOrigin = target.coordinateOrigin;
     source.layoutFingerprint = target.layoutFingerprint;
@@ -57,7 +58,23 @@ TEST_CASE("Skin UV profile rejects missing identity, unsupported UV set, and dup
     REQUIRE(result.errors.size() >= 3);
 }
 
-TEST_CASE("Exact versioned UV profile is directly compatible", "[skin][uv-compatibility]") {
+TEST_CASE("Skin UV profile rejects invalid Head and Body region assignments", "[skin][uv-profile]") {
+    auto profile = makeTargetProfile();
+    profile.regions.front().zone = SkinZone::Body;
+    profile.regions[2].zone = SkinZone::Head;
+
+    const auto result = SkinUvCompatibilityClassifier::validateProfile(profile);
+    REQUIRE_FALSE(result.valid);
+}
+
+TEST_CASE("Neck zone remains profile-defined to support explicit neck seam policy", "[skin][uv-profile]") {
+    auto profile = makeTargetProfile();
+    profile.regions[1].zone = SkinZone::Head;
+
+    REQUIRE(SkinUvCompatibilityClassifier::validateProfile(profile).valid);
+}
+
+TEST_CASE("Exact versioned UV profile and body variant are directly compatible", "[skin][uv-compatibility]") {
     const auto target = makeTargetProfile();
     const auto source = makeMatchingSource(target);
 
@@ -83,6 +100,19 @@ TEST_CASE("Different UV layout requires validated surface correspondence", "[ski
         const auto result = SkinUvCompatibilityClassifier::classify(source, target);
         REQUIRE(result.result == SkinUvCompatibility::ReprojectionRequired);
     }
+}
+
+TEST_CASE("Different body variant cannot use direct UV reuse", "[skin][uv-compatibility]") {
+    const auto target = makeTargetProfile();
+    auto source = makeMatchingSource(target);
+    source.bodyVariant = SkinBodyVariant::Male;
+
+    REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
+            SkinUvCompatibility::Unsupported);
+
+    source.surfaceCorrespondenceValidated = true;
+    REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
+            SkinUvCompatibility::ReprojectionRequired);
 }
 
 TEST_CASE("Missing required semantic region is rejected even when correspondence is claimed", "[skin][uv-compatibility]") {
