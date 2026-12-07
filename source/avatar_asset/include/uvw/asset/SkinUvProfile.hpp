@@ -76,6 +76,7 @@ struct SkinUvProfileValidationReport {
 struct SkinSourceUvDescriptor {
     std::string sourceProfileId;
     std::string sourceProfileVersion;
+    SkinBodyVariant bodyVariant = SkinBodyVariant::Unspecified;
     std::uint32_t uvSetIndex = 0;
     SkinUvCoordinateOrigin coordinateOrigin = SkinUvCoordinateOrigin::BottomLeft;
     std::string layoutFingerprint;
