@@ -779,3 +779,28 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->normalTexture->uri == "imported/my_head_nrm.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "imported/my_body.png");
 }
+
+
+TEST_CASE("21. SkinPackage application is atomic when a requested zone is unsupported", "[runtime][skin_package][atomic]") {
+    auto bodyAsset = makeSharedTestAsset();
+    bodyAsset->nativeManifest.topologyStandard = "test-topology-v1";
+    bodyAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    // Deliberately omit a BodySkin material slot.
+
+    AvatarInstance inst = AvatarInstance::create(bodyAsset);
+    REQUIRE(inst.isReady());
+
+    SkinPackageManifest package;
+    package.format = "uvw-skin-override-v1";
+    package.layout = "two-part";
+    package.skinId = "atomic_skin_test";
+    package.targetTopology = "test-topology-v1";
+    package.headSkin = SkinZoneSpec{"skins/head.png", "", "", "", "", ""};
+    package.bodySkin = SkinZoneSpec{"skins/body.png", "", "", "", "", ""};
+
+    std::string err;
+    REQUIRE_FALSE(applySkinPackage(package, inst, &err));
+    REQUIRE_FALSE(err.empty());
+    // The supported HeadSkin zone must not be partially applied when BodySkin is unavailable.
+    REQUIRE(inst.appearanceState().skinOverrides().empty());
+}
