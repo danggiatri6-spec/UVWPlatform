@@ -440,6 +440,11 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
     REQUIRE(morph.meshIndex == 0);
     REQUIRE(morph.category == uvw::asset::MorphCategory::Custom);
     REQUIRE_THAT(morph.defaultWeight, WithinAbs(1.75f, 1e-6f));
+    REQUIRE(morph.minWeight < 0.0f);
+    REQUIRE(morph.maxWeight > 1.75f);
+    RuntimeMorphState instanceMorphState;
+    instanceMorphState.initialize(*result.asset);
+    REQUIRE_THAT(instanceMorphState.morphWeight(morph.morphId).value_or(0.0f), WithinAbs(1.75f, 1e-6f));
     REQUIRE(morph.positionDeltas.size() == 3);
     REQUIRE_THAT(morph.positionDeltas[0].z, WithinAbs(0.25f, 1e-6f));
     REQUIRE_THAT(morph.positionDeltas[1].z, WithinAbs(0.5f, 1e-6f));
