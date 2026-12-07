@@ -225,7 +225,10 @@ TEST_CASE("8-10. BindPose initialization, ReferencePose isolation, and missing E
 }
 
 TEST_CASE("11-12. AvatarInstance move resets source ID and supports independent external Head/Body Skin Override", "[runtime][skin_override]") {
-    const std::shared_ptr<const AvatarAsset> sharedAsset = makeSharedTestAsset();
+    auto mutableAsset = makeSharedTestAsset();
+    mutableAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    mutableAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    const std::shared_ptr<const AvatarAsset> sharedAsset = mutableAsset;
 
     AvatarInstance instA = AvatarInstance::create(sharedAsset);
     AvatarInstance instB = AvatarInstance::create(sharedAsset);
@@ -471,6 +474,26 @@ TEST_CASE("15. RuntimeMorphEvaluator capability gating and MaterialSemanticRole 
     RuntimeSkinOverride teethOv = headOv;
     teethOv.targetMaterialIndex = 1;
     REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(teethOv, *asset));
+
+    // Generic is not a fallback skin role: missing importer metadata must fail closed.
+    auto unclassifiedAsset = makeSharedTestAsset();
+    unclassifiedAsset->materials[0].semanticRole = MaterialSemanticRole::Generic;
+    AvatarInstance unclassifiedInst = AvatarInstance::create(unclassifiedAsset);
+    REQUIRE(unclassifiedInst.isReady());
+    REQUIRE_FALSE(unclassifiedInst.appearanceState().setSkinOverride(headOv, *unclassifiedAsset));
+
+    // HeadSkin and BodySkin are zone-specific and cannot be interchanged.
+    auto zoneAsset = makeSharedTestAsset();
+    zoneAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    zoneAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    AvatarInstance zoneInst = AvatarInstance::create(zoneAsset);
+    REQUIRE(zoneInst.isReady());
+    RuntimeSkinOverride wrongHeadTarget = headOv;
+    wrongHeadTarget.targetMaterialIndex = 1;
+    REQUIRE_FALSE(zoneInst.appearanceState().setSkinOverride(wrongHeadTarget, *zoneAsset));
+    RuntimeSkinOverride wrongBodyZone = headOv;
+    wrongBodyZone.zone = SkinZone::Body;
+    REQUIRE_FALSE(zoneInst.appearanceState().setSkinOverride(wrongBodyZone, *zoneAsset));
 
     // ImportedExternal ignores Body morph deltas even if present in asset
     auto extAsset = makeSharedTestAsset();

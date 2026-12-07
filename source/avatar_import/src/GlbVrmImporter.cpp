@@ -392,24 +392,32 @@ std::string toLowerAscii(std::string_view s) {
     return out;
 }
 
-uvw::asset::MaterialSemanticRole classifyMaterialRole(std::string_view rawName) {
-    const std::string name = toLowerAscii(rawName);
-    const auto contains = [&](std::string_view token) { return name.find(token) != std::string::npos; };
+bool readExplicitMaterialSemanticRole(
+    const JsonNode& material,
+    uvw::asset::MaterialSemanticRole& role) {
+    using uvw::asset::MaterialSemanticRole;
+    role = MaterialSemanticRole::Generic;
 
-    // MPFB2's exported HeadMat / BodyMat names are intentionally recognized explicitly.
-    if (contains("headmat") || contains("headskin")) return uvw::asset::MaterialSemanticRole::HeadSkin;
-    if (contains("bodymat") || contains("bodyskin")) return uvw::asset::MaterialSemanticRole::BodySkin;
-    if (contains("eyelash")) return uvw::asset::MaterialSemanticRole::Eyelashes;
-    if (contains("eyebrow")) return uvw::asset::MaterialSemanticRole::Eyebrows;
-    if (contains("teeth")) return uvw::asset::MaterialSemanticRole::Teeth;
-    if (contains("tongue")) return uvw::asset::MaterialSemanticRole::Tongue;
-    if (contains("hair")) return uvw::asset::MaterialSemanticRole::Hair;
-    if (contains("eye")) return uvw::asset::MaterialSemanticRole::Eyes;
-    if (contains("clothing") || contains("cloth") || contains("garment") ||
-        contains("suit") || contains("shirt") || contains("trouser")) {
-        return uvw::asset::MaterialSemanticRole::Clothing;
-    }
-    return uvw::asset::MaterialSemanticRole::Generic;
+    const auto* extras = material.get("extras");
+    if (!extras || !extras->isObject()) return true;
+    const auto* semantic = extras->get("uvwSemanticRole");
+    if (!semantic) return true;
+    if (!semantic->isString()) return false;
+
+    const std::string value = semantic->asString();
+    if (value == "Generic") role = MaterialSemanticRole::Generic;
+    else if (value == "HeadSkin") role = MaterialSemanticRole::HeadSkin;
+    else if (value == "BodySkin") role = MaterialSemanticRole::BodySkin;
+    else if (value == "Eyes") role = MaterialSemanticRole::Eyes;
+    else if (value == "Eyelashes") role = MaterialSemanticRole::Eyelashes;
+    else if (value == "Eyebrows") role = MaterialSemanticRole::Eyebrows;
+    else if (value == "Teeth") role = MaterialSemanticRole::Teeth;
+    else if (value == "Tongue") role = MaterialSemanticRole::Tongue;
+    else if (value == "Hair") role = MaterialSemanticRole::Hair;
+    else if (value == "Clothing") role = MaterialSemanticRole::Clothing;
+    else if (value == "Accessory") role = MaterialSemanticRole::Accessory;
+    else return false;
+    return true;
 }
 
 
@@ -775,7 +783,12 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         for (const auto& m : std::get<JsonArray>(mats->data)) {
             uvw::asset::MaterialData mat;
             mat.name = m.get("name") ? m.get("name")->asString("GlbMaterial") : "GlbMaterial";
-            mat.semanticRole = classifyMaterialRole(mat.name);
+            if (!readExplicitMaterialSemanticRole(m, mat.semanticRole)) {
+                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error,
+                    "GLB-MATERIAL-SEMANTIC-01",
+                    "material.extras.uvwSemanticRole must be a supported UVW semantic-role string."});
+                return fail;
+            }
             if (const auto* pbr = m.get("pbrMetallicRoughness")) {
                 if (const auto* bcf = pbr->get("baseColorFactor"); bcf && bcf->isArray()) {
                     const auto& arr = std::get<JsonArray>(bcf->data);
