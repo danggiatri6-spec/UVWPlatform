@@ -38,7 +38,10 @@ bool RuntimeMorphEvaluator::evaluateMeshDeltas(
     outDeltas.resize(vCount);
 
     std::unordered_map<std::string, float> effectiveWeights;
+    std::unordered_map<std::string, uvw::asset::MorphCategory> morphCategories;
+    morphCategories.reserve(asset.morphTargets.size());
     for (const auto& mt : asset.morphTargets) {
+        morphCategories.try_emplace(mt.morphId, mt.category);
         if (mt.meshIndex != meshIndex || !isMorphCategoryAllowed(mt.category, capabilities)) {
             continue;
         }
@@ -53,6 +56,11 @@ bool RuntimeMorphEvaluator::evaluateMeshDeltas(
                 continue;
             }
             for (const auto& b : expr.bindings) {
+                const auto categoryIt = morphCategories.find(b.morphId);
+                if (categoryIt == morphCategories.end() ||
+                    categoryIt->second != uvw::asset::MorphCategory::Expression) {
+                    continue;
+                }
                 auto it = effectiveWeights.find(b.morphId);
                 if (it != effectiveWeights.end()) {
                     it->second += exprW * b.weightMultiplier;
