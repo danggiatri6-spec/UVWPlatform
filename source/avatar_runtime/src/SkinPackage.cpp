@@ -447,30 +447,69 @@ bool applySkinPackage(
         return false;
     }
 
-    const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
-    if (skin.headSkin.has_value()) {
-        const auto headMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
-        if (!headMat.has_value()) {
-            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::HeadSkin slot.";
-            return false;
-        }
-        if (!target.appearanceState().setSkinOverride(
-                buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
-            if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
-            return false;
-        }
+    if (skin.format != "uvw-skin-override-v1" || skin.layout != "two-part") {
+        if (errorOut) *errorOut = "Unsupported SkinPackage format or layout.";
+        return false;
     }
-    if (skin.bodySkin.has_value()) {
-        const auto bodyMat = findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
-        if (!bodyMat.has_value()) {
-            if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
-            return false;
+    if (!skin.headSkin.has_value() && !skin.bodySkin.has_value()) {
+        if (errorOut) *errorOut = "SkinPackage contains no skin zones.";
+        return false;
+    }
+
+    // Resolve and validate every requested zone before mutating per-instance state.
+    const auto headMat = skin.headSkin.has_value()
+        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin)
+        : std::nullopt;
+    const auto bodyMat = skin.bodySkin.has_value()
+        ? findMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin)
+        : std::nullopt;
+
+    if (skin.headSkin.has_value() && !headMat.has_value()) {
+        if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::HeadSkin slot.";
+        return false;
+    }
+    if (skin.bodySkin.has_value() && !bodyMat.has_value()) {
+        if (errorOut) *errorOut = "Target body has no MaterialSemanticRole::BodySkin slot.";
+        return false;
+    }
+    if (headMat.has_value() && bodyMat.has_value() && *headMat == *bodyMat) {
+        if (errorOut) *errorOut = "HeadSkin and BodySkin resolve to the same material slot.";
+        return false;
+    }
+    if ((skin.headSkin.has_value() && skin.headSkin->baseColorUri.empty()) ||
+        (skin.bodySkin.has_value() && skin.bodySkin->baseColorUri.empty())) {
+        if (errorOut) *errorOut = "Each SkinPackage zone must provide a non-empty baseColorUri.";
+        return false;
+    }
+
+    const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
+    std::optional<RuntimeSkinOverride> previousHead;
+    std::optional<RuntimeSkinOverride> previousBody;
+    if (headMat.has_value()) {
+        if (const auto* old = target.appearanceState().findSkinOverride(*headMat)) previousHead = *old;
+    }
+    if (bodyMat.has_value()) {
+        if (const auto* old = target.appearanceState().findSkinOverride(*bodyMat)) previousBody = *old;
+    }
+
+    if (headMat.has_value() && !target.appearanceState().setSkinOverride(
+            buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
+        if (errorOut) *errorOut = "Failed to apply HeadSkin override after preflight.";
+        return false;
+    }
+    if (bodyMat.has_value() && !target.appearanceState().setSkinOverride(
+            buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
+        // Restore both previous values so a failed two-zone application is all-or-nothing.
+        if (headMat.has_value()) {
+            if (previousHead.has_value()) target.appearanceState().setSkinOverride(*previousHead, asset);
+            else target.appearanceState().clearSkinOverride(*headMat);
         }
-        if (!target.appearanceState().setSkinOverride(
-                buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
-            if (errorOut) *errorOut = "Failed to apply BodySkin override.";
-            return false;
+        if (bodyMat.has_value()) {
+            if (previousBody.has_value()) target.appearanceState().setSkinOverride(*previousBody, asset);
+            else target.appearanceState().clearSkinOverride(*bodyMat);
         }
+        if (errorOut) *errorOut = "Failed to apply BodySkin override; previous skin state was restored.";
+        return false;
     }
 
     return true;
