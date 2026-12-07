@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <iterator>
 #include <limits>
 
 #include <uvw/avatar/CanonicalReferencePose.hpp>
@@ -370,4 +372,47 @@ TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[ass
     // Unnormalized barycentric weights must fail
     asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+}
+
+
+TEST_CASE("16. LogicalExpression bindings cannot target persistent appearance MorphTargets", "[asset][morph][expression-domain]") {
+    SECTION("Expression category is accepted") {
+        AvatarAsset asset = makeMinimalValidAvatarAsset();
+        MorphTargetData dynamicSmile;
+        dynamicSmile.morphId = "expr.mouthSmile";
+        dynamicSmile.category = MorphCategory::Expression;
+        dynamicSmile.positionDeltas = {{0.01f, 0, 0}, {0, 0.01f, 0}, {0, 0, 0.01f}};
+        asset.morphTargets.push_back(dynamicSmile);
+
+        LogicalExpression smile;
+        smile.expressionId = "mouth_smile";
+        smile.bindings = {{"expr.mouthSmile", 1.0f}};
+        asset.expressions.push_back(smile);
+        REQUIRE(AvatarAssetValidator::validate(asset).valid);
+    }
+
+    SECTION("Body, Face, Muscle, and Custom categories are rejected") {
+        const MorphCategory forbidden[] = {
+            MorphCategory::Body, MorphCategory::Face, MorphCategory::Muscle, MorphCategory::Custom
+        };
+        for (std::size_t i = 0; i < std::size(forbidden); ++i) {
+            AvatarAsset asset = makeMinimalValidAvatarAsset();
+            MorphTargetData staticMorph;
+            staticMorph.morphId = "appearance.static";
+            staticMorph.category = forbidden[i];
+            staticMorph.positionDeltas = {{0.01f, 0, 0}, {0, 0.01f, 0}, {0, 0, 0.01f}};
+            asset.morphTargets.push_back(staticMorph);
+
+            LogicalExpression expression;
+            expression.expressionId = "dynamic.expression";
+            expression.bindings = {{"appearance.static", 1.0f}};
+            asset.expressions.push_back(expression);
+
+            const auto result = AvatarAssetValidator::validate(asset);
+            REQUIRE_FALSE(result.valid);
+            REQUIRE(std::any_of(result.errors.begin(), result.errors.end(), [](const std::string& error) {
+                return error.find("cannot bind non-Expression MorphTarget") != std::string::npos;
+            }));
+        }
+    }
 }
