@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -544,7 +545,11 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         }
                     }
                     const JsonArray* defaultWeights = nullptr;
-                    if (const auto* weights = m.get("weights"); weights && weights->isArray()) {
+                    if (const auto* weights = m.get("weights")) {
+                        if (!weights->isArray()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-02", "Mesh default weights must be an array."});
+                            return fail;
+                        }
                         defaultWeights = &std::get<JsonArray>(weights->data);
                     }
                     if (defaultWeights && defaultWeights->size() != targets.size()) {
@@ -568,11 +573,19 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             morph.name = (*targetNames)[targetIndex].asString();
                         }
                         if (morph.name.empty()) morph.name = "MorphTarget_" + std::to_string(targetIndex);
+                        // glTF defines morph weights as unrestricted finite JSON numbers;
+                        // unlike logical expression channels, they are not limited to [0, 1].
+                        morph.minWeight = std::numeric_limits<float>::lowest();
+                        morph.maxWeight = std::numeric_limits<float>::max();
+                        if (defaultWeights && !(*defaultWeights)[targetIndex].isNumber()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-04", "Morph target default weight must be a number."});
+                            return fail;
+                        }
                         morph.defaultWeight = defaultWeights
-                            ? static_cast<float>((*defaultWeights)[targetIndex].asNumber(0.0))
+                            ? static_cast<float>((*defaultWeights)[targetIndex].asNumber())
                             : 0.0f;
-                        if (!std::isfinite(morph.defaultWeight) || morph.defaultWeight < 0.0f || morph.defaultWeight > 1.0f) {
-                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-04", "Morph target default weight must be finite and within [0, 1]."});
+                        if (!std::isfinite(morph.defaultWeight)) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-04", "Morph target default weight must be representable as a finite float."});
                             return fail;
                         }
 
