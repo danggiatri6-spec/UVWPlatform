@@ -13,6 +13,28 @@ bool isValidExternalTexture(const std::optional<uvw::asset::ResourceRef>& tex) n
     return !tex->resourceId.empty() && !tex->uri.empty();
 }
 
+bool isSkinRole(uvw::asset::MaterialSemanticRole role) noexcept {
+    using uvw::asset::MaterialSemanticRole;
+    return role == MaterialSemanticRole::HeadSkin ||
+           role == MaterialSemanticRole::BodySkin;
+}
+
+bool roleMatchesZone(
+    uvw::asset::MaterialSemanticRole role,
+    SkinZone zone) noexcept {
+    using uvw::asset::MaterialSemanticRole;
+    switch (zone) {
+    case SkinZone::Head:
+        return role == MaterialSemanticRole::HeadSkin;
+    case SkinZone::Body:
+        return role == MaterialSemanticRole::BodySkin;
+    case SkinZone::FullBody:
+    case SkinZone::Custom:
+        return isSkinRole(role);
+    }
+    return false;
+}
+
 } // namespace
 
 void RuntimeAppearanceState::initialize(const uvw::asset::AvatarAsset& asset) {
@@ -81,20 +103,15 @@ bool RuntimeAppearanceState::setSkinOverride(RuntimeSkinOverride skinOverride, c
     if (skinOverride.targetMaterialIndex >= asset.materials.size()) {
         return false;
     }
+
+    // Fail closed: an unclassified Generic material is never a valid skin target.
+    // This prevents a missing importer semantic tag from allowing skin to overwrite
+    // eyes, teeth, hair, clothing, or other non-skin materials.
     const auto role = asset.materials[skinOverride.targetMaterialIndex].semanticRole;
-    if (role != uvw::asset::MaterialSemanticRole::Generic) {
-        if (skinOverride.zone == SkinZone::Head && role != uvw::asset::MaterialSemanticRole::HeadSkin) {
-            return false;
-        }
-        if (skinOverride.zone == SkinZone::Body && role != uvw::asset::MaterialSemanticRole::BodySkin) {
-            return false;
-        }
-        if (skinOverride.zone == SkinZone::FullBody &&
-            role != uvw::asset::MaterialSemanticRole::HeadSkin &&
-            role != uvw::asset::MaterialSemanticRole::BodySkin) {
-            return false;
-        }
+    if (!roleMatchesZone(role, skinOverride.zone)) {
+        return false;
     }
+
     if (!isValidExternalTexture(skinOverride.baseColorTexture) ||
         !isValidExternalTexture(skinOverride.normalTexture) ||
         !isValidExternalTexture(skinOverride.metallicRoughnessTexture) ||
