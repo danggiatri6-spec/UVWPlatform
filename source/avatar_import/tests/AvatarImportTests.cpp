@@ -365,3 +365,83 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(inst.canUseAnimation());
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
 }
+
+
+TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weights", "[import][glb][morph]") {
+    std::vector<std::uint8_t> bin;
+    auto appendBytes = [&](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const std::uint8_t*>(data);
+        bin.insert(bin.end(), bytes, bytes + size);
+    };
+    const float positions[9] = {0,0,0, 1,0,0, 0,1,0};
+    const std::size_t posOffset = bin.size();
+    appendBytes(positions, sizeof(positions));
+    const float deltas[9] = {0,0,0.25f, 0,0,0.5f, 0,0,0.75f};
+    const std::size_t deltaOffset = bin.size();
+    appendBytes(deltas, sizeof(deltas));
+    const std::uint16_t indices[3] = {0,1,2};
+    const std::size_t indexOffset = bin.size();
+    appendBytes(indices, sizeof(indices));
+    while (bin.size() % 4 != 0) bin.push_back(0);
+
+    std::string json = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":)" + std::to_string(bin.size()) + R"(}],
+      "bufferViews":[
+        {"buffer":0,"byteOffset":)" + std::to_string(posOffset) + R"(,"byteLength":36},
+        {"buffer":0,"byteOffset":)" + std::to_string(deltaOffset) + R"(,"byteLength":36},
+        {"buffer":0,"byteOffset":)" + std::to_string(indexOffset) + R"(,"byteLength":6}
+      ],
+      "accessors":[
+        {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+        {"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},
+        {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}
+      ],
+      "meshes":[{
+        "name":"MorphBody",
+        "weights":[0.65],
+        "extras":{"targetNames":["body.raise"]},
+        "primitives":[{
+          "attributes":{"POSITION":0},
+          "indices":2,
+          "targets":[{"POSITION":1}]
+        }]
+      }]
+    })";
+    while (json.size() % 4 != 0) json.push_back(' ');
+    const std::uint32_t totalLength = 12u + 8u + static_cast<std::uint32_t>(json.size()) +
+        8u + static_cast<std::uint32_t>(bin.size());
+    std::vector<std::uint8_t> glb;
+    auto pushU32 = [&](std::uint32_t value) {
+        glb.push_back(static_cast<std::uint8_t>(value & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xffu));
+    };
+    pushU32(0x46546c67u);
+    pushU32(2u);
+    pushU32(totalLength);
+    pushU32(static_cast<std::uint32_t>(json.size()));
+    pushU32(0x4e4f534au);
+    glb.insert(glb.end(), json.begin(), json.end());
+    pushU32(static_cast<std::uint32_t>(bin.size()));
+    pushU32(0x004e4942u);
+    glb.insert(glb.end(), bin.begin(), bin.end());
+
+    GlbVrmImporter importer(AvatarSourceFormat::Glb);
+    const ImportResult result = importer.importFromBytes(glb);
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->meshes.size() == 1);
+    REQUIRE(result.asset->morphTargets.size() == 1);
+    const auto& morph = result.asset->morphTargets.front();
+    REQUIRE(morph.morphId == "gltf.mesh0.target0");
+    REQUIRE(morph.name == "body.raise");
+    REQUIRE(morph.meshIndex == 0);
+    REQUIRE(morph.category == uvw::asset::MorphCategory::Custom);
+    REQUIRE(morph.defaultWeight == Catch::Approx(0.65f));
+    REQUIRE(morph.positionDeltas.size() == 3);
+    REQUIRE(morph.positionDeltas[0].z == Catch::Approx(0.25f));
+    REQUIRE(morph.positionDeltas[1].z == Catch::Approx(0.5f));
+    REQUIRE(morph.positionDeltas[2].z == Catch::Approx(0.75f));
+}
