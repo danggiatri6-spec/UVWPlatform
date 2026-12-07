@@ -28,6 +28,7 @@ struct Aabb {
 
 struct Triangle {
     std::uint32_t index = 0;
+    SurfaceRegionId regionId = 0;
     std::array<std::uint32_t, 3> vertex{};
     Aabb bounds;
     glm::vec3 centroid{0.0f};
@@ -150,7 +151,7 @@ struct ClosestPoint {
 
 class TriangleBvh {
 public:
-    bool build(const MeshData& mesh, std::uint32_t leafSize, std::uint32_t& degenerateCount) {
+    bool build(const MeshData& mesh, std::uint32_t leafSize, std::uint32_t& degenerateCount,\n               std::span<const SurfaceRegionId> triangleRegions = {}) {
         mesh_ = &mesh;
         leafSize_ = std::max(1U, leafSize);
         triangles_.clear();
@@ -175,6 +176,7 @@ public:
 
             Triangle triangle;
             triangle.index = static_cast<std::uint32_t>(i);
+            triangle.regionId = triangleRegions.empty() ? 0U : triangleRegions[i];
             triangle.vertex = {i0, i1, i2};
             triangle.bounds.expand(a);
             triangle.bounds.expand(b);
@@ -194,7 +196,13 @@ public:
         return true;
     }
 
-    [[nodiscard]] ClosestPoint query(const glm::vec3& point, float maxDistance) const {
+    [[nodiscard]] ClosestPoint query(
+        const glm::vec3& point,
+        float maxDistance,
+        SurfaceRegionId targetRegion = 0,
+        std::span<const SurfaceRegionCompatibility> compatibility = {},
+        bool constrainRegion = false,
+        std::uint32_t* rejectedByRegion = nullptr) const {
         ClosestPoint best;
         best.distanceSquared = maxDistance * maxDistance;
         if (nodes_.empty()) {
@@ -217,6 +225,18 @@ public:
             if (node.leaf) {
                 for (std::uint32_t i = 0; i < node.count; ++i) {
                     const Triangle& triangle = triangles_[order_[node.first + i]];
+                    if (constrainRegion) {
+                        const bool allowed = std::any_of(
+                            compatibility.begin(), compatibility.end(),
+                            [&triangle, targetRegion](const SurfaceRegionCompatibility& pair) {
+                                return pair.targetRegionId == targetRegion &&
+                                       pair.sourceRegionId == triangle.regionId;
+                            });
+                        if (!allowed) {
+                            if (rejectedByRegion) ++(*rejectedByRegion);
+                            continue;
+                        }
+                    }
                     const auto& a = mesh_->positions[triangle.vertex[0]];
                     const auto& b = mesh_->positions[triangle.vertex[1]];
                     const auto& c = mesh_->positions[triangle.vertex[2]];
@@ -388,18 +408,55 @@ SurfaceMappingReport SurfaceMapper::mapUvSamples(
         return report;
     }
 
+    if (options.requireRegionConstraints) {
+        const std::size_t sourceTriangleCount = sourceMesh.indices.size() / 3U;
+        if (options.sourceTriangleRegionIds.size() != sourceTriangleCount) {
+            report.errors.emplace_back("Region-constrained mapping requires one source region ID per source triangle.");
+            return report;
+        }
+        if (options.targetSampleRegionIds.size() != targetSamples.size()) {
+            report.errors.emplace_back("Region-constrained mapping requires one target region ID per target sample.");
+            return report;
+        }
+        if (options.compatibleRegions.empty()) {
+            report.errors.emplace_back("Region-constrained mapping requires an explicit non-empty region compatibility allow-list.");
+            return report;
+        }
+        for (const auto region : options.sourceTriangleRegionIds) {
+            if (region == 0U) {
+                report.errors.emplace_back("Source triangle region IDs must be non-zero.");
+                return report;
+            }
+        }
+        for (const auto region : options.targetSampleRegionIds) {
+            if (region == 0U) {
+                report.errors.emplace_back("Target sample region IDs must be non-zero.");
+                return report;
+            }
+        }
+        for (const auto& pair : options.compatibleRegions) {
+            if (pair.targetRegionId == 0U || pair.sourceRegionId == 0U) {
+                report.errors.emplace_back("Region compatibility entries must use non-zero region IDs.");
+                return report;
+            }
+        }
+    }
+
     TriangleBvh bvh;
-    if (!bvh.build(sourceMesh, options.leafTriangleCount, report.degenerateSourceTriangleCount)) {
+    if (!bvh.build(sourceMesh, options.leafTriangleCount, report.degenerateSourceTriangleCount,
+                   options.requireRegionConstraints ? options.sourceTriangleRegionIds : std::span<const SurfaceRegionId>{})) {
         report.errors.emplace_back("Source mesh has no non-degenerate triangles.");
         return report;
     }
 
     report.samples.reserve(targetSamples.size());
-    for (const auto& targetSample : targetSamples) {
+    for (std::size_t sampleIndex = 0; sampleIndex < targetSamples.size(); ++sampleIndex) {
+        const auto& targetSample = targetSamples[sampleIndex];
         SurfaceMappingSample mapped;
         mapped.targetX = targetSample.x;
         mapped.targetY = targetSample.y;
         mapped.targetTriangleIndex = targetSample.targetTriangleIndex;
+        mapped.requestedRegionId = options.requireRegionConstraints ? options.targetSampleRegionIds[sampleIndex] : 0U;
         mapped.targetBarycentric = targetSample.targetBarycentric;
 
         const std::size_t targetOffset =
@@ -436,7 +493,10 @@ SurfaceMappingReport SurfaceMapper::mapUvSamples(
             targetMesh, targetSample.targetTriangleIndex,
             targetSample.targetBarycentric, targetGeometricNormal);
 
-        const ClosestPoint closest = bvh.query(targetPosition, options.maximumDistance);
+        const ClosestPoint closest = bvh.query(
+            targetPosition, options.maximumDistance, mapped.requestedRegionId,
+            options.compatibleRegions, options.requireRegionConstraints,
+            &report.rejectedByRegionCount);
         if (!closest.found) {
             ++report.unmappedSampleCount;
             ++report.rejectedByDistanceCount;
@@ -461,6 +521,7 @@ SurfaceMappingReport SurfaceMapper::mapUvSamples(
                 std::max(1.0e-6f, 1.0f - options.minimumNormalAgreement),
             0.0f, 1.0f);
         mapped.sourceTriangleIndex = closest.triangleIndex;
+        mapped.matchedRegionId = options.requireRegionConstraints ? options.sourceTriangleRegionIds[closest.triangleIndex] : 0U;
         mapped.sourceBarycentric = closest.barycentric;
         mapped.sourcePosition = closest.position;
         mapped.sourceNormal = sourceNormal;
