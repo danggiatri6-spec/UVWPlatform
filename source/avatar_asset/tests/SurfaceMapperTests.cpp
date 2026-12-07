@@ -102,3 +102,18 @@ TEST_CASE("Surface mapper validates mesh inputs and sample barycentrics", "[avat
     samples[0].targetBarycentric = {2.0f, 0.0f, 0.0f};
     REQUIRE_FALSE(SurfaceMapper::mapUvSamples(source, target, samples, options).valid);
 }
+
+TEST_CASE("Surface mapper accepts a candidate exactly at the maximum distance", "[avatar][surface]") {
+    const auto source = makePlane(0.0f);
+    const auto target = makePlane(0.1f);
+    const auto samples = makeSamples();
+
+    SurfaceMappingOptions options;
+    options.maximumDistance = 0.1f;
+    options.minimumNormalAgreement = 0.5f;
+
+    const auto report = SurfaceMapper::mapUvSamples(source, target, samples, options);
+    REQUIRE(report.valid);
+    REQUIRE(report.complete);
+    REQUIRE(report.mappedSampleCount == samples.size());
+}
