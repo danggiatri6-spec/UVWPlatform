@@ -181,3 +181,98 @@ No new facial BoneID should be assigned before F0 is approved and the required j
 5. What is the arbitration order between face tracking, procedural blink, lip-sync, mood, and user override?
 
 **Approval rule:** This proposal must be reviewed against the source development document. Until approved, it is not a normative replacement for P1150 or the existing Canonical Rig specification.
+
+
+## 10. ARKit 52 source-name inventory (research appendix)
+
+This inventory transcribes Apple's documented `ARFaceAnchor.BlendShapeLocation` identifiers. It is a source-name catalogue, not an allocation of UVW numeric IDs and not a requirement that every AvatarAsset contain 52 MorphTargets.
+
+Apple documents each coefficient as a floating-point value from `0.0` (neutral) to `1.0` (maximum movement). Left/right directions are relative to the tracked person's face, not the mirrored camera preview. Import adapters must preserve that anatomical convention.
+
+### 10.1 Left eye (7)
+
+- `eyeBlinkLeft`
+- `eyeLookDownLeft`
+- `eyeLookInLeft`
+- `eyeLookOutLeft`
+- `eyeLookUpLeft`
+- `eyeSquintLeft`
+- `eyeWideLeft`
+
+### 10.2 Right eye (7)
+
+- `eyeBlinkRight`
+- `eyeLookDownRight`
+- `eyeLookInRight`
+- `eyeLookOutRight`
+- `eyeLookUpRight`
+- `eyeSquintRight`
+- `eyeWideRight`
+
+### 10.3 Jaw and mouth (27)
+
+- `jawForward`
+- `jawLeft`
+- `jawRight`
+- `jawOpen`
+- `mouthClose`
+- `mouthFunnel`
+- `mouthPucker`
+- `mouthLeft`
+- `mouthRight`
+- `mouthSmileLeft`
+- `mouthSmileRight`
+- `mouthFrownLeft`
+- `mouthFrownRight`
+- `mouthDimpleLeft`
+- `mouthDimpleRight`
+- `mouthStretchLeft`
+- `mouthStretchRight`
+- `mouthRollLower`
+- `mouthRollUpper`
+- `mouthShrugLower`
+- `mouthShrugUpper`
+- `mouthPressLeft`
+- `mouthPressRight`
+- `mouthLowerDownLeft`
+- `mouthLowerDownRight`
+- `mouthUpperUpLeft`
+- `mouthUpperUpRight`
+
+### 10.4 Eyebrows (5)
+
+- `browDownLeft`
+- `browDownRight`
+- `browInnerUp`
+- `browOuterUpLeft`
+- `browOuterUpRight`
+
+### 10.5 Cheeks (3)
+
+- `cheekPuff`
+- `cheekSquintLeft`
+- `cheekSquintRight`
+
+### 10.6 Nose (2)
+
+- `noseSneerLeft`
+- `noseSneerRight`
+
+### 10.7 Tongue (1)
+
+- `tongueOut`
+
+**Count check:** 7 + 7 + 27 + 5 + 3 + 2 + 1 = 52 unique source identifiers.
+
+### 10.8 UVW mapping rules proposed
+
+1. Preserve the Apple source identifier exactly in import diagnostics and provenance.
+2. Map source identifiers to versioned UVW logical expression channels; do not make Apple enum names runtime implementation dependencies.
+3. Generate the corresponding asset MorphTarget names using the project contract, e.g. `expr_eyeBlinkLeft` and `expr_jawOpen`, only when the target asset actually contains those deformations.
+4. A channel may fan out to MorphTargets, facial-joint transforms, eye-direction controls, or material parameters through the unified ExpressionMixer. The source coefficient itself does not imply a one-to-one MorphTarget.
+5. Missing target support is a capability/diagnostic result, not a fabricated target or a reason to reject an otherwise valid avatar.
+6. The 52 input channels are distinct from the 110+ persistent `morph_*` appearance parameters and from the proposed 32+ facial skeletal joints.
+
+**Primary source:** [Apple Developer Documentation — ARFaceAnchor.BlendShapeLocation](https://developer.apple.com/documentation/arkit/arfaceanchor/blendshapelocation). Apple's `blendShapes` property documentation describes the coefficient range and its use for expression animation: [ARFaceAnchor.blendShapes](https://developer.apple.com/documentation/arkit/arfaceanchor/blendshapes).
+
+This appendix records external source names for review. It does not approve the UVW channel IDs, versioning policy, mapping weights, or target deformations; those remain F0 architecture decisions.
