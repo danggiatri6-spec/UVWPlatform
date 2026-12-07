@@ -13,6 +13,7 @@ add_library(uvw_avatar_asset STATIC
     src/MorphTargetData.cpp
     src/UvTriangleRasterizer.cpp
     src/SurfaceMapper.cpp
+    src/BaseColorBaker.cpp
     src/AvatarAssetValidator.cpp
 )
 
@@ -75,4 +76,15 @@ if(UVW_AVATAR_ASSET_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_surface_mapper_tests COMMAND uvw_surface_mapper_tests)
+
+    add_executable(uvw_base_color_baker_tests tests/BaseColorBakerTests.cpp)
+    target_link_libraries(uvw_base_color_baker_tests PRIVATE uvw::avatar_asset Catch2::Catch2WithMain)
+    target_compile_features(uvw_base_color_baker_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_base_color_baker_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_base_color_baker_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME uvw_base_color_baker_tests COMMAND uvw_base_color_baker_tests)
 endif()
