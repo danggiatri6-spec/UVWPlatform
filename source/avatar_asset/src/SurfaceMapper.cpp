@@ -201,13 +201,14 @@ public:
             return best;
         }
 
-        std::vector<std::uint32_t> stack;
-        stack.reserve(64);
-        stack.push_back(0U);
+        // Median splitting bounds tree depth to at most 32 for uint32-indexed triangles.
+        // A fixed stack avoids a heap allocation for every texel query.
+        std::array<std::uint32_t, 64> stack{};
+        std::size_t stackSize = 0;
+        stack[stackSize++] = 0U;
 
-        while (!stack.empty()) {
-            const std::uint32_t nodeIndex = stack.back();
-            stack.pop_back();
+        while (stackSize > 0U) {
+            const std::uint32_t nodeIndex = stack[--stackSize];
             const BvhNode& node = nodes_[nodeIndex];
             if (distanceSquaredToAabb(point, node.bounds) > best.distanceSquared) {
                 continue;
@@ -242,22 +243,17 @@ public:
                 const float rightDistance = distanceSquaredToAabb(point, nodes_[node.right].bounds);
                 // LIFO: push farther child first so the nearer child is visited first.
                 if (leftDistance < rightDistance) {
-                    stack.push_back(node.right);
-                    stack.push_back(node.left);
+                    stack[stackSize++] = node.right;
+                    stack[stackSize++] = node.left;
                 } else {
-                    stack.push_back(node.left);
-                    stack.push_back(node.right);
+                    stack[stackSize++] = node.left;
+                    stack[stackSize++] = node.right;
                 }
             }
         }
         return best;
     }
 
-    [[nodiscard]] const Triangle* findTriangle(std::uint32_t originalIndex) const noexcept {
-        const auto it = std::find_if(triangles_.begin(), triangles_.end(),
-            [originalIndex](const Triangle& t) { return t.index == originalIndex; });
-        return it == triangles_.end() ? nullptr : &(*it);
-    }
 
 private:
     std::uint32_t buildNode(std::uint32_t first, std::uint32_t count) {
