@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cmath>
 #include <string_view>
 
 namespace uvw::asset {
@@ -24,6 +25,49 @@ bool isValidBodyVariant(SkinBodyVariant value) noexcept {
 bool isValidCoordinateOrigin(SkinUvCoordinateOrigin value) noexcept {
     return value == SkinUvCoordinateOrigin::BottomLeft ||
            value == SkinUvCoordinateOrigin::TopLeft;
+}
+
+bool isValidAxisDirection(SkinAxisDirection value) noexcept {
+    switch (value) {
+    case SkinAxisDirection::PositiveX:
+    case SkinAxisDirection::NegativeX:
+    case SkinAxisDirection::PositiveY:
+    case SkinAxisDirection::NegativeY:
+    case SkinAxisDirection::PositiveZ:
+    case SkinAxisDirection::NegativeZ:
+        return true;
+    }
+    return false;
+}
+
+int axisDimension(SkinAxisDirection value) noexcept {
+    switch (value) {
+    case SkinAxisDirection::PositiveX:
+    case SkinAxisDirection::NegativeX:
+        return 0;
+    case SkinAxisDirection::PositiveY:
+    case SkinAxisDirection::NegativeY:
+        return 1;
+    case SkinAxisDirection::PositiveZ:
+    case SkinAxisDirection::NegativeZ:
+        return 2;
+    }
+    return -1;
+}
+
+bool isValidHandedness(SkinCoordinateHandedness value) noexcept {
+    return value == SkinCoordinateHandedness::RightHanded ||
+           value == SkinCoordinateHandedness::LeftHanded;
+}
+
+bool isValidCoordinateFrame(const SkinCoordinateFrame& frame) noexcept {
+    return !frame.frameId.empty() &&
+           isValidAxisDirection(frame.upAxis) &&
+           isValidAxisDirection(frame.forwardAxis) &&
+           axisDimension(frame.upAxis) != axisDimension(frame.forwardAxis) &&
+           isValidHandedness(frame.handedness) &&
+           std::isfinite(frame.metersPerUnit) &&
+           frame.metersPerUnit > 0.0;
 }
 
 bool isValidRegion(SkinSemanticRegion value) noexcept {
@@ -71,6 +115,7 @@ SkinUvProfileValidationReport validateCommon(
     std::string_view profileId,
     std::string_view version,
     SkinBodyVariant bodyVariant,
+    const SkinCoordinateFrame& coordinateFrame,
     std::uint32_t uvSetIndex,
     SkinUvCoordinateOrigin coordinateOrigin,
     std::string_view layoutFingerprint,
@@ -85,6 +130,9 @@ SkinUvProfileValidationReport validateCommon(
     }
     if (!isValidBodyVariant(bodyVariant)) {
         report.errors.emplace_back("UV profile body variant is unspecified or invalid.");
+    }
+    if (!isValidCoordinateFrame(coordinateFrame)) {
+        report.errors.emplace_back("Coordinate frame is invalid (identity, orthogonal axes, handedness, and positive finite unit scale are required).");
     }
     // MeshData currently exposes UV0 and UV1 only.
     if (uvSetIndex > 1) {
@@ -162,6 +210,7 @@ SkinUvProfileValidationReport SkinUvCompatibilityClassifier::validateProfile(
         profile.profileId,
         profile.version,
         profile.bodyVariant,
+        profile.coordinateFrame,
         profile.uvSetIndex,
         profile.coordinateOrigin,
         profile.layoutFingerprint,
@@ -174,6 +223,7 @@ SkinUvProfileValidationReport SkinUvCompatibilityClassifier::validateSource(
         source.sourceProfileId,
         source.sourceProfileVersion,
         source.bodyVariant,
+        source.coordinateFrame,
         source.uvSetIndex,
         source.coordinateOrigin,
         source.layoutFingerprint,
@@ -229,6 +279,7 @@ SkinUvCompatibilityReport SkinUvCompatibilityClassifier::classify(
         source.sourceProfileId == target.profileId &&
         source.sourceProfileVersion == target.version &&
         source.bodyVariant == target.bodyVariant &&
+        source.coordinateFrame == target.coordinateFrame &&
         source.uvSetIndex == target.uvSetIndex &&
         source.coordinateOrigin == target.coordinateOrigin &&
         source.layoutFingerprint == target.layoutFingerprint &&
@@ -247,9 +298,17 @@ SkinUvCompatibilityReport SkinUvCompatibilityClassifier::classify(
         return report;
     }
 
+    if (!(source.coordinateFrame == target.coordinateFrame) &&
+        !source.registrationValidated) {
+        report.result = SkinUvCompatibility::Unsupported;
+        report.reasons.emplace_back(
+            "Source and target coordinate frames differ and no independently validated registration into the target frame was supplied.");
+        return report;
+    }
+
     report.result = SkinUvCompatibility::ReprojectionRequired;
     report.reasons.emplace_back(
-        "UV layouts or body variants differ; reprojection is eligible because validated surface correspondence was supplied.");
+        "UV layouts or body variants differ; reprojection is eligible because surface correspondence is validated and any differing coordinate frame is registered.");
     return report;
 }
 
