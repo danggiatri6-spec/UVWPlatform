@@ -472,6 +472,26 @@ TEST_CASE("15. RuntimeMorphEvaluator capability gating and MaterialSemanticRole 
     teethOv.targetMaterialIndex = 1;
     REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(teethOv, *asset));
 
+    // Generic is not a fallback skin role: missing importer metadata must fail closed.
+    auto unclassifiedAsset = makeSharedTestAsset();
+    unclassifiedAsset->materials[0].semanticRole = MaterialSemanticRole::Generic;
+    AvatarInstance unclassifiedInst = AvatarInstance::create(unclassifiedAsset);
+    REQUIRE(unclassifiedInst.isReady());
+    REQUIRE_FALSE(unclassifiedInst.appearanceState().setSkinOverride(headOv, *unclassifiedAsset));
+
+    // HeadSkin and BodySkin are zone-specific and cannot be interchanged.
+    auto zoneAsset = makeSharedTestAsset();
+    zoneAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    zoneAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    AvatarInstance zoneInst = AvatarInstance::create(zoneAsset);
+    REQUIRE(zoneInst.isReady());
+    RuntimeSkinOverride wrongHeadTarget = headOv;
+    wrongHeadTarget.targetMaterialIndex = 1;
+    REQUIRE_FALSE(zoneInst.appearanceState().setSkinOverride(wrongHeadTarget, *zoneAsset));
+    RuntimeSkinOverride wrongBodyZone = headOv;
+    wrongBodyZone.zone = SkinZone::Body;
+    REQUIRE_FALSE(zoneInst.appearanceState().setSkinOverride(wrongBodyZone, *zoneAsset));
+
     // ImportedExternal ignores Body morph deltas even if present in asset
     auto extAsset = makeSharedTestAsset();
     extAsset->origin = AvatarOrigin::ImportedExternal;
