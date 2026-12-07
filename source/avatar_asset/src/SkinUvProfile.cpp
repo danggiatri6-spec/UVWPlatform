@@ -1,6 +1,7 @@
 #include "uvw/asset/SkinUvProfile.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <string_view>
 
 namespace uvw::asset {
@@ -92,13 +93,14 @@ SkinUvProfileValidationReport validateCommon(
             report.errors.emplace_back("UV profile contains an invalid skin zone.");
             continue;
         }
+        const auto end = regions.begin() + static_cast<std::ptrdiff_t>(i);
         const auto duplicate = std::find_if(
             regions.begin(),
-            regions.begin() + static_cast<std::ptrdiff_t>(i),
+            end,
             [&](const SkinUvRegionBinding& previous) {
                 return previous.region == binding.region;
             });
-        if (duplicate != regions.begin() + static_cast<std::ptrdiff_t>(i)) {
+        if (duplicate != end) {
             report.errors.emplace_back("UV profile contains a duplicate semantic region.");
         }
     }
@@ -194,14 +196,16 @@ SkinUvCompatibilityReport SkinUvCompatibilityClassifier::classify(
         return report;
     }
 
+    bool requiredRegionsAvailable = true;
     for (const auto& targetRegion : target.regions) {
         if (targetRegion.required && !hasRegion(source.regions, targetRegion)) {
-            report.result = SkinUvCompatibility::Unsupported;
+            requiredRegionsAvailable = false;
             report.reasons.emplace_back(
                 "Source is missing a required target semantic region or has a zone mismatch.");
         }
     }
-    if (report.result == SkinUvCompatibility::Unsupported) {
+    if (!requiredRegionsAvailable) {
+        report.result = SkinUvCompatibility::Unsupported;
         return report;
     }
 
