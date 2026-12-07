@@ -10,6 +10,7 @@
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
+#include "uvw/runtime/avatar/RuntimeMorphEvaluator.hpp"
 #include "uvw/runtime/avatar/SkinPackage.hpp"
 
 static_assert(!std::is_copy_constructible_v<uvw::runtime::avatar::AvatarInstance>);
@@ -778,4 +779,27 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->baseColorTexture->uri == "imported/my_head.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->normalTexture->uri == "imported/my_head_nrm.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "imported/my_body.png");
+}
+
+
+TEST_CASE("21. RuntimeMorphEvaluator never applies dynamic expressions to persistent appearance morphs", "[runtime][morph][expression-domain]") {
+    auto asset = makeSharedTestAsset();
+    asset->morphTargets[0].category = MorphCategory::Body;
+    asset->morphTargets[1].category = MorphCategory::Expression;
+
+    RuntimeMorphState state;
+    state.initialize(*asset);
+    REQUIRE(state.setMorphWeight("head.smile", 0.5f));
+    REQUIRE(state.setExpressionWeight("happy", 1.0f));
+
+    AvatarCapabilities capabilities;
+    capabilities.bodyMorphSliders = true;
+    capabilities.expressionControls = true;
+
+    MeshMorphDeltaBuffer deltas;
+    REQUIRE(RuntimeMorphEvaluator::evaluateMeshDeltas(*asset, state, capabilities, 0, deltas));
+
+    // Only the persistent 0.5 body weight applies: 0.01 * 0.5.
+    // The "happy" expression must not add another 0.01 to this Body-category target.
+    REQUIRE_THAT(deltas.positionDeltas[0].y, WithinAbs(0.005f, 1e-6f));
 }
