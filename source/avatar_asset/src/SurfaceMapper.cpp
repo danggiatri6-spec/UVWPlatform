@@ -151,7 +151,8 @@ struct ClosestPoint {
 
 class TriangleBvh {
 public:
-    bool build(const MeshData& mesh, std::uint32_t leafSize, std::uint32_t& degenerateCount,\n               std::span<const SurfaceRegionId> triangleRegions = {}) {
+    bool build(const MeshData& mesh, std::uint32_t leafSize, std::uint32_t& degenerateCount,
+               std::span<const SurfaceRegionId> triangleRegions = {}) {
         mesh_ = &mesh;
         leafSize_ = std::max(1U, leafSize);
         triangles_.clear();
