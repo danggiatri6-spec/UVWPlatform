@@ -1,6 +1,7 @@
 #include "uvw/asset/AvatarAsset.hpp"
 
 #include <cmath>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <uvw/avatar/SkeletonValidator.hpp>
@@ -305,11 +306,15 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
     }
 
     std::unordered_set<std::string> seenMorphIds;
+    std::unordered_map<std::string, MorphCategory> morphCategories;
+    morphCategories.reserve(asset.morphTargets.size());
     for (std::size_t i = 0; i < asset.morphTargets.size(); ++i) {
         const auto& mt = asset.morphTargets[i];
         if (mt.morphId.empty() || !seenMorphIds.insert(mt.morphId).second) {
             res.valid = false;
             res.errors.push_back("MorphTarget " + std::to_string(i) + " has empty or duplicate morphId.");
+        } else {
+            morphCategories.emplace(mt.morphId, mt.category);
         }
         if (mt.meshIndex >= asset.meshes.size()) {
             res.valid = false;
@@ -349,9 +354,15 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
             res.errors.push_back("Duplicate or empty expressionId: " + expr.expressionId);
         }
         for (const auto& b : expr.bindings) {
-            if (!seenMorphIds.contains(b.morphId)) {
+            const auto morphIt = morphCategories.find(b.morphId);
+            if (morphIt == morphCategories.end()) {
                 res.valid = false;
                 res.errors.push_back("Expression '" + expr.expressionId + "' references missing morphId: " + b.morphId);
+            } else if (morphIt->second != MorphCategory::Expression) {
+                res.valid = false;
+                res.errors.push_back(
+                    "Expression '" + expr.expressionId + "' cannot bind non-Expression MorphTarget '" +
+                    b.morphId + "'. Persistent appearance MorphTargets must remain isolated from dynamic expressions.");
             }
             if (!std::isfinite(b.weightMultiplier)) {
                 res.valid = false;
