@@ -1,6 +1,6 @@
 # Milestone 1E-C1 — Fail-Closed Skin Material Semantics
 
-**Status:** Implemented; CI validation pending.
+**Status:** Implemented; Ubuntu Debug and Release CI passed. Native Windows/MSVC and real-asset validation remain outstanding.
 
 ## Context
 
@@ -38,4 +38,7 @@ The check is performed before the override is inserted into per-instance state. 
 
 ## Validation
 
-The change is isolated on `milestone-1e-c1-skin-semantic-guard`. GitHub Actions Debug/Release validation is required before acceptance. Native Windows/MSVC validation and real male/female production asset tests remain outstanding.
+- GitHub Actions run [47742401431](https://github.com/danggiatri6-spec/uvw/actions/runs/47742401431) completed successfully.
+- Both `Debug / Ubuntu` and `Release / Ubuntu` completed Configure, Build, and Test successfully.
+- Native Windows/MSVC validation remains outstanding.
+- Real male/female production asset tests remain outstanding; see [Milestone 1E-C2](MILESTONE_1E_C2_ARA3DGEN_IMPORT_ACCEPTANCE.md).
