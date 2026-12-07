@@ -356,6 +356,22 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         return fail;
     }
 
+    // Node-level morph weights override mesh defaults in glTF. This importer
+    // currently has no per-mesh-instance morph state, so reject rather than silently
+    // flattening distinct instance weights into shared AvatarAsset defaults.
+    if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
+        for (const auto& node : std::get<JsonArray>(nodes->data)) {
+            if (node.get("weights")) {
+                fail.diagnostics.push_back(ImportDiagnostic{
+                    DiagnosticSeverity::Error,
+                    "GLB-MORPH-09",
+                    "Node-level morph weights are valid glTF instance state but are not yet representable by this importer."
+                });
+                return fail;
+            }
+        }
+    }
+
     const bool isVrm = root.get("extensions") &&
         (root.get("extensions")->get("VRM") || root.get("extensions")->get("VRMC_vrm"));
 
@@ -562,6 +578,22 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                         if (!targetNode.isObject()) {
                             fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-03", "Morph target entry must be an object."});
                             return fail;
+                        }
+                        const auto& targetAttributes = std::get<JsonObject>(targetNode.data);
+                        if (targetAttributes.empty()) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-MORPH-08", "Morph target object must contain at least one supported attribute."});
+                            return fail;
+                        }
+                        for (const auto& [semantic, accessor] : targetAttributes) {
+                            (void)accessor;
+                            if (semantic != "POSITION" && semantic != "NORMAL" && semantic != "TANGENT") {
+                                fail.diagnostics.push_back(ImportDiagnostic{
+                                    DiagnosticSeverity::Error,
+                                    "GLB-MORPH-08",
+                                    "Morph target attribute '" + semantic + "' is not supported by MorphTargetData; refusing to drop it silently."
+                                });
+                                return fail;
+                            }
                         }
 
                         uvw::asset::MorphTargetData morph;
