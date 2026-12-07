@@ -399,7 +399,7 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
       ],
       "meshes":[{
         "name":"MorphBody",
-        "weights":[0.65],
+        "weights":[1.75],
         "extras":{"targetNames":["body.raise"]},
         "primitives":[{
           "attributes":{"POSITION":0},
@@ -439,7 +439,7 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
     REQUIRE(morph.name == "body.raise");
     REQUIRE(morph.meshIndex == 0);
     REQUIRE(morph.category == uvw::asset::MorphCategory::Custom);
-    REQUIRE_THAT(morph.defaultWeight, WithinAbs(0.65f, 1e-6f));
+    REQUIRE_THAT(morph.defaultWeight, WithinAbs(1.75f, 1e-6f));
     REQUIRE(morph.positionDeltas.size() == 3);
     REQUIRE_THAT(morph.positionDeltas[0].z, WithinAbs(0.25f, 1e-6f));
     REQUIRE_THAT(morph.positionDeltas[1].z, WithinAbs(0.5f, 1e-6f));
