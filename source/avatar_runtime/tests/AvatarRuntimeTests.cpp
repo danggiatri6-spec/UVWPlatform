@@ -79,9 +79,11 @@ std::shared_ptr<AvatarAsset> makeSharedTestAsset() {
     asset->canonicalRefPose = CanonicalReferencePose::buildCanonicalTPose();
 
     MaterialData m0;
-    m0.name = "DefaultJacket";
+    m0.name = "HeadSkin";
+    m0.semanticRole = MaterialSemanticRole::HeadSkin;
     MaterialData m1;
-    m1.name = "RedJacket";
+    m1.name = "BodySkin";
+    m1.semanticRole = MaterialSemanticRole::BodySkin;
     asset->materials.push_back(m0);
     asset->materials.push_back(m1);
 
@@ -469,6 +471,22 @@ TEST_CASE("15. RuntimeMorphEvaluator capability gating and MaterialSemanticRole 
     RuntimeSkinOverride teethOv = headOv;
     teethOv.targetMaterialIndex = 1;
     REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(teethOv, *asset));
+
+    // Skin overrides fail closed when importer semantic classification is missing.
+    auto unclassifiedAsset = makeSharedTestAsset();
+    unclassifiedAsset->materials[0].semanticRole = MaterialSemanticRole::Generic;
+    auto unclassifiedInstance = AvatarInstance::create(unclassifiedAsset);
+    REQUIRE(unclassifiedInstance.isReady());
+    RuntimeSkinOverride unclassifiedHead = headOv;
+    REQUIRE_FALSE(unclassifiedInstance.appearanceState().setSkinOverride(unclassifiedHead, *unclassifiedAsset));
+
+    // Head and Body zones cannot be crossed, even when both targets are skin materials.
+    RuntimeSkinOverride wrongHeadZone = headOv;
+    wrongHeadZone.targetMaterialIndex = 1;
+    REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(wrongHeadZone, *asset));
+    RuntimeSkinOverride wrongBodyZone = headOv;
+    wrongBodyZone.zone = SkinZone::Body;
+    REQUIRE_FALSE(nativeInst.appearanceState().setSkinOverride(wrongBodyZone, *asset));
 
     // ImportedExternal ignores Body morph deltas even if present in asset
     auto extAsset = makeSharedTestAsset();
