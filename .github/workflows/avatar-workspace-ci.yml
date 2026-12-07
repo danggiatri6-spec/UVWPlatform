@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/platform-world-runtime-core
       - feature/mpfb2-glb-morph-import
       - feature/avatar-render-bridge-core
       - feature/animation-runtime-core
