@@ -19,6 +19,32 @@ enum class SkinUvCoordinateOrigin : std::uint8_t {
     TopLeft,
 };
 
+enum class SkinAxisDirection : std::uint8_t {
+    PositiveX = 0,
+    NegativeX,
+    PositiveY,
+    NegativeY,
+    PositiveZ,
+    NegativeZ,
+};
+
+enum class SkinCoordinateHandedness : std::uint8_t {
+    RightHanded = 0,
+    LeftHanded,
+};
+
+/// Explicit model-space frame and unit scale. Axis directions are signed
+/// cardinal axes; upAxis and forwardAxis must use different base axes.
+struct SkinCoordinateFrame {
+    std::string frameId;
+    SkinAxisDirection upAxis = SkinAxisDirection::PositiveY;
+    SkinAxisDirection forwardAxis = SkinAxisDirection::NegativeZ;
+    SkinCoordinateHandedness handedness = SkinCoordinateHandedness::RightHanded;
+    double metersPerUnit = 1.0;
+
+    [[nodiscard]] bool operator==(const SkinCoordinateFrame&) const = default;
+};
+
 enum class SkinSemanticRegion : std::uint8_t {
     Head = 0,
     Neck,
@@ -59,6 +85,7 @@ struct SkinUvProfile {
     std::string profileId;
     std::string version;
     SkinBodyVariant bodyVariant = SkinBodyVariant::Unspecified;
+    SkinCoordinateFrame coordinateFrame;
     std::uint32_t uvSetIndex = 0;
     SkinUvCoordinateOrigin coordinateOrigin = SkinUvCoordinateOrigin::BottomLeft;
     std::string layoutFingerprint;
@@ -84,6 +111,8 @@ struct SkinSourceUvDescriptor {
     bool textureMetadataSupported = false;
     bool materialSemanticsValidated = false;
     bool surfaceCorrespondenceValidated = false;
+    /// True only after source geometry has been registered into the target frame.
+    bool registrationValidated = false;
 };
 
 enum class SkinUvCompatibility : std::uint8_t {
