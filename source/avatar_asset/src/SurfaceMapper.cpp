@@ -226,8 +226,9 @@ public:
                     }
                     const glm::vec3 delta = point - candidate;
                     const float d2 = glm::dot(delta, delta);
-                    if (d2 < best.distanceSquared ||
-                        (d2 == best.distanceSquared && (!best.found || triangle.index < best.triangleIndex))) {
+                    if ((!best.found && d2 <= best.distanceSquared) ||
+                        (best.found && (d2 < best.distanceSquared ||
+                         (d2 == best.distanceSquared && triangle.index < best.triangleIndex)))) {
                         best.found = true;
                         best.distanceSquared = d2;
                         best.position = candidate;
@@ -317,6 +318,12 @@ private:
     for (const auto& p : mesh.positions) {
         if (!finiteVec3(p)) {
             error = "Mesh contains non-finite vertex positions.";
+            return false;
+        }
+    }
+    for (const auto& n : mesh.normals) {
+        if (!finiteVec3(n)) {
+            error = "Mesh contains non-finite vertex normals.";
             return false;
         }
     }
@@ -441,11 +448,6 @@ SurfaceMappingReport SurfaceMapper::mapUvSamples(
             continue;
         }
 
-        const Triangle* sourceTriangle = bvh.findTriangle(closest.triangleIndex);
-        if (sourceTriangle == nullptr) {
-            report.errors.emplace_back("Internal BVH triangle lookup failed.");
-            return report;
-        }
         const glm::vec3 sourceNormal = interpolateNormal(
             sourceMesh, closest.triangleIndex, closest.barycentric, closest.normal);
         const float normalAgreement = glm::clamp(glm::dot(targetNormal, sourceNormal), -1.0f, 1.0f);
