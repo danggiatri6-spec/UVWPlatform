@@ -1,6 +1,6 @@
 # Milestone 1E-B3 — CPU BaseColor Baker
 
-**Status:** Implementation committed to the Milestone 1E development branch. Build and test execution remain pending.
+**Status:** Implemented and validated by GitHub Actions on Ubuntu in both Debug and Release configurations.
 
 ## Purpose
 
@@ -31,7 +31,14 @@ Bake a decoded source BaseColor image into the target UV layout using the surfac
 - No normal, roughness, AO, metallic, or emissive channels are baked.
 - No image file decoder/encoder is included.
 - The mapping report must correspond to the same target UV rasterization dimensions passed to the baker.
-- Debug/Release builds and CTest have not been run in the current environment.
+- CI validation is Ubuntu-only; native Windows/MSVC validation remains outstanding.
+
+## CI validation
+
+Latest verified workflow run for commit `f174650528d793f6f1f182451cbeaf11cf534462`:
+- [Avatar Asset CI run](https://github.com/danggiatri6-spec/uvw/actions/runs/47726726936)
+- `Debug / Ubuntu`: configure, build, and test steps all succeeded.
+- `Release / Ubuntu`: configure, build, and test steps all succeeded.
 
 ## Tests added
 
