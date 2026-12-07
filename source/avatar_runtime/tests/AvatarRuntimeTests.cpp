@@ -225,7 +225,10 @@ TEST_CASE("8-10. BindPose initialization, ReferencePose isolation, and missing E
 }
 
 TEST_CASE("11-12. AvatarInstance move resets source ID and supports independent external Head/Body Skin Override", "[runtime][skin_override]") {
-    const std::shared_ptr<const AvatarAsset> sharedAsset = makeSharedTestAsset();
+    auto mutableAsset = makeSharedTestAsset();
+    mutableAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
+    mutableAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    const std::shared_ptr<const AvatarAsset> sharedAsset = mutableAsset;
 
     AvatarInstance instA = AvatarInstance::create(sharedAsset);
     AvatarInstance instB = AvatarInstance::create(sharedAsset);
