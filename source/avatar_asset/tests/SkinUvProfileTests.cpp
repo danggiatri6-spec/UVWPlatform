@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
+
 #include "uvw/asset/SkinUvProfile.hpp"
 
 using namespace uvw::asset;
@@ -11,6 +13,7 @@ SkinUvProfile makeTargetProfile() {
     profile.profileId = "uvw.female.body";
     profile.version = "1.0.0";
     profile.bodyVariant = SkinBodyVariant::Female;
+    profile.coordinateFrame.frameId = "uvw.model.y-up.right-handed.meters";
     profile.uvSetIndex = 0;
     profile.coordinateOrigin = SkinUvCoordinateOrigin::BottomLeft;
     profile.layoutFingerprint = "sha256:target-layout-fingerprint";
@@ -30,6 +33,7 @@ SkinSourceUvDescriptor makeMatchingSource(const SkinUvProfile& target) {
     source.sourceProfileId = target.profileId;
     source.sourceProfileVersion = target.version;
     source.bodyVariant = target.bodyVariant;
+    source.coordinateFrame = target.coordinateFrame;
     source.uvSetIndex = target.uvSetIndex;
     source.coordinateOrigin = target.coordinateOrigin;
     source.layoutFingerprint = target.layoutFingerprint;
@@ -162,6 +166,75 @@ TEST_CASE("Different coordinate conventions cannot be directly reused", "[skin][
             SkinUvCompatibility::Unsupported);
 
     source.surfaceCorrespondenceValidated = true;
+    REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
+            SkinUvCompatibility::ReprojectionRequired);
+}
+
+TEST_CASE("Skin coordinate frame rejects invalid axes, handedness, and unit scales", "[skin][coordinate-frame]") {
+    auto profile = makeTargetProfile();
+
+    SECTION("Missing frame identity") {
+        profile.coordinateFrame.frameId.clear();
+    }
+    SECTION("Parallel up and forward axes") {
+        profile.coordinateFrame.forwardAxis = SkinAxisDirection::NegativeY;
+    }
+    SECTION("Invalid axis enum") {
+        profile.coordinateFrame.upAxis = static_cast<SkinAxisDirection>(255);
+    }
+    SECTION("Invalid handedness enum") {
+        profile.coordinateFrame.handedness = static_cast<SkinCoordinateHandedness>(255);
+    }
+    SECTION("Zero unit scale") {
+        profile.coordinateFrame.metersPerUnit = 0.0;
+    }
+    SECTION("Negative unit scale") {
+        profile.coordinateFrame.metersPerUnit = -1.0;
+    }
+    SECTION("Non-finite unit scale") {
+        profile.coordinateFrame.metersPerUnit = std::numeric_limits<double>::quiet_NaN();
+    }
+
+    REQUIRE_FALSE(SkinUvCompatibilityClassifier::validateProfile(profile).valid);
+}
+
+TEST_CASE("Different coordinate frames require validated registration before reprojection", "[skin][coordinate-frame][uv-compatibility]") {
+    const auto target = makeTargetProfile();
+    auto source = makeMatchingSource(target);
+    source.sourceProfileId = "external.skin";
+    source.layoutFingerprint = "sha256:external-layout";
+    source.surfaceCorrespondenceValidated = true;
+    source.coordinateFrame.frameId = "external.z-up.left-handed.centimeters";
+    source.coordinateFrame.upAxis = SkinAxisDirection::PositiveZ;
+    source.coordinateFrame.forwardAxis = SkinAxisDirection::NegativeY;
+    source.coordinateFrame.handedness = SkinCoordinateHandedness::LeftHanded;
+    source.coordinateFrame.metersPerUnit = 0.01;
+
+    SECTION("Correspondence without frame registration is rejected") {
+        const auto result = SkinUvCompatibilityClassifier::classify(source, target);
+        REQUIRE(result.result == SkinUvCompatibility::Unsupported);
+    }
+
+    SECTION("Registered source frame is eligible for reprojection") {
+        source.registrationValidated = true;
+        const auto result = SkinUvCompatibilityClassifier::classify(source, target);
+        REQUIRE(result.result == SkinUvCompatibility::ReprojectionRequired);
+    }
+}
+
+TEST_CASE("Exact coordinate frame is part of direct UV compatibility identity", "[skin][coordinate-frame][uv-compatibility]") {
+    const auto target = makeTargetProfile();
+    auto source = makeMatchingSource(target);
+    source.coordinateFrame.metersPerUnit = 0.01;
+
+    REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
+            SkinUvCompatibility::Unsupported);
+
+    source.surfaceCorrespondenceValidated = true;
+    REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
+            SkinUvCompatibility::Unsupported);
+
+    source.registrationValidated = true;
     REQUIRE(SkinUvCompatibilityClassifier::classify(source, target).result ==
             SkinUvCompatibility::ReprojectionRequired);
 }
