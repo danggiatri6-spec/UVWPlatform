@@ -54,9 +54,23 @@ bool isValidZone(SkinZone value) noexcept {
     return value == SkinZone::Head || value == SkinZone::Body;
 }
 
+/// Head belongs to the Head zone; all non-neck body regions belong to Body.
+/// Neck is intentionally allowed in either zone because the canonical neck
+/// seam is a profile-level asset decision.
+bool isValidRegionZone(const SkinUvRegionBinding& binding) noexcept {
+    if (binding.region == SkinSemanticRegion::Head) {
+        return binding.zone == SkinZone::Head;
+    }
+    if (binding.region == SkinSemanticRegion::Neck) {
+        return true;
+    }
+    return binding.zone == SkinZone::Body;
+}
+
 SkinUvProfileValidationReport validateCommon(
     std::string_view profileId,
     std::string_view version,
+    SkinBodyVariant bodyVariant,
     std::uint32_t uvSetIndex,
     SkinUvCoordinateOrigin coordinateOrigin,
     std::string_view layoutFingerprint,
@@ -68,6 +82,9 @@ SkinUvProfileValidationReport validateCommon(
     }
     if (version.empty()) {
         report.errors.emplace_back("UV profile version is empty.");
+    }
+    if (!isValidBodyVariant(bodyVariant)) {
+        report.errors.emplace_back("UV profile body variant is unspecified or invalid.");
     }
     // MeshData currently exposes UV0 and UV1 only.
     if (uvSetIndex > 1) {
@@ -92,6 +109,9 @@ SkinUvProfileValidationReport validateCommon(
         if (!isValidZone(binding.zone)) {
             report.errors.emplace_back("UV profile contains an invalid skin zone.");
             continue;
+        }
+        if (!isValidRegionZone(binding)) {
+            report.errors.emplace_back("Semantic region is assigned to an invalid Head/Body skin zone.");
         }
         const auto end = regions.begin() + static_cast<std::ptrdiff_t>(i);
         const auto duplicate = std::find_if(
@@ -138,19 +158,14 @@ bool regionsExactlyMatch(
 
 SkinUvProfileValidationReport SkinUvCompatibilityClassifier::validateProfile(
     const SkinUvProfile& profile) {
-    auto report = validateCommon(
+    return validateCommon(
         profile.profileId,
         profile.version,
+        profile.bodyVariant,
         profile.uvSetIndex,
         profile.coordinateOrigin,
         profile.layoutFingerprint,
         profile.regions);
-
-    if (!isValidBodyVariant(profile.bodyVariant)) {
-        report.errors.emplace_back("UV profile body variant is unspecified or invalid.");
-    }
-    report.valid = report.errors.empty();
-    return report;
 }
 
 SkinUvProfileValidationReport SkinUvCompatibilityClassifier::validateSource(
@@ -158,6 +173,7 @@ SkinUvProfileValidationReport SkinUvCompatibilityClassifier::validateSource(
     return validateCommon(
         source.sourceProfileId,
         source.sourceProfileVersion,
+        source.bodyVariant,
         source.uvSetIndex,
         source.coordinateOrigin,
         source.layoutFingerprint,
@@ -212,6 +228,7 @@ SkinUvCompatibilityReport SkinUvCompatibilityClassifier::classify(
     const bool exactProfileIdentity =
         source.sourceProfileId == target.profileId &&
         source.sourceProfileVersion == target.version &&
+        source.bodyVariant == target.bodyVariant &&
         source.uvSetIndex == target.uvSetIndex &&
         source.coordinateOrigin == target.coordinateOrigin &&
         source.layoutFingerprint == target.layoutFingerprint &&
@@ -226,13 +243,13 @@ SkinUvCompatibilityReport SkinUvCompatibilityClassifier::classify(
     if (!source.surfaceCorrespondenceValidated) {
         report.result = SkinUvCompatibility::Unsupported;
         report.reasons.emplace_back(
-            "UV layouts differ and no independently validated surface correspondence was supplied.");
+            "UV layouts or body variants differ and no independently validated surface correspondence was supplied.");
         return report;
     }
 
     report.result = SkinUvCompatibility::ReprojectionRequired;
     report.reasons.emplace_back(
-        "UV layouts differ; reprojection is eligible because validated surface correspondence was supplied.");
+        "UV layouts or body variants differ; reprojection is eligible because validated surface correspondence was supplied.");
     return report;
 }
 
