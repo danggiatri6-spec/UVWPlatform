@@ -116,6 +116,74 @@ TEST_CASE("CanonicalRigBinding decouples BoneID from JointIndex and handles miss
     REQUIRE(reorderedBinding.findBone(2) == CanonicalBones::Spine);
 }
 
+TEST_CASE("RigCapabilities requires all 15 finger bones per hand", "[registry][capabilities]") {
+    CanonicalRigBinding binding;
+    SkeletonDefinition skel = buildMinimal15Skeleton(&binding);
+
+    const auto addFingerChain = [&](BoneID proximal, BoneID intermediate, BoneID distal,
+                                    const char* baseName, JointIndex hand) {
+        const JointIndex proximalIndex = skel.addJoint(std::string(baseName) + "_Proximal", hand,
+                                                        Transform{{0.03f, 0.0f, 0.0f}});
+        const JointIndex intermediateIndex = skel.addJoint(std::string(baseName) + "_Intermediate", proximalIndex,
+                                                            Transform{{0.02f, 0.0f, 0.0f}});
+        const JointIndex distalIndex = skel.addJoint(std::string(baseName) + "_Distal", intermediateIndex,
+                                                      Transform{{0.01f, 0.0f, 0.0f}});
+        REQUIRE(binding.bind(proximal, proximalIndex));
+        REQUIRE(binding.bind(intermediate, intermediateIndex));
+        REQUIRE(binding.bind(distal, distalIndex));
+    };
+
+    // A single mapped proximal joint must not advertise a complete hand.
+    const JointIndex leftIndex = skel.addJoint("LeftIndexProximal", binding.findJoint(CanonicalBones::LeftHand),
+                                               Transform{{0.03f, 0.0f, 0.0f}});
+    REQUIRE(binding.bind(CanonicalBones::LeftIndexProximal, leftIndex));
+    REQUIRE_FALSE(binding.computeCapabilities().hasLeftFingers);
+
+    // A complete right hand has five digits with three segments each.
+    const JointIndex rightHand = binding.findJoint(CanonicalBones::RightHand);
+    addFingerChain(CanonicalBones::RightThumbProximal, CanonicalBones::RightThumbIntermediate,
+                   CanonicalBones::RightThumbDistal, "RightThumb", rightHand);
+    addFingerChain(CanonicalBones::RightIndexProximal, CanonicalBones::RightIndexIntermediate,
+                   CanonicalBones::RightIndexDistal, "RightIndex", rightHand);
+    addFingerChain(CanonicalBones::RightMiddleProximal, CanonicalBones::RightMiddleIntermediate,
+                   CanonicalBones::RightMiddleDistal, "RightMiddle", rightHand);
+    addFingerChain(CanonicalBones::RightRingProximal, CanonicalBones::RightRingIntermediate,
+                   CanonicalBones::RightRingDistal, "RightRing", rightHand);
+    addFingerChain(CanonicalBones::RightLittleProximal, CanonicalBones::RightLittleIntermediate,
+                   CanonicalBones::RightLittleDistal, "RightLittle", rightHand);
+    REQUIRE(binding.computeCapabilities().hasRightFingers);
+
+    // Removing one distal mapping makes the hand incomplete again.
+    CanonicalRigBinding incomplete;
+    SkeletonDefinition incompleteSkeleton = buildMinimal15Skeleton(&incomplete);
+    const JointIndex incompleteHand = incomplete.findJoint(CanonicalBones::RightHand);
+    const auto addIncompleteChain = [&](BoneID proximal, BoneID intermediate, BoneID distal,
+                                        const char* baseName) {
+        const JointIndex p = incompleteSkeleton.addJoint(std::string(baseName) + "_P", incompleteHand,
+                                                          Transform{{0.03f, 0.0f, 0.0f}});
+        const JointIndex m = incompleteSkeleton.addJoint(std::string(baseName) + "_M", p,
+                                                          Transform{{0.02f, 0.0f, 0.0f}});
+        REQUIRE(incomplete.bind(proximal, p));
+        REQUIRE(incomplete.bind(intermediate, m));
+        if (distal != CanonicalBones::RightLittleDistal) {
+            const JointIndex d = incompleteSkeleton.addJoint(std::string(baseName) + "_D", m,
+                                                              Transform{{0.01f, 0.0f, 0.0f}});
+            REQUIRE(incomplete.bind(distal, d));
+        }
+    };
+    addIncompleteChain(CanonicalBones::RightThumbProximal, CanonicalBones::RightThumbIntermediate,
+                       CanonicalBones::RightThumbDistal, "Thumb");
+    addIncompleteChain(CanonicalBones::RightIndexProximal, CanonicalBones::RightIndexIntermediate,
+                       CanonicalBones::RightIndexDistal, "Index");
+    addIncompleteChain(CanonicalBones::RightMiddleProximal, CanonicalBones::RightMiddleIntermediate,
+                       CanonicalBones::RightMiddleDistal, "Middle");
+    addIncompleteChain(CanonicalBones::RightRingProximal, CanonicalBones::RightRingIntermediate,
+                       CanonicalBones::RightRingDistal, "Ring");
+    addIncompleteChain(CanonicalBones::RightLittleProximal, CanonicalBones::RightLittleIntermediate,
+                       CanonicalBones::RightLittleDistal, "Little");
+    REQUIRE_FALSE(incomplete.computeCapabilities().hasRightFingers);
+}
+
 TEST_CASE("CanonicalRigBinding supports Custom Rig and HumanoidMapping interop", "[registry][custom]") {
     CanonicalRigBinding binding;
     SkeletonDefinition skel = buildMinimal15Skeleton(&binding);
