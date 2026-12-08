@@ -41,6 +41,12 @@ if(UVW_AVATAR_IMPORT_BUILD_TESTS)
     enable_testing()
     find_package(Catch2 CONFIG REQUIRED)
 
+    # The importer integration tests exercise the full asset -> runtime path.
+    # Add the runtime module only when the parent project has not already done so.
+    if(NOT TARGET uvw::avatar_runtime)
+        add_subdirectory(../avatar_runtime avatar_runtime)
+    endif()
+
     add_executable(uvw_avatar_import_tests tests/AvatarImportTests.cpp)
     target_link_libraries(uvw_avatar_import_tests PRIVATE uvw::avatar_import uvw::avatar_runtime Catch2::Catch2WithMain)
     target_compile_features(uvw_avatar_import_tests PRIVATE cxx_std_20)
