@@ -371,3 +371,37 @@ TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[ass
     asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
 }
+
+TEST_CASE("Asset validation rejects non-finite base and Morph normal/tangent vectors", "[asset][morph][validation]") {
+    SECTION("Base mesh tangent") {
+        AvatarAsset asset = makeMinimalValidAvatarAsset();
+        asset.meshes[0].tangents = {
+            {1.0f, 0.0f, 0.0f, 1.0f},
+            {1.0f, 0.0f, 0.0f, 1.0f},
+            {1.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f, 1.0f},
+        };
+        REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    }
+
+    SECTION("Morph normal delta") {
+        AvatarAsset asset = makeMinimalValidAvatarAsset();
+        MorphTargetData morph;
+        morph.morphId = "test.morph.normal";
+        morph.meshIndex = 0;
+        morph.positionDeltas = {{0,0,0}, {0,0,0}, {0,0,0}};
+        morph.normalDeltas = {{0,0,0}, {0,0,0}, {0,std::numeric_limits<float>::infinity(),0}};
+        asset.morphTargets.push_back(morph);
+        REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    }
+
+    SECTION("Morph tangent delta") {
+        AvatarAsset asset = makeMinimalValidAvatarAsset();
+        MorphTargetData morph;
+        morph.morphId = "test.morph.tangent";
+        morph.meshIndex = 0;
+        morph.positionDeltas = {{0,0,0}, {0,0,0}, {0,0,0}};
+        morph.tangentDeltas = {{0,0,0}, {0,0,0}, {std::numeric_limits<float>::quiet_NaN(),0,0}};
+        asset.morphTargets.push_back(morph);
+        REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    }
+}
