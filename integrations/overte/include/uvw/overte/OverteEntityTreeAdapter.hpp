@@ -25,7 +25,21 @@ struct OverteEntityDescriptor {
 // One adapter instance belongs to one Region/EntityTree and is thread-affine to
 // the thread on which it is constructed. Invoke it from the authoritative
 // Region context; EntityTree still enforces its own edit/rez permissions.
-class OverteEntityTreeAdapter final {
+// Minimal host operation interface so projection execution can be tested without
+// linking Qt or constructing an Overte EntityTree.
+class OverteEntityTreeWriter {
+public:
+    virtual ~OverteEntityTreeWriter() = default;
+    [[nodiscard]] virtual bool isOnOwnerThread() const noexcept = 0;
+    [[nodiscard]] virtual bool upsert(
+        const OverteEntityDescriptor& descriptor,
+        std::string* errorOut = nullptr) = 0;
+    [[nodiscard]] virtual bool remove(
+        world::WorldEntityId id,
+        std::string* errorOut = nullptr) = 0;
+};
+
+class OverteEntityTreeAdapter final : public OverteEntityTreeWriter {
 public:
     OverteEntityTreeAdapter(
         std::shared_ptr<EntityTree> tree,
@@ -33,7 +47,7 @@ public:
         double maxRegionDistance);
 
     [[nodiscard]] bool isValid() const noexcept;
-    [[nodiscard]] bool isOnOwnerThread() const noexcept;
+    [[nodiscard]] bool isOnOwnerThread() const noexcept override;
 
     // Creates a new EntityTree item or updates an item created by this adapter.
     // Existing entities not owned by this adapter are never overwritten.
