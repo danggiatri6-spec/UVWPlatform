@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -19,6 +21,7 @@
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/RuntimeMorphState.hpp"
+#include "SkinBindingFixture.hpp"
 
 using Catch::Matchers::WithinAbs;
 using namespace uvw::avatar;
@@ -765,4 +768,270 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     const auto permittedWhitespace = importer.importFromBytes(makeGlb(permittedWhitespaceJson));
     REQUIRE(permittedWhitespace.success);
     REQUIRE(permittedWhitespace.asset != nullptr);
+}
+
+TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preserves world-space output",
+          "[skinbinding][fixture][oracle]") {
+    using namespace uvw::import::test;
+
+    const SkinBindingFixture fixture = buildSkinBindingFixture();
+    REQUIRE(validateSerializedAccessorMetadata(fixture));
+
+    // The metadata guard must reject a JSON accessor layout that no longer
+    // points at the serialized BIN bytes used by the oracle.
+    SkinBindingFixture corruptedMetadata = fixture;
+    const std::string validJointOffset =
+        "\"byteOffset\":" + std::to_string(fixture.jointsOffset);
+    const std::string invalidJointOffset =
+        "\"byteOffset\":" + std::to_string(fixture.jointsOffset + 1u);
+    const auto jsonBegin = corruptedMetadata.glb.begin() + 20;
+    const auto jsonEnd = jsonBegin + static_cast<std::ptrdiff_t>(fixture.jsonChunkLength);
+    const auto jointOffsetIt = std::search(
+        jsonBegin, jsonEnd, validJointOffset.begin(), validJointOffset.end());
+    REQUIRE(jointOffsetIt != jsonEnd);
+    std::copy(invalidJointOffset.begin(), invalidJointOffset.end(), jointOffsetIt);
+    REQUIRE_FALSE(validateSerializedAccessorMetadata(corruptedMetadata));
+
+    // The declared glTF buffer.byteLength must exclude only legal BIN padding
+    // and must still match the actual serialized buffer payload.
+    SkinBindingFixture corruptedBufferLength = fixture;
+    const std::string validBufferLength =
+        "\"buffers\":[{\"byteLength\":" + std::to_string(fixture.bufferByteLength);
+    const std::string invalidBufferLength =
+        "\"buffers\":[{\"byteLength\":" + std::to_string(fixture.bufferByteLength + 1u);
+    const auto bufferLengthIt = std::search(
+        corruptedBufferLength.glb.begin() + 20,
+        corruptedBufferLength.glb.begin() + 20 +
+            static_cast<std::ptrdiff_t>(fixture.jsonChunkLength),
+        validBufferLength.begin(), validBufferLength.end());
+    REQUIRE(bufferLengthIt != corruptedBufferLength.glb.begin() + 20 +
+        static_cast<std::ptrdiff_t>(fixture.jsonChunkLength));
+    std::copy(invalidBufferLength.begin(), invalidBufferLength.end(), bufferLengthIt);
+    REQUIRE_FALSE(validateSerializedAccessorMetadata(corruptedBufferLength));
+
+    REQUIRE(fixture.glb.size() > fixture.binChunkDataOffset);
+    REQUIRE(fixture.glb[0] == 0x67);
+    REQUIRE(fixture.glb[1] == 0x6c);
+    REQUIRE(fixture.glb[2] == 0x54);
+    REQUIRE(fixture.glb[3] == 0x46);
+    REQUIRE(fixture.glb[4] == 2);
+    REQUIRE(readU32LE(fixture.glb, 8) == fixture.glb.size());
+    REQUIRE(readU32LE(fixture.glb, fixture.binChunkDataOffset - 4) == 0x004e4942u);
+    REQUIRE(fixture.glb.size() == fixture.binChunkDataOffset +
+        static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 8]) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 7]) << 8u) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 6]) << 16u) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 5]) << 24u));
+
+    // Source skin order [node 3, node 1] intentionally differs from the
+    // internal deform-skeleton order [node 1, node 3].
+    REQUIRE(fixture.skinJointSourceNodes[0] == 3);
+    REQUIRE(fixture.skinJointSourceNodes[1] == 1);
+    REQUIRE(fixture.sourceOrdinalToInternalJoint[0] == 1);
+    REQUIRE(fixture.sourceOrdinalToInternalJoint[1] == 0);
+
+    // Independently reconstruct the source scene graph for the CPU oracle.
+    // These matrix builders intentionally do not call the fixture builder's trs()
+    // or reuse its precomputed global matrices.
+    const auto translation = [](double x, double y, double z) {
+        glm::dmat4 m(1.0);
+        m[3] = glm::dvec4(x, y, z, 1.0);
+        return m;
+    };
+    const auto scaling = [](double x, double y, double z) {
+        glm::dmat4 m(1.0);
+        m[0][0] = x;
+        m[1][1] = y;
+        m[2][2] = z;
+        return m;
+    };
+    const auto rotationZ = [](double radians) {
+        glm::dmat4 m(1.0);
+        const double c = std::cos(radians);
+        const double s = std::sin(radians);
+        m[0][0] = c;  m[1][0] = -s;
+        m[0][1] = s;  m[1][1] = c;
+        return m;
+    };
+    const auto rotationY = [](double radians) {
+        glm::dmat4 m(1.0);
+        const double c = std::cos(radians);
+        const double s = std::sin(radians);
+        m[0][0] = c;  m[2][0] = s;
+        m[0][2] = -s; m[2][2] = c;
+        return m;
+    };
+
+    const glm::dmat4 oracleJointRoot = translation(1.0, 0.0, 0.0);
+    const glm::dmat4 oracleHelper =
+        translation(0.0, 1.0, 0.0) * rotationZ(glm::radians(30.0)) * scaling(1.0, 2.0, 1.0);
+    const glm::dmat4 oracleJointTip = translation(0.0, 0.0, 1.0);
+    const glm::dmat4 oracleJointTipGlobal = oracleJointRoot * oracleHelper * oracleJointTip;
+    // Internal skeleton order is [node 1, node 3], while glTF Skin order is [node 3, node 1].
+    const std::array<glm::dmat4, 2> oracleInternalJointGlobals = {
+        oracleJointRoot,
+        oracleJointTipGlobal
+    };
+    const std::array<glm::dmat4, 2> oracleSourceJointGlobals = {
+        oracleJointTipGlobal,
+        oracleJointRoot
+    };
+    const glm::dmat4 oracleMeshReference =
+        translation(2.0, 0.0, 0.0) * rotationY(glm::radians(90.0)) * scaling(2.0, 1.0, 0.5);
+    const glm::dmat4 oracleMeshReuse =
+        translation(-3.0, 0.0, 1.0) * rotationZ(glm::radians(20.0)) * scaling(1.0, 1.5, 1.0);
+
+    const auto expectMatrixNear = [](const glm::dmat4& actual,
+                                     const glm::dmat4& expected,
+                                     double epsilon = 2e-5) {
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) {
+                REQUIRE(std::abs(actual[column][row] - expected[column][row]) <= epsilon);
+            }
+        }
+    };
+    const auto expectPositionNear = [](const glm::dvec3& actual,
+                                       const glm::dvec3& expected,
+                                       double epsilon = 3e-5) {
+        REQUIRE(std::abs(actual.x - expected.x) <= epsilon);
+        REQUIRE(std::abs(actual.y - expected.y) <= epsilon);
+        REQUIRE(std::abs(actual.z - expected.z) <= epsilon);
+    };
+
+    // The matrices are read back from the serialized GLB BIN chunk rather
+    // than reused from the fixture builder's in-memory values.
+    for (std::size_t sourceOrdinal = 0; sourceOrdinal < 2; ++sourceOrdinal) {
+        const glm::dmat4 decoded = readSerializedInverseBindMatrix(fixture, sourceOrdinal);
+        const glm::dmat4 expected =
+            glm::inverse(oracleSourceJointGlobals[sourceOrdinal]) * oracleMeshReference;
+        expectMatrixNear(decoded, expected);
+    }
+
+    double maximumWorldSpaceError = 0.0;
+    double sumSquaredWorldSpaceError = 0.0;
+    std::size_t worldSpaceComparisonCount = 0;
+
+    for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
+        // Decode POSITION, JOINTS_0, and WEIGHTS_0 from the actual GLB BIN
+        // chunk. Convert influence slots to Skin source-joint ordinal weights.
+        const glm::dvec3 serializedPosition = readSerializedPosition(fixture, vertex);
+        const auto serializedJoints = readSerializedJointIndices(fixture, vertex);
+        const auto serializedWeights = readSerializedWeights(fixture, vertex);
+        std::array<double, 2> sourceOrdinalWeights{0.0, 0.0};
+        double totalWeight = 0.0;
+        for (std::size_t influence = 0; influence < 4; ++influence) {
+            if (serializedWeights[influence] <= 0.0) continue;
+            REQUIRE(serializedJoints[influence] < 2);
+            sourceOrdinalWeights[serializedJoints[influence]] += serializedWeights[influence];
+            totalWeight += serializedWeights[influence];
+        }
+        REQUIRE(std::abs(totalWeight - 1.0) <= 1e-6);
+
+        const glm::dvec3 worldOracle =
+            evaluateWorldSpaceLbs(fixture, oracleInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                  serializedPosition, sourceOrdinalWeights);
+
+        // Reference-node bind pose: each joint palette collapses to the
+        // reference Mesh Node global transform.
+        expectPositionNear(worldOracle,
+            glm::dvec3(oracleMeshReference * glm::dvec4(serializedPosition, 1.0)));
+
+        // Mesh-local palette followed by the Mesh Node transform must produce
+        // the same world result for both nodes sharing the Skin.
+        const glm::dvec3 referenceNodeResult =
+            evaluateMeshLocalThenWorldLbs(fixture, oracleInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                           oracleMeshReference, serializedPosition, sourceOrdinalWeights);
+        const glm::dvec3 reusedNodeResult =
+            evaluateMeshLocalThenWorldLbs(fixture, oracleInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                           oracleMeshReuse, serializedPosition, sourceOrdinalWeights);
+        expectPositionNear(referenceNodeResult, worldOracle);
+        expectPositionNear(reusedNodeResult, worldOracle);
+        const double referenceError = glm::length(referenceNodeResult - worldOracle);
+        const double reuseError = glm::length(reusedNodeResult - worldOracle);
+        maximumWorldSpaceError = std::max({maximumWorldSpaceError, referenceError, reuseError});
+        sumSquaredWorldSpaceError += referenceError * referenceError + reuseError * reuseError;
+        worldSpaceComparisonCount += 2;
+    }
+    const double rmsWorldSpaceError =
+        std::sqrt(sumSquaredWorldSpaceError / static_cast<double>(worldSpaceComparisonCount));
+    INFO("SkinBinding world-space comparison max error = " << maximumWorldSpaceError
+         << ", RMS error = " << rmsWorldSpaceError);
+    REQUIRE(maximumWorldSpaceError <= 3e-5);
+    REQUIRE(rmsWorldSpaceError <= 2e-5);
+
+    // The ordinary HelperTransform is part of node 3's global transform.
+    const glm::dmat4 withoutHelper = oracleJointRoot * oracleJointTip;
+    REQUIRE(std::abs(oracleJointTipGlobal[3][1] - withoutHelper[3][1]) > 0.1);
+
+    // A changed JointTip local rotation must deform vertices with a non-zero
+    // influence on source Skin joint ordinal 0 (node 3), while both shared
+    // Mesh Nodes still produce identical final world-space positions.
+    const glm::dmat4 posedJointTipLocal =
+        translation(0.0, 0.0, 1.0) * rotationZ(glm::radians(35.0));
+    const glm::dmat4 posedJointTipGlobal = oracleJointRoot * oracleHelper * posedJointTipLocal;
+    const std::array<glm::dmat4, 2> posedInternalJointGlobals = {
+        oracleJointRoot,
+        posedJointTipGlobal
+    };
+    bool observedPoseDeformation = false;
+    for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
+        const glm::dvec3 position = readSerializedPosition(fixture, vertex);
+        const auto joints = readSerializedJointIndices(fixture, vertex);
+        const auto weights = readSerializedWeights(fixture, vertex);
+        std::array<double, 2> sourceWeights{0.0, 0.0};
+        for (std::size_t influence = 0; influence < 4; ++influence) {
+            if (weights[influence] > 0.0) {
+                REQUIRE(joints[influence] < 2);
+                sourceWeights[joints[influence]] += weights[influence];
+            }
+        }
+
+        const glm::dvec3 bindResult =
+            evaluateWorldSpaceLbs(fixture, oracleInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                  position, sourceWeights);
+        const glm::dvec3 posedResult =
+            evaluateWorldSpaceLbs(fixture, posedInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                  position, sourceWeights);
+        const glm::dvec3 posedReuse =
+            evaluateMeshLocalThenWorldLbs(fixture, posedInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                                          oracleMeshReuse, position, sourceWeights);
+        expectPositionNear(posedReuse, posedResult);
+        if (sourceWeights[0] > 0.0 &&
+            glm::length(posedResult - bindResult) > 1e-4) {
+            observedPoseDeformation = true;
+        }
+    }
+    REQUIRE(observedPoseDeformation);
+
+    // Deliberately swap the source-ordinal mapping. The oracle must detect
+    // that this maps the source joint slots to the wrong internal joints.
+    const std::array<std::uint32_t, 2> wrongJointMapping = {0, 1};
+    const glm::dvec3 correctlyMapped =
+        evaluateWorldSpaceLbs(fixture, posedInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                              readSerializedPosition(fixture, 0),
+                              {0.25, 0.75});
+    const glm::dvec3 wronglyMapped =
+        evaluateWorldSpaceLbs(fixture, posedInternalJointGlobals, wrongJointMapping,
+                              readSerializedPosition(fixture, 0),
+                              {0.25, 0.75});
+    REQUIRE(glm::length(correctlyMapped - wronglyMapped) > 1e-3);
+
+    // Corrupt one serialized IBM translation component. Since the oracle
+    // reads the BIN bytes, the result must change rather than silently using
+    // builder-side matrices.
+    SkinBindingFixture corruptedIbm = fixture;
+    const std::size_t ibmTranslationX =
+        corruptedIbm.binChunkDataOffset + corruptedIbm.inverseBindMatricesOffset +
+        12u * sizeof(float);
+    const float corruptedTranslation = static_cast<float>(
+        readFloatLE(corruptedIbm.glb, ibmTranslationX) + 0.5f);
+    const std::uint32_t corruptedBits = std::bit_cast<std::uint32_t>(corruptedTranslation);
+    corruptedIbm.glb[ibmTranslationX + 0] = static_cast<std::uint8_t>(corruptedBits & 0xffu);
+    corruptedIbm.glb[ibmTranslationX + 1] = static_cast<std::uint8_t>((corruptedBits >> 8u) & 0xffu);
+    corruptedIbm.glb[ibmTranslationX + 2] = static_cast<std::uint8_t>((corruptedBits >> 16u) & 0xffu);
+    corruptedIbm.glb[ibmTranslationX + 3] = static_cast<std::uint8_t>((corruptedBits >> 24u) & 0xffu);
+    const glm::dvec3 corruptedResult =
+        evaluateWorldSpaceLbs(corruptedIbm, oracleInternalJointGlobals, fixture.sourceOrdinalToInternalJoint,
+                              readSerializedPosition(fixture, 0), {0.25, 0.75});
+    REQUIRE(glm::length(correctlyMapped - corruptedResult) > 1e-3);
 }
