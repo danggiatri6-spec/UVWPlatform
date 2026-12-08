@@ -3,6 +3,7 @@
 #include <uvw/world/WorldEntityStore.hpp>
 #include <uvw/world/WorldPosition.hpp>
 #include <uvw/world/WorldRuntime.hpp>
+#include <uvw/world/WorldSystem.hpp>
 #include <uvw/world/WorldTransform.hpp>
 #include <uvw/world/WorldTick.hpp>
 
@@ -300,3 +301,46 @@ TEST_CASE("WorldRuntime applies typed entity commands at one observed tick") {
     REQUIRE(erased.observedTick == WorldTick{1});
     REQUIRE_FALSE(runtime.findEntity(id).has_value());
 }
+
+TEST_CASE("WorldSystem transforms immutable snapshots into deferred commands") {
+    class MoveEntitySystem final : public WorldSystem {
+    public:
+        [[nodiscard]] std::vector<WorldCommand> run(
+            const WorldSnapshot& input) const override {
+            if (input.entities.empty()) {
+                return {};
+            }
+
+            WorldEntityRecord moved = input.entities.front();
+            moved.transform.position.offset.x += 4.0;
+            return {UpdateEntityCommand{moved, moved.revision}};
+        }
+    };
+
+    WorldRuntime runtime;
+    WorldEntityRecord entity;
+    entity.id = WorldEntityId{0x70, 0x01};
+    REQUIRE(runtime.createEntity(entity) == WorldEntityStoreStatus::Success);
+
+    const WorldSnapshot input = runtime.snapshot();
+    const MoveEntitySystem system;
+    const auto commands = system.run(input);
+
+    REQUIRE(commands.size() == 1);
+    REQUIRE(std::holds_alternative<UpdateEntityCommand>(commands.front()));
+
+    const auto unchanged = runtime.findEntity(entity.id);
+    REQUIRE(unchanged.has_value());
+    REQUIRE(unchanged->revision == 1);
+    REQUIRE(unchanged->transform.position.offset.x == 0.0);
+
+    const auto applied = runtime.apply(commands.front());
+    REQUIRE(applied.status == WorldEntityStoreStatus::Success);
+    REQUIRE(applied.observedTick == input.tick);
+
+    const auto moved = runtime.findEntity(entity.id);
+    REQUIRE(moved.has_value());
+    REQUIRE(moved->revision == 2);
+    REQUIRE(moved->transform.position.offset.x == 4.0);
+}
+
