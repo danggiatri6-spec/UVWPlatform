@@ -7,6 +7,7 @@
 #include "on/core/Time.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 namespace { struct EntityTag {}; using EntityId=on::core::Id<EntityTag>; }
@@ -27,11 +28,17 @@ TEST_CASE("Random ResourceIds are non-null and UUID v4 shaped") {
     REQUIRE_FALSE(first.isNull()); REQUIRE(first!=second);
     REQUIRE((first.bytes()[6]&0xF0U)==0x40U); REQUIRE((first.bytes()[8]&0xC0U)==0x80U);
 }
-TEST_CASE("Duration preserves nanosecond precision") {
+TEST_CASE("Duration preserves nanosecond precision and checks overflow") {
     const auto d=on::core::Duration::fromSeconds(1.25);
     REQUIRE(d.nanoseconds()==1'250'000'000); REQUIRE(d.seconds()==1.25);
     REQUIRE((d+on::core::Duration::fromNanoseconds(1)).nanoseconds()==1'250'000'001);
     REQUIRE_THROWS_AS(on::core::Duration::fromSeconds(INFINITY),std::invalid_argument);
+    REQUIRE_THROWS_AS(on::core::Duration::fromNanoseconds(std::numeric_limits<std::int64_t>::max())+
+                      on::core::Duration::fromNanoseconds(1),std::overflow_error);
+}
+TEST_CASE("TimePoint arithmetic checks overflow") {
+    const on::core::TimePoint latest{std::numeric_limits<std::int64_t>::max()};
+    REQUIRE_THROWS_AS(latest+on::core::Duration::fromNanoseconds(1),std::overflow_error);
 }
 TEST_CASE("Clock and Stopwatch are monotonic") {
     const auto before=on::core::Clock::now(); on::core::Stopwatch stopwatch;

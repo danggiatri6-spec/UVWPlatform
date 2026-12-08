@@ -1,7 +1,9 @@
 #pragma once
 #include <array>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 namespace on::core {
@@ -12,11 +14,11 @@ public:
     constexpr ResourceId() noexcept=default;
     explicit constexpr ResourceId(Bytes bytes) noexcept : bytes_(bytes) {}
     [[nodiscard]] static ResourceId random();
-    [[nodiscard]] static bool tryParse(std::string_view text, ResourceId& output) noexcept;
+    [[nodiscard]] static bool tryParse(std::string_view text,ResourceId& output) noexcept;
     [[nodiscard]] static ResourceId parse(std::string_view text);
     [[nodiscard]] constexpr const Bytes& bytes() const noexcept { return bytes_; }
     [[nodiscard]] constexpr bool isNull() const noexcept {
-        for (const auto byte:bytes_) if(byte!=0) return false;
+        for(const auto byte:bytes_) if(byte!=0) return false;
         return true;
     }
     [[nodiscard]] std::string toString() const;
