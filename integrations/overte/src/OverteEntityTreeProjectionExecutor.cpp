@@ -1,6 +1,9 @@
 #include <uvw/overte/OverteEntityTreeProjectionExecutor.hpp>
 
+#include <cmath>
 #include <map>
+#include <set>
+#include <utility>
 
 namespace uvw::overte {
 namespace {
@@ -58,6 +61,23 @@ OverteProjectionApplyResult applyOverteEntityTreeProjection(
             !applied.emplace(descriptor.id, descriptor).second) {
             result.status = OverteProjectionApplyStatus::InvalidState;
             result.error = "Previously applied projection state contains an invalid or duplicate descriptor.";
+            return result;
+        }
+    }
+
+    std::set<world::WorldEntityId> operationIds;
+    for (const auto& descriptor : plan.upserts) {
+        if (!validDescriptor(descriptor) || !operationIds.insert(descriptor.id).second) {
+            result.status = OverteProjectionApplyStatus::InvalidPlan;
+            result.error = "Projection plan contains an invalid or duplicate upsert descriptor.";
+            return result;
+        }
+    }
+    for (const auto id : plan.removals) {
+        if (id.isNull() || !operationIds.insert(id).second || !applied.contains(id)) {
+            result.status = OverteProjectionApplyStatus::InvalidPlan;
+            result.error = "Projection plan contains a null, duplicate, overlapping, or unmanaged removal ID.";
+            result.failedEntityId = id;
             return result;
         }
     }
