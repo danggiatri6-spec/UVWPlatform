@@ -540,7 +540,7 @@ The reference tangent is transformed by A, projected onto the plane orthogonal t
 
 t' = normalize(A * t - n' * dot(n', A * t)).
 
-The tangent handedness must be updated consistently with the orientation change; document and test the determinant/sign policy. Reject or explicitly diagnose a singular/near-singular A rather than emitting NaN/Inf. Compare normal direction within 0.1°, and verify the final tangent is orthogonal to the final normal within 1e-5.
+For a non-singular A, update tangent handedness as w' = w * sign(det(A)); include both orientation-preserving and orientation-reversing fixtures. Define near-singularity using singular values: reject or explicitly diagnose when sigma_min <= 1e-6 * max(1, sigma_max), rather than attempting an unstable inverse or emitting NaN/Inf. Compare normal direction within 0.1°, and verify the final tangent is orthogonal to the final normal within 1e-5.
 
 This oracle defines the initial LBS normal/tangent contract only. DQS, normal-map tangent-space conventions and renderer-specific approximations require separate tests and must not be inferred from this fixture.
 
