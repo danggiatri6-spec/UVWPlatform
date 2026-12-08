@@ -149,3 +149,88 @@ TEST_CASE("WorldEntityRecord validates identity, parent, revision, and transform
     record.transform.position.offset.x = std::numeric_limits<double>::infinity();
     REQUIRE_FALSE(record.isValid());
 }
+
+TEST_CASE("WorldEntityStore creates, finds, updates, and erases entities") {
+    WorldEntityStore store;
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x10, 0x01};
+
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::AlreadyExists);
+    REQUIRE(store.size() == 1);
+
+    auto found = store.find(record.id);
+    REQUIRE(found.has_value());
+    REQUIRE(found->revision == 1);
+
+    found->transform.position.offset.x = 12.0;
+    REQUIRE(store.update(*found, 1) == WorldEntityStoreStatus::Success);
+
+    const auto updated = store.find(record.id);
+    REQUIRE(updated.has_value());
+    REQUIRE(updated->revision == 2);
+    REQUIRE(updated->transform.position.offset.x == 12.0);
+
+    REQUIRE(store.update(*found, 1) == WorldEntityStoreStatus::RevisionConflict);
+    REQUIRE(store.erase(record.id, 1) == WorldEntityStoreStatus::RevisionConflict);
+    REQUIRE(store.erase(record.id, 2) == WorldEntityStoreStatus::Success);
+    REQUIRE_FALSE(store.find(record.id).has_value());
+    REQUIRE(store.size() == 0);
+}
+
+TEST_CASE("WorldEntityStore enforces parent existence and prevents cycles") {
+    WorldEntityStore store;
+    const WorldEntityId rootId{0x20, 0x01};
+    const WorldEntityId childId{0x20, 0x02};
+
+    WorldEntityRecord root;
+    root.id = rootId;
+    WorldEntityRecord child;
+    child.id = childId;
+    child.parent = rootId;
+
+    REQUIRE(store.create(child) == WorldEntityStoreStatus::ParentNotFound);
+    REQUIRE(store.create(root) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(child) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.erase(rootId, 1) == WorldEntityStoreStatus::HasChildren);
+
+    auto rootRecord = store.find(rootId);
+    REQUIRE(rootRecord.has_value());
+    rootRecord->parent = childId;
+    REQUIRE(store.update(*rootRecord, 1) == WorldEntityStoreStatus::ParentCycle);
+
+    REQUIRE(store.erase(childId, 1) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.erase(rootId, 1) == WorldEntityStoreStatus::Success);
+}
+
+TEST_CASE("WorldEntityStore snapshot has deterministic entity ID order") {
+    WorldEntityStore store;
+    WorldEntityRecord later;
+    later.id = WorldEntityId{0x30, 0x02};
+    WorldEntityRecord earlier;
+    earlier.id = WorldEntityId{0x30, 0x01};
+
+    REQUIRE(store.create(later) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(earlier) == WorldEntityStoreStatus::Success);
+
+    const auto records = store.snapshot();
+    REQUIRE(records.size() == 2);
+    REQUIRE(records[0].id == earlier.id);
+    REQUIRE(records[1].id == later.id);
+}
+
+TEST_CASE("WorldEntityStore rejects invalid records and stale writes") {
+    WorldEntityStore store;
+    WorldEntityRecord invalid;
+    REQUIRE(store.create(invalid) == WorldEntityStoreStatus::InvalidRecord);
+
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x40, 0x01};
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::Success);
+
+    auto replacement = store.find(record.id);
+    REQUIRE(replacement.has_value());
+    replacement->revision = 7;
+    REQUIRE(store.update(*replacement, 1) == WorldEntityStoreStatus::InvalidRecord);
+    REQUIRE(store.erase(record.id, 0) == WorldEntityStoreStatus::InvalidRecord);
+}
