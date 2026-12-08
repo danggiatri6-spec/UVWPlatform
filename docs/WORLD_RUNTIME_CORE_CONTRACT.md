@@ -70,12 +70,12 @@ These decisions require the playable vertical slice and Overte host integration 
 
 The Qt-free projection planner lives in `integrations/overte/OverteEntityTreeProjectionPlanner`. It converts one `WorldSnapshot` plus host-supplied Overte entity metadata and the adapter's current managed-ID set into a deterministic reconciliation plan tagged with the source tick.
 
-- The plan upserts snapshot entities in stable ID order and removes only previously managed IDs no longer present.
+- The plan upserts only new or changed descriptors in stable ID order and removes only previously applied IDs no longer present.
 - The planner does not mutate `WorldRuntime`, access `EntityTree`, or include Qt types.
 - Invalid records, duplicate snapshot IDs, missing/invalid metadata, and invalid ownership IDs fail the whole plan and produce diagnostics; no partial operation list is returned.
 - Parent-child projection is explicitly unsupported by this first descriptor. A parented record fails closed rather than being flattened into a root entity.
-- The planner is a full reconciliation plan, not an optimized diff, durable ownership registry, EntityTree transaction, or retry mechanism.
-- The host must apply operations on the EntityTree owning thread and update its managed-ID state only after successful adapter calls. Host-side partial failures still require a later reconciliation.
+- The planner compares entity ID, type, world transform, and base dimensions against the last successfully applied descriptors. It is an in-memory incremental planner, not a durable ownership registry, EntityTree transaction, or retry mechanism.
+- The host must apply operations on the EntityTree owning thread and update its applied-descriptor state only after successful adapter calls. Host-side partial failures remain observable and require a later planning pass.
 
 Standalone planner tests validate ordering, safe stale-owned deletion selection, unsupported hierarchy rejection, metadata validation, duplicate detection, and fail-closed behavior. They do not compile the Qt-backed EntityTree adapter or prove a live Overte host integration.
 
