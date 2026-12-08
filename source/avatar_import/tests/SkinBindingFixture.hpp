@@ -17,6 +17,9 @@ struct SkinBindingFixture {
     std::vector<std::uint8_t> glb;
     std::size_t jsonChunkLength = 0;
     std::size_t binChunkDataOffset = 0;
+    std::size_t positionsOffset = 0;
+    std::size_t jointsOffset = 0;
+    std::size_t weightsOffset = 0;
     std::size_t inverseBindMatricesOffset = 0;
     std::array<glm::dvec3, 3> positions{};
     std::array<glm::dmat4, 2> jointGlobals{}; // source nodes 3 then 1
@@ -77,7 +80,8 @@ inline SkinBindingFixture buildSkinBindingFixture() {
     fixture.meshGlobals[1] = trs({-3.0, 0.0, 1.0}, glm::radians(20.0), {0.0, 0.0, 1.0}, {1.0, 1.5, 1.0});
 
     std::vector<std::uint8_t> bin;
-    const std::size_t positionsOffset = bin.size();
+    fixture.positionsOffset = bin.size();
+    const std::size_t positionsOffset = fixture.positionsOffset;
     for (const auto& position : fixture.positions) {
         appendFloatLE(bin, static_cast<float>(position.x));
         appendFloatLE(bin, static_cast<float>(position.y));
@@ -92,14 +96,16 @@ inline SkinBindingFixture buildSkinBindingFixture() {
     }
 
     while (bin.size() % 4 != 0) bin.push_back(0);
-    const std::size_t jointsOffset = bin.size();
+    fixture.jointsOffset = bin.size();
+    const std::size_t jointsOffset = fixture.jointsOffset;
     const std::array<std::uint8_t, 12> joints = {
         0, 1, 0, 0,  0, 1, 0, 0,  1, 0, 0, 0
     };
     bin.insert(bin.end(), joints.begin(), joints.end());
 
     while (bin.size() % 4 != 0) bin.push_back(0);
-    const std::size_t weightsOffset = bin.size();
+    fixture.weightsOffset = bin.size();
+    const std::size_t weightsOffset = fixture.weightsOffset;
     const std::array<float, 12> weights = {
         0.25f, 0.75f, 0.0f, 0.0f,
         0.60f, 0.40f, 0.0f, 0.0f,
@@ -165,6 +171,46 @@ inline SkinBindingFixture buildSkinBindingFixture() {
     return fixture;
 }
 
+inline std::uint32_t readU32LE(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+    return static_cast<std::uint32_t>(bytes[offset]) |
+        (static_cast<std::uint32_t>(bytes[offset + 1]) << 8u) |
+        (static_cast<std::uint32_t>(bytes[offset + 2]) << 16u) |
+        (static_cast<std::uint32_t>(bytes[offset + 3]) << 24u);
+}
+
+inline float readFloatLE(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+    return std::bit_cast<float>(readU32LE(bytes, offset));
+}
+
+inline glm::dvec3 readSerializedPosition(const SkinBindingFixture& fixture, std::size_t vertexIndex) {
+    const std::size_t offset = fixture.binChunkDataOffset + fixture.positionsOffset +
+        vertexIndex * 3u * sizeof(float);
+    return glm::dvec3(
+        readFloatLE(fixture.glb, offset),
+        readFloatLE(fixture.glb, offset + sizeof(float)),
+        readFloatLE(fixture.glb, offset + 2u * sizeof(float)));
+}
+
+inline std::array<std::uint8_t, 4> readSerializedJointIndices(
+    const SkinBindingFixture& fixture, std::size_t vertexIndex) {
+    const std::size_t offset = fixture.binChunkDataOffset + fixture.jointsOffset +
+        vertexIndex * 4u;
+    return {fixture.glb[offset], fixture.glb[offset + 1],
+            fixture.glb[offset + 2], fixture.glb[offset + 3]};
+}
+
+inline std::array<double, 4> readSerializedWeights(
+    const SkinBindingFixture& fixture, std::size_t vertexIndex) {
+    const std::size_t offset = fixture.binChunkDataOffset + fixture.weightsOffset +
+        vertexIndex * 4u * sizeof(float);
+    return {
+        static_cast<double>(readFloatLE(fixture.glb, offset)),
+        static_cast<double>(readFloatLE(fixture.glb, offset + sizeof(float))),
+        static_cast<double>(readFloatLE(fixture.glb, offset + 2u * sizeof(float))),
+        static_cast<double>(readFloatLE(fixture.glb, offset + 3u * sizeof(float)))
+    };
+}
+
 inline glm::dmat4 readSerializedInverseBindMatrix(const SkinBindingFixture& fixture,
                                                    std::size_t matrixIndex) {
     glm::dmat4 result(1.0);
@@ -174,12 +220,7 @@ inline glm::dmat4 readSerializedInverseBindMatrix(const SkinBindingFixture& fixt
         for (int row = 0; row < 4; ++row) {
             const std::size_t offset = matrixOffset +
                 (static_cast<std::size_t>(column) * 4u + static_cast<std::size_t>(row)) * sizeof(float);
-            const std::uint32_t bits =
-                static_cast<std::uint32_t>(fixture.glb[offset]) |
-                (static_cast<std::uint32_t>(fixture.glb[offset + 1]) << 8u) |
-                (static_cast<std::uint32_t>(fixture.glb[offset + 2]) << 16u) |
-                (static_cast<std::uint32_t>(fixture.glb[offset + 3]) << 24u);
-            result[column][row] = static_cast<double>(std::bit_cast<float>(bits));
+            result[column][row] = static_cast<double>(readFloatLE(fixture.glb, offset));
         }
     }
     return result;
