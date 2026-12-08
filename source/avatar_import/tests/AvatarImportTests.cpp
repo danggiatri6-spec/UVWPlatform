@@ -300,10 +300,13 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t uvOffset = bin.size();
     appendBytes(texCoords, sizeof(texCoords));
 
+    const std::size_t bufferByteLength = bin.size();
+    while (bin.size() % 4 != 0) bin.push_back(0); // GLB BIN chunk padding is not part of buffer.byteLength.
+
     std::string json = R"({
       "asset": {"version": "2.0"},
       "extensions": {"VRM": {"exporterVersion": "unit-test"}},
-      "buffers": [{"byteLength": )" + std::to_string(bin.size()) + R"(}],
+      "buffers": [{"byteLength": )" + std::to_string(bufferByteLength) + R"(}],
       "bufferViews": [
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
