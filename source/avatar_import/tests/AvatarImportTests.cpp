@@ -287,13 +287,17 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     appendBytes(indices, sizeof(indices));
     while (bin.size() % 4 != 0) bin.push_back(0);
 
-    const std::uint8_t joints[12] = {0,0,0,0, 0,0,0,0, 0,0,0,0};
+    const std::uint8_t joints[12] = {0,1,0,0, 0,0,0,0, 0,0,0,0};
     const std::size_t jntOffset = bin.size();
     appendBytes(joints, sizeof(joints));
 
-    const float weights[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
+    const std::uint8_t weights[12] = {128,127,0,0, 255,0,0,0, 255,0,0,0};
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
+
+    const std::uint8_t texCoords[6] = {0,255, 128,64, 255,0};
+    const std::size_t uvOffset = bin.size();
+    appendBytes(texCoords, sizeof(texCoords));
 
     std::string json = R"({
       "asset": {"version": "2.0"},
@@ -303,16 +307,18 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 12},
+        {"buffer": 0, "byteOffset": )" + std::to_string(uvOffset) + R"(, "byteLength": 6}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+        {"bufferView": 3, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC4"},
+        {"bufferView": 4, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
-      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_0": 4}, "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
         {"name": "Spine", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
@@ -360,6 +366,14 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.asset->meshes[0].texCoords0.size() == 3);
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].x, WithinAbs(0.0f, 1e-6f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].y, WithinAbs(1.0f, 1e-6f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(128.0f / 255.0f, 1e-5f));
+    const auto firstVertexWeights = res.asset->skinning[0].vertexInfluences(0);
+    REQUIRE(firstVertexWeights.size() == 2);
+    REQUIRE_THAT(firstVertexWeights[0].weight, WithinAbs(128.0f / 255.0f, 1e-5f));
+    REQUIRE_THAT(firstVertexWeights[1].weight, WithinAbs(127.0f / 255.0f, 1e-5f));
 
     // The accessor must fit inside its own bufferView, even when the BIN chunk
     // contains enough trailing bytes to make the absolute read appear in range.
