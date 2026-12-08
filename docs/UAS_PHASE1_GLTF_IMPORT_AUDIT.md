@@ -263,3 +263,14 @@ All changes above were committed and GitHub-read-back verified. They have **not*
 - Keep PR #31 Draft; it is a hardened partial importer, not a complete glTF/VRM adapter.
 - Keep PR #33 Draft until its tests run in CI or a verified local build.
 - Do not claim Phase 1 completion or Phase 1.5 real-asset acceptance based on source read-back alone.
+
+
+### 8.4 JSON parser follow-up findings (2026-12-08)
+
+| ID | Finding | Severity | Action |
+|---|---|---|---|
+| F-21 | Numeric tokens were delegated directly to `strtod`, which can accept forms outside the JSON number grammar (for example leading plus, leading zeroes, or missing fraction/exponent digits) | High | PR #31 now validates the JSON number grammar before `std::from_chars`; regression cases cover invalid forms and valid exponent notation |
+| F-22 | `std::isspace` accepted vertical tab and form feed as JSON whitespace, although JSON permits only space, tab, LF and CR | Medium | PR #31 now recognizes only the four permitted whitespace characters; regression tests cover rejected and accepted cases |
+| F-23 | Unescaped non-ASCII bytes in JSON strings were copied without UTF-8 validation | High | PR #31 now validates UTF-8 scalar sequences and rejects malformed continuation bytes, overlong forms, surrogate encodings and values above U+10FFFF; tests cover valid raw UTF-8 and malformed sequences |
+
+The F-21 through F-23 changes are committed to PR #31 and GitHub-read-back verified. They have not been compiled or executed. The latest PR #31 head has no associated GitHub Actions run. These parser hardening changes do not expand the importer's supported glTF feature set and do not satisfy the real-asset or Architecture Gate requirements.
