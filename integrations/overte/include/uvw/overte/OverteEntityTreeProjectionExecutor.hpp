@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -36,7 +38,7 @@ struct OverteProjectionApplyResult {
 // advanced per successful operation, so a partial failure can be retried
 // without pretending that the entire snapshot was applied.
 [[nodiscard]] OverteProjectionApplyResult applyOverteEntityTreeProjection(
-    OverteEntityTreeAdapter& adapter,
+    OverteEntityTreeWriter& adapter,
     const OverteEntityTreeProjectionPlan& plan,
     OverteEntityTreeProjectionState& state);
 
