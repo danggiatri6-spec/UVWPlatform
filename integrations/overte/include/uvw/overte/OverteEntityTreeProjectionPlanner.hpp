@@ -25,7 +25,8 @@ enum class OverteProjectionDiagnosticCode : std::uint8_t {
     InvalidEntityMetadata,
     NullPreviouslyAppliedId,
     DuplicatePreviouslyAppliedId,
-    InvalidPreviouslyAppliedDescriptor
+    InvalidPreviouslyAppliedDescriptor,
+    EntityTypeChangeUnsupported
 };
 
 struct OverteProjectionDiagnostic {
