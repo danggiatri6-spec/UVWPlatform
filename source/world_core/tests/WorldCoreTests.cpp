@@ -2,6 +2,7 @@
 #include <uvw/world/WorldEntityRecord.hpp>
 #include <uvw/world/WorldEntityStore.hpp>
 #include <uvw/world/WorldPosition.hpp>
+#include <uvw/world/WorldRuntime.hpp>
 #include <uvw/world/WorldTransform.hpp>
 #include <uvw/world/WorldTick.hpp>
 
@@ -234,4 +235,42 @@ TEST_CASE("WorldEntityStore rejects invalid records and stale writes") {
     replacement->revision = 7;
     REQUIRE(store.update(*replacement, 1) == WorldEntityStoreStatus::InvalidRecord);
     REQUIRE(store.erase(record.id, 0) == WorldEntityStoreStatus::InvalidRecord);
+}
+
+
+TEST_CASE("WorldRuntime advances ticks and captures coherent entity snapshots") {
+    WorldRuntime runtime;
+    WorldEntityRecord first;
+    first.id = WorldEntityId{0x50, 0x02};
+    WorldEntityRecord second;
+    second.id = WorldEntityId{0x50, 0x01};
+
+    REQUIRE(runtime.createEntity(first) == WorldEntityStoreStatus::Success);
+    REQUIRE(runtime.createEntity(second) == WorldEntityStoreStatus::Success);
+
+    const auto initial = runtime.snapshot();
+    REQUIRE(initial.tick == WorldTick{0});
+    REQUIRE(initial.entities.size() == 2);
+    REQUIRE(initial.entities[0].id == second.id);
+    REQUIRE(initial.entities[1].id == first.id);
+
+    const auto advanced = runtime.advanceTick();
+    REQUIRE(advanced.has_value());
+    REQUIRE(*advanced == WorldTick{1});
+
+    auto moving = runtime.findEntity(first.id);
+    REQUIRE(moving.has_value());
+    moving->transform.position.offset.x = 25.0;
+    REQUIRE(runtime.updateEntity(*moving, 1) == WorldEntityStoreStatus::Success);
+
+    const auto afterUpdate = runtime.snapshot();
+    REQUIRE(afterUpdate.tick == WorldTick{1});
+    REQUIRE(afterUpdate.entities[1].revision == 2);
+    REQUIRE(afterUpdate.entities[1].transform.position.offset.x == 25.0);
+}
+
+TEST_CASE("WorldRuntime does not wrap an exhausted WorldTick") {
+    WorldRuntime runtime{WorldTick{std::numeric_limits<std::uint64_t>::max()}};
+    REQUIRE_FALSE(runtime.advanceTick().has_value());
+    REQUIRE(runtime.snapshot().tick.index == std::numeric_limits<std::uint64_t>::max());
 }
