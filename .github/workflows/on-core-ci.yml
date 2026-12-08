@@ -80,3 +80,51 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify generated table and schema invariants
         run: python3 source/avatar_core/tools/generate_canonical_bones.py --check
+
+  avatar-core-windows:
+    name: Avatar Core / Windows MSVC 2022
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP/vcpkg"
+          & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+      - name: Configure
+        shell: pwsh
+        run: cmake -S source/avatar_core -B build/avatar_core -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" "-DVCPKG_MANIFEST_DIR=$env:GITHUB_WORKSPACE/source/avatar_core" -DVCPKG_TARGET_TRIPLET=x64-windows -DUVW_AVATAR_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/avatar_core --config Release --target uvw_avatar_core_tests uvw_avatar_core_api_compatibility
+      - name: Test
+        run: ctest --test-dir build/avatar_core -C Release --output-on-failure
+
+  avatar-core-linux:
+    name: Avatar Core / Linux \${{ matrix.compiler.name }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - name: GCC 12
+            cxx: g++-12
+            package: g++-12
+          - name: Clang 15
+            cxx: clang++-15
+            package: clang-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \${{ matrix.compiler.package }} ninja-build
+      - name: Bootstrap vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+      - name: Configure
+        run: cmake -S source/avatar_core -B build/avatar_core -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=\${{ matrix.compiler.cxx }} -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_DIR=$GITHUB_WORKSPACE/source/avatar_core -DVCPKG_TARGET_TRIPLET=x64-linux -DUVW_AVATAR_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/avatar_core --target uvw_avatar_core_tests uvw_avatar_core_api_compatibility
+      - name: Test
+        run: ctest --test-dir build/avatar_core --output-on-failure
