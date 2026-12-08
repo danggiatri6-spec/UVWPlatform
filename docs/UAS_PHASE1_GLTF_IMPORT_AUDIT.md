@@ -169,6 +169,25 @@ PR #20 records the 65-core versus current-registry conflict as a proposed decisi
 
 **Required action:** Obtain an explicit architecture-owner decision: either revise the source requirement and approve the 22 Core + Extended design, or provide the complete 65-core joint ID/name/parent specification and reconcile it with stable existing BoneIDs. Do not renumber existing IDs or claim the 65-core gate is met by counting Extended joints.
 
+
+### F-15 — Material texture resources are not imported
+**Severity: Critical for avatar appearance**
+
+The current importer reads material names and a subset of PBR scalar/vector factors, but the source contains no handling for glTF `images`, `textures`, samplers or material texture references such as baseColor, normal, metallic-roughness, occlusion and emissive textures.
+
+**Impact:** A successful import can produce geometry and material factors while losing the actual skin/albedo and other texture resources. This is not sufficient for evaluating a realistic avatar skin or the project's texture/streaming requirements.
+
+**Required action:** Implement image/texture resource extraction, URI and embedded-image handling, sampler mapping, material texture references, resource provenance and validation. Until then, make the limitation explicit and do not describe the result as a complete textured-avatar import.
+
+### F-16 — Animation clips and VRM extension semantics are not parsed
+**Severity: Critical for VRM / animation acceptance**
+
+The current importer contains no animation-channel or animation-sampler parsing. VRM detection only checks whether the root JSON has a `VRM` or `VRMC_vrm` extension object; the extension's humanoid mapping and other VRM semantics are not decoded. Canonical bone mapping is currently name-based.
+
+**Impact:** A file can be labelled as VRM by source provenance without importing its VRM humanoid mapping, expression configuration, or animation clips. This does not satisfy the project's stated GLB/VRM animation compatibility or the real VRM acceptance gate.
+
+**Required action:** Implement the relevant VRM 0.x / VRM 1.0 extension adapters and glTF animation channel/sampler conversion at the import boundary, or return clear unsupported-feature diagnostics. Test with real VRM files, not only a synthetic file containing a marker extension.
+
 ## 4. PR #29 design review
 
 PR #29 is directionally sound and correctly separates:
@@ -189,7 +208,7 @@ Do not begin M1 source implementation until these decisions are approved. If the
 ## 5. PR #31 disposition
 
 PR #31 remains a Draft integration candidate. It must not be merged as production importer support until:
-- F-01 through F-03 are resolved; F-04, F-07, F-11 and F-12 are explicitly rejected or tested;
+- F-01 through F-03, F-15 and F-16 are resolved; F-04, F-07, F-11 and F-12 are explicitly rejected or tested;
 - F-05 and F-06 fixes are built and tested;
 - F-09 validator gaps are closed;
 - the GLB parser tests run in CI;
