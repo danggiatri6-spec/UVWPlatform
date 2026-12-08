@@ -841,6 +841,25 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
 
+                // This importer currently consumes one four-component influence set.
+                // Reject additional numbered sets rather than silently dropping weights.
+                for (const auto& [semantic, accessor] : std::get<JsonObject>(attrs->data)) {
+                    (void)accessor;
+                    const bool extraJoints = semantic.rfind("JOINTS_", 0) == 0 && semantic != "JOINTS_0";
+                    const bool extraWeights = semantic.rfind("WEIGHTS_", 0) == 0 && semantic != "WEIGHTS_0";
+                    if (extraJoints || extraWeights) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-07",
+                            "Additional JOINTS_n / WEIGHTS_n influence sets are not supported by this importer yet."});
+                        return fail;
+                    }
+                }
+
+                if ((attrs->get("JOINTS_0") || attrs->get("WEIGHTS_0")) && skinJointNodes.empty()) {
+                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-08",
+                        "Skinned vertex attributes require a valid non-empty skin joint list."});
+                    return fail;
+                }
+
                 // Skinning (JOINTS_0 + WEIGHTS_0)
                 if (!skinJointNodes.empty()) {
                     const auto* jNode = attrs->get("JOINTS_0");
