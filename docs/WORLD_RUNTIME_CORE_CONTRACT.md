@@ -14,6 +14,7 @@ This document records the first engine-independent data contracts for the playab
 - `WorldTransform`: world position, double-precision quaternion rotation, and scale.
 - `WorldTick`: monotonically ordered simulation-step identifier. It does not read a wall clock or decide scheduling/catch-up policy.
 - `WorldEntityRecord`: minimal entity identity, optional parent identity, transform, and non-zero revision.
+- `WorldEntityStore`: thread-safe in-memory CRUD store with optimistic revision checks, parent-reference validation, cycle prevention, and deterministic ID-ordered snapshots.
 
 ## Entity record validation
 
@@ -23,7 +24,18 @@ A record is valid only when:
 - its transform is finite, canonical, and has a normalized non-degenerate rotation and non-zero scale;
 - an optional parent ID is non-null and is not the entity's own ID.
 
-Whether the referenced parent exists, whether a hierarchy is acyclic, and whether the caller is authorized to mutate the record are world-store/authority responsibilities, not local value validation.
+## WorldEntityStore behavior
+
+- New records must start at revision 1.
+- The store owns revision increments. Updates must supply the current revision both in the record and as the expected revision.
+- Updates fail on stale revisions; they never silently overwrite a newer record.
+- A parent must already exist before a child can be created or reparented.
+- Reparenting cannot introduce a cycle.
+- A record with children cannot be erased. Children must be explicitly removed or reparented first.
+- `snapshot()` returns records in stable `WorldEntityId` order.
+- Reads use shared locking; writes use exclusive locking.
+
+The store is process-local and in-memory. It does not define durable identity allocation, database transactions, cross-process concurrency, authorization, or distributed conflict resolution.
 
 ## Deliberately not frozen in this slice
 
@@ -39,4 +51,4 @@ These decisions require the playable vertical slice and Overte host integration 
 
 ## Acceptance boundary
 
-Passing the world-core unit tests proves only value-type behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+Passing the world-core unit tests proves only value-type and in-memory store behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
