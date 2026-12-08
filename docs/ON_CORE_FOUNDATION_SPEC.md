@@ -19,13 +19,15 @@
 ## Dependency and integration rules
 - Production dependency: GLM only; test dependency: Catch2.
 - Public language level: C++20; CMake target: `on::core` (backed by `on_core`).
+- `ON_CORE_BUILD_TESTS` defaults ON for standalone `on_core` builds and OFF when consumed as a subdirectory. The `source/` workspace explicitly enables the `on_core` tests; CI also passes `-DON_CORE_BUILD_TESTS=ON`.
 - Existing `uvw::avatar_core` remains intact in this first slice. Migration to shared `on::core` primitives must be a separate, tested change; do not silently change existing public types or ABI.
 - No unimplemented module is declared or stubbed here.
 
 ## Initial verification coverage
-Tests cover strong-ID validity, ResourceId parsing/generation, nanosecond duration conversion and overflow, monotonic clock behavior, logger filtering/sink dispatch, explicit quaternion component mapping, and PMR default-resource access.
+Tests cover strong-ID validity and hashing, ResourceId parsing/generation (including output preservation on parse failure), nanosecond duration conversion and positive/negative overflow, fractional-nanosecond truncation toward zero, monotonic clock behavior, logger filtering and concurrent sink dispatch, explicit quaternion component mapping, and PMR default-resource access.
 
 ## Known limitations
 - ResourceId v4 generation uses standard-library random-device/PRNG facilities; cryptographic guarantees are not claimed.
-- The default logger writes to `std::clog`; file rotation, async queues, structured fields, and real-time-safe logging are out of scope. Sink callbacks execute outside the logger configuration mutex and may be invoked concurrently; custom sinks must synchronize their own shared state.
+- `Duration::fromSeconds()` converts to integer nanoseconds by truncating fractional nanoseconds toward zero. Callers requiring a different rounding policy must apply it before conversion.
+- Logger configuration access may throw if mutex operations fail; `Logger::instance()` may throw during first-time initialization. The default logger writes to `std::clog`; file rotation, async queues, structured fields, and real-time-safe logging are out of scope. Sink callbacks execute outside the logger configuration mutex and may be invoked concurrently; custom sinks must synchronize their own shared state.
 - GitHub Actions has verified standalone Release builds and CTest on Windows/MSVC 2022, Ubuntu/GCC 12, and Ubuntu/Clang 15. A local build on the target development machine remains an additional integration check.
