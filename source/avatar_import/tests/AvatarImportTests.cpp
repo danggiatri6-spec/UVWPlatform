@@ -652,7 +652,7 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     std::string permittedWhitespaceJson = validJson;
     const auto permittedPos = permittedWhitespaceJson.find('\n');
     REQUIRE(permittedPos != std::string::npos);
-    permittedWhitespaceJson.replace(permittedPos, 1, " \\t\\r\n");
+    permittedWhitespaceJson.replace(permittedPos, 1, " \t\r\n");
     const auto permittedWhitespace = importer.importFromBytes(makeGlb(permittedWhitespaceJson));
     REQUIRE(permittedWhitespace.success);
     REQUIRE(permittedWhitespace.asset != nullptr);
