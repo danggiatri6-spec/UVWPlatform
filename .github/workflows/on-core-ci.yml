@@ -100,7 +100,7 @@ jobs:
         run: ctest --test-dir build/avatar_core -C Release --output-on-failure
 
   avatar-core-linux:
-    name: Avatar Core / Linux \${{ matrix.compiler.name }}
+    name: Avatar Core / Linux ${{ matrix.compiler.name }}
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -117,13 +117,13 @@ jobs:
       - name: Install compiler and Ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y \${{ matrix.compiler.package }} ninja-build
+          sudo apt-get install -y ${{ matrix.compiler.package }} ninja-build
       - name: Bootstrap vcpkg
         run: |
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
       - name: Configure
-        run: cmake -S source/avatar_core -B build/avatar_core -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=\${{ matrix.compiler.cxx }} -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_DIR=$GITHUB_WORKSPACE/source/avatar_core -DVCPKG_TARGET_TRIPLET=x64-linux -DUVW_AVATAR_BUILD_TESTS=ON
+        run: cmake -S source/avatar_core -B build/avatar_core -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_DIR=$GITHUB_WORKSPACE/source/avatar_core -DVCPKG_TARGET_TRIPLET=x64-linux -DUVW_AVATAR_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build/avatar_core --target uvw_avatar_core_tests uvw_avatar_core_api_compatibility
       - name: Test
