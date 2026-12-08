@@ -274,3 +274,29 @@ TEST_CASE("WorldRuntime does not wrap an exhausted WorldTick") {
     REQUIRE_FALSE(runtime.advanceTick().has_value());
     REQUIRE(runtime.snapshot().tick.index == std::numeric_limits<std::uint64_t>::max());
 }
+
+
+TEST_CASE("WorldRuntime applies typed entity commands at one observed tick") {
+    WorldRuntime runtime;
+    const WorldEntityId id{0x60, 0x01};
+
+    WorldEntityRecord record;
+    record.id = id;
+    const auto created = runtime.apply(CreateEntityCommand{record});
+    REQUIRE(created.status == WorldEntityStoreStatus::Success);
+    REQUIRE(created.observedTick == WorldTick{0});
+
+    record.transform.position.offset.z = 9.0;
+    const auto updated = runtime.apply(UpdateEntityCommand{record, 1});
+    REQUIRE(updated.status == WorldEntityStoreStatus::Success);
+    REQUIRE(updated.observedTick == WorldTick{0});
+
+    const auto advanced = runtime.advanceTick();
+    REQUIRE(advanced.has_value());
+    REQUIRE(*advanced == WorldTick{1});
+
+    const auto erased = runtime.apply(DeleteEntityCommand{id, 2});
+    REQUIRE(erased.status == WorldEntityStoreStatus::Success);
+    REQUIRE(erased.observedTick == WorldTick{1});
+    REQUIRE_FALSE(runtime.findEntity(id).has_value());
+}
