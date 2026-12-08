@@ -1,6 +1,5 @@
 #include <uvw/overte/OverteEntityTreeProjectionPlanner.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -14,12 +13,48 @@ bool validDimensions(const glm::vec3& dimensions) noexcept {
         dimensions.y > 0.0f && dimensions.z > 0.0f;
 }
 
+bool sameVec3(const glm::vec3& lhs, const glm::vec3& rhs) noexcept {
+    return lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z;
+}
+
+bool samePosition(const world::WorldPosition& lhs, const world::WorldPosition& rhs) noexcept {
+    return lhs.cell == rhs.cell &&
+        lhs.offset.x == rhs.offset.x &&
+        lhs.offset.y == rhs.offset.y &&
+        lhs.offset.z == rhs.offset.z;
+}
+
+bool sameTransform(const world::WorldTransform& lhs, const world::WorldTransform& rhs) noexcept {
+    return samePosition(lhs.position, rhs.position) &&
+        lhs.rotation.w == rhs.rotation.w &&
+        lhs.rotation.x == rhs.rotation.x &&
+        lhs.rotation.y == rhs.rotation.y &&
+        lhs.rotation.z == rhs.rotation.z &&
+        lhs.scale.x == rhs.scale.x &&
+        lhs.scale.y == rhs.scale.y &&
+        lhs.scale.z == rhs.scale.z;
+}
+
+bool sameDescriptor(
+    const OverteEntityDescriptor& lhs,
+    const OverteEntityDescriptor& rhs) noexcept {
+    return lhs.id == rhs.id &&
+        lhs.entityType == rhs.entityType &&
+        sameTransform(lhs.transform, rhs.transform) &&
+        sameVec3(lhs.baseDimensions, rhs.baseDimensions);
+}
+
+bool validDescriptor(const OverteEntityDescriptor& descriptor) noexcept {
+    return !descriptor.id.isNull() && descriptor.entityType > 0 &&
+        descriptor.transform.isValid() && validDimensions(descriptor.baseDimensions);
+}
+
 } // namespace
 
 OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
     const world::WorldSnapshot& snapshot,
     std::span<const OverteEntityProjectionMetadata> metadata,
-    std::span<const world::WorldEntityId> currentlyManagedIds) {
+    std::span<const OverteEntityDescriptor> previouslyAppliedDescriptors) {
     OverteEntityTreeProjectionPlan plan;
     plan.sourceTick = snapshot.tick;
 
@@ -37,7 +72,7 @@ OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
         }
         if (record.parent.has_value()) {
             // The current EntityTree descriptor has no explicit parent/socket
-            // mapping. Reject rather than silently flattening hierarchy.
+            // mapping. Reject rather than silently flattening the hierarchy.
             plan.diagnostics.push_back({
                 OverteProjectionDiagnosticCode::ParentedEntityUnsupported, record.id});
         }
@@ -56,16 +91,18 @@ OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
         }
     }
 
-    std::set<world::WorldEntityId> managed;
-    for (const auto id : currentlyManagedIds) {
-        if (id.isNull()) {
+    std::map<world::WorldEntityId, const OverteEntityDescriptor*> previousById;
+    for (const auto& descriptor : previouslyAppliedDescriptors) {
+        if (!validDescriptor(descriptor)) {
             plan.diagnostics.push_back({
-                OverteProjectionDiagnosticCode::NullManagedEntityId, id});
+                OverteProjectionDiagnosticCode::InvalidPreviouslyAppliedDescriptor,
+                descriptor.id});
             continue;
         }
-        if (!managed.insert(id).second) {
+        if (!previousById.emplace(descriptor.id, &descriptor).second) {
             plan.diagnostics.push_back({
-                OverteProjectionDiagnosticCode::DuplicateManagedEntityId, id});
+                OverteProjectionDiagnosticCode::DuplicatePreviouslyAppliedId,
+                descriptor.id});
         }
     }
 
@@ -79,9 +116,15 @@ OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
         if (record->parent.has_value()) {
             continue;
         }
+
         const auto& item = *found->second;
-        plan.upserts.push_back(OverteEntityDescriptor{
-            id, item.entityType, record->transform, item.baseDimensions});
+        OverteEntityDescriptor desiredDescriptor{
+            id, item.entityType, record->transform, item.baseDimensions};
+        const auto previous = previousById.find(id);
+        if (previous == previousById.end() ||
+            !sameDescriptor(desiredDescriptor, *previous->second)) {
+            plan.upserts.push_back(std::move(desiredDescriptor));
+        }
     }
 
     // Do not emit a partially applicable plan. The caller must resolve every
@@ -92,13 +135,14 @@ OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
         return plan;
     }
 
-    for (const auto id : managed) {
+    for (const auto& [id, descriptor] : previousById) {
+        (void)descriptor;
         if (!desired.contains(id)) {
             plan.removals.push_back(id);
         }
     }
 
-    // std::map/set traversal gives stable ID ordering on every platform.
+    // std::map traversal gives stable ID ordering on every platform.
     plan.valid = true;
     return plan;
 }
