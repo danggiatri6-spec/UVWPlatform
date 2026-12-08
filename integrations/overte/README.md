@@ -73,15 +73,15 @@ The Qt-free planner is implemented in:
 - `src/OverteEntityTreeProjectionPlanner.cpp`
 - `tests/OverteEntityTreeProjectionPlannerTests.cpp`
 
-It accepts one immutable `WorldSnapshot`, host-supplied per-entity metadata (Overte entity type and base dimensions), and the IDs currently owned by this adapter. It produces a deterministic plan tagged with the source tick:
+It accepts one immutable `WorldSnapshot`, host-supplied per-entity metadata (Overte entity type and base dimensions), and the last successfully applied descriptors. It produces a deterministic incremental plan tagged with the source tick:
 
-- upsert operations are generated in stable `WorldEntityId` order;
-- removals are generated only for previously managed IDs absent from the desired snapshot;
+- upsert operations are generated only for new or changed descriptors, in stable `WorldEntityId` order;
+- removals are generated only for previously applied descriptors whose IDs are absent from the desired snapshot;
 - duplicate IDs, invalid records/metadata, missing metadata, and null/duplicate ownership IDs produce diagnostics;
 - any diagnostic invalidates the entire plan and clears all operations, so callers cannot accidentally apply a partial projection;
 - parented records are rejected for now because the current descriptor does not carry an EntityTree parent relationship. The planner will not silently flatten a hierarchy.
 
-The planner is a full reconciliation plan, not a network protocol and not yet a diff/transaction executor. The host must apply it on the EntityTree owning thread, call the existing adapter only for the emitted upserts/removals, and update its managed-ID state only after successful operations. Per-operation host failures and partial application therefore remain observable and require a subsequent reconciliation. Foreign EntityTree items remain protected by the adapter's existing ownership checks.
+The planner compares the desired descriptor (identity, type, world transform, and base dimensions) against the last successfully applied descriptor. Exact value equality is used because both values are derived from the same authoritative snapshot stream; a changed descriptor emits an upsert. The host must apply the plan on the EntityTree owning thread, call the existing adapter only for emitted upserts/removals, and update its applied-descriptor state only after successful operations. Per-operation host failures and partial application therefore remain observable and require a subsequent planning pass. The planner is not a network protocol or EntityTree transaction executor. Foreign EntityTree items remain protected by the adapter's existing ownership checks.
 
 The planner is compiled into the Qt-free `uvw::overte_world_adapter` library and covered by standalone Catch2 tests on Ubuntu/Windows CI. This does not compile `OverteEntityTreeAdapter.cpp` against Qt or prove a live EntityTree projection.
 
