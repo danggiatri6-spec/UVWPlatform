@@ -608,4 +608,32 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     const auto duplicate = importer.importFromBytes(makeGlb(duplicateKeyJson));
     REQUIRE_FALSE(duplicate.success);
     REQUIRE(duplicate.asset == nullptr);
+
+    // JSON numeric syntax must not inherit strtod extensions such as leading
+    // plus signs, leading zeroes, or a missing integer/fraction digit.
+    const std::string numericJsonTemplate = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    for (const std::string invalidNumber : {"+36", "036", ".36", "36.", "1e", "1e+"}) {
+        std::string invalidJson = numericJsonTemplate;
+        const auto numberPos = invalidJson.find("36");
+        REQUIRE(numberPos != std::string::npos);
+        invalidJson.replace(numberPos, 2, invalidNumber);
+        const auto invalid = importer.importFromBytes(makeGlb(invalidJson));
+        REQUIRE_FALSE(invalid.success);
+        REQUIRE(invalid.asset == nullptr);
+    }
+
+    // Exponent notation is valid JSON and must remain accepted.
+    std::string exponentJson = numericJsonTemplate;
+    const auto exponentPos = exponentJson.find("36");
+    REQUIRE(exponentPos != std::string::npos);
+    exponentJson.replace(exponentPos, 2, "3.6e1");
+    const auto exponent = importer.importFromBytes(makeGlb(exponentJson));
+    REQUIRE(exponent.success);
+    REQUIRE(exponent.asset != nullptr);
 }
