@@ -38,6 +38,11 @@ struct JsonNode {
     [[nodiscard]] bool isArray() const noexcept { return std::holds_alternative<JsonArray>(data); }
     [[nodiscard]] bool isString() const noexcept { return std::holds_alternative<std::string>(data); }
     [[nodiscard]] bool isNumber() const noexcept { return std::holds_alternative<double>(data); }
+    [[nodiscard]] bool isBool() const noexcept { return std::holds_alternative<bool>(data); }
+    [[nodiscard]] bool asBool(bool def = false) const noexcept {
+        if (const auto* value = std::get_if<bool>(&data)) return *value;
+        return def;
+    }
 
     [[nodiscard]] const JsonNode* get(std::string_view k) const noexcept {
         if (const auto* obj = std::get_if<JsonObject>(&data)) {
@@ -210,6 +215,7 @@ struct AccessorSlice {
     std::size_t stride = 0;
     int componentType = 0;
     std::string type;
+    bool normalized = false;
 };
 
 std::optional<AccessorSlice> resolveAccessor(
@@ -321,6 +327,15 @@ std::optional<AccessorSlice> resolveAccessor(
         return std::nullopt;
     }
 
+    bool normalized = false;
+    if (const auto* normalizedNode = acc.get("normalized")) {
+        if (!normalizedNode->isBool()) return std::nullopt;
+        normalized = normalizedNode->asBool();
+    }
+    if (normalized && (componentType == 5125 || componentType == 5126)) {
+        return std::nullopt;
+    }
+
     const std::string type = typeNode->asString();
     std::size_t componentCount = 0;
     if (type == "SCALAR") componentCount = 1;
@@ -357,6 +372,7 @@ std::optional<AccessorSlice> resolveAccessor(
     slice.stride = stride;
     slice.componentType = componentType;
     slice.type = type;
+    slice.normalized = normalized;
     return slice;
 }
 
@@ -364,6 +380,36 @@ float readFloat(const std::uint8_t* p) noexcept {
     float v = 0.0f;
     std::memcpy(&v, p, sizeof(float));
     return v;
+}
+
+float readFloatComponent(const std::uint8_t* p, int componentType, bool normalized) noexcept {
+    switch (componentType) {
+    case 5126:
+        return readFloat(p);
+    case 5121: {
+        const auto value = static_cast<std::uint8_t>(p[0]);
+        return normalized ? static_cast<float>(value) / 255.0f : static_cast<float>(value);
+    }
+    case 5123: {
+        const std::uint16_t value = static_cast<std::uint16_t>(p[0]) |
+                                    (static_cast<std::uint16_t>(p[1]) << 8u);
+        return normalized ? static_cast<float>(value) / 65535.0f : static_cast<float>(value);
+    }
+    case 5120: {
+        const int raw = p[0] < 128u ? static_cast<int>(p[0]) : static_cast<int>(p[0]) - 256;
+        return normalized ? static_cast<float>(std::max(raw, -127)) / 127.0f
+                          : static_cast<float>(raw);
+    }
+    case 5122: {
+        const std::uint16_t bits = static_cast<std::uint16_t>(p[0]) |
+                                   (static_cast<std::uint16_t>(p[1]) << 8u);
+        const int raw = bits < 0x8000u ? static_cast<int>(bits) : static_cast<int>(bits) - 65536;
+        return normalized ? static_cast<float>(std::max(raw, -32767)) / 32767.0f
+                          : static_cast<float>(raw);
+    }
+    default:
+        return 0.0f;
+    }
 }
 
 std::string toLowerAscii(std::string_view s) {
@@ -588,18 +634,26 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
                     const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                    if (!uvSlice || uvSlice->count != posSlice->count ||
-                        uvSlice->componentType != 5126 || uvSlice->type != "VEC2" ||
-                        uvSlice->stride < sizeof(float) * 2) {
+                    const bool validUvType = uvSlice && uvSlice->type == "VEC2" &&
+                        (uvSlice->componentType == 5126 ||
+                         ((uvSlice->componentType == 5121 || uvSlice->componentType == 5123) &&
+                          uvSlice->normalized));
+                    if (!uvSlice || uvSlice->count != posSlice->count || !validUvType ||
+                        uvSlice->stride < (uvSlice->componentType == 5121 ? 2u :
+                                           (uvSlice->componentType == 5123 ? 4u : sizeof(float) * 2))) {
                         fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-UV0-01",
-                            "TEXCOORD_0 must reference a valid FLOAT VEC2 accessor matching POSITION count."});
+                            "TEXCOORD_0 must be FLOAT VEC2 or normalized UNSIGNED_BYTE/UNSIGNED_SHORT VEC2 matching POSITION count."});
                         return fail;
                     }
                     {
                         meshData.texCoords0.resize(uvSlice->count);
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
-                            meshData.texCoords0[i] = {readFloat(p), readFloat(p + 4)};
+                            const std::size_t componentBytes = uvSlice->componentType == 5121 ? 1u :
+                                                               (uvSlice->componentType == 5123 ? 2u : 4u);
+                            meshData.texCoords0[i] = {
+                                readFloatComponent(p, uvSlice->componentType, uvSlice->normalized),
+                                readFloatComponent(p + componentBytes, uvSlice->componentType, uvSlice->normalized)};
                         }
                     }
                 }
@@ -654,11 +708,16 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                             jSlice->count != posSlice->count || wSlice->count != posSlice->count ||
                             jSlice->type != "VEC4" ||
                             (jSlice->componentType != 5121 && jSlice->componentType != 5123) ||
-                            wSlice->componentType != 5126 || wSlice->type != "VEC4" ||
+                            wSlice->type != "VEC4" ||
+                            !(wSlice->componentType == 5126 ||
+                              ((wSlice->componentType == 5121 || wSlice->componentType == 5123) &&
+                               wSlice->normalized)) ||
+                            jSlice->normalized ||
                             jSlice->stride < (jSlice->componentType == 5121 ? 4u : 8u) ||
-                            wSlice->stride < sizeof(float) * 4) {
+                            wSlice->stride < (wSlice->componentType == 5121 ? 4u :
+                                              (wSlice->componentType == 5123 ? 8u : sizeof(float) * 4))) {
                             fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-02",
-                                "JOINTS_0 must be UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4, both matching POSITION count."});
+                                "JOINTS_0 must be unnormalized UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4 or normalized UNSIGNED_BYTE/SHORT VEC4, both matching POSITION count."});
                             return fail;
                         }
                         uvw::asset::SkinningData skin;
@@ -676,7 +735,11 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                                     rawJ = static_cast<std::uint32_t>(jp[k * 2]) |
                                            (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
                                 }
-                                const float w = readFloat(wp + k * 4);
+                                const std::size_t weightComponentBytes = wSlice->componentType == 5121 ? 1u :
+                                                                          (wSlice->componentType == 5123 ? 2u : 4u);
+                                const float w = readFloatComponent(
+                                    wp + static_cast<std::size_t>(k) * weightComponentBytes,
+                                    wSlice->componentType, wSlice->normalized);
                                 if (w > 1e-5f && rawJ < skinJointNodes.size()) {
                                     if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
                                         infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
