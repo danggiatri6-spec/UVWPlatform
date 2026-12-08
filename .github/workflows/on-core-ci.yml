@@ -8,6 +8,9 @@ on:
     paths:
       - "source/on_core/**"
       - "source/avatar_core/**"
+      - "source/avatar_asset/**"
+      - "source/avatar_import/**"
+      - "source/avatar_runtime/**"
       - "source/CMakeLists.txt"
       - "source/vcpkg.json"
       - ".github/workflows/on-core-ci.yml"
@@ -128,3 +131,23 @@ jobs:
         run: cmake --build build/avatar_core --target uvw_avatar_core_tests uvw_avatar_core_api_compatibility
       - name: Test
         run: ctest --test-dir build/avatar_core --output-on-failure
+
+  avatar-downstream-linux:
+    name: Avatar Asset / Import / Runtime / Linux GCC 12
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 ninja-build
+      - name: Bootstrap vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+      - name: Configure standalone Avatar Import with downstream modules
+        run: cmake -S source/avatar_import -B build/avatar_downstream -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-12 -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_DIR=$GITHUB_WORKSPACE/source -DVCPKG_TARGET_TRIPLET=x64-linux -DUVW_AVATAR_IMPORT_BUILD_TESTS=ON -DUVW_AVATAR_ASSET_BUILD_TESTS=ON -DUVW_AVATAR_RUNTIME_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/avatar_downstream --target uvw_avatar_asset_tests uvw_avatar_runtime_tests uvw_avatar_import_tests
+      - name: Test
+        run: ctest --test-dir build/avatar_downstream --output-on-failure
