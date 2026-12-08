@@ -60,4 +60,21 @@ if(UVW_AVATAR_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_avatar_core_tests COMMAND uvw_avatar_core_tests)
+
+    # Compile the complete public header surface as a downstream consumer would.
+    # This target deliberately does not depend on Catch2.
+    add_executable(uvw_avatar_core_api_compatibility
+        tests/PublicApiCompatibility.cpp
+    )
+    target_link_libraries(uvw_avatar_core_api_compatibility PRIVATE uvw::avatar_core)
+    target_compile_features(uvw_avatar_core_api_compatibility PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_avatar_core_api_compatibility PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_avatar_core_api_compatibility PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(
+        NAME uvw_avatar_core_api_compatibility
+        COMMAND uvw_avatar_core_api_compatibility
+    )
 endif()
