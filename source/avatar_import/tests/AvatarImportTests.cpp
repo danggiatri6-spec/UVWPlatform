@@ -389,6 +389,15 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(truncatedViewRes.success);
     REQUIRE(truncatedViewRes.asset == nullptr);
 
+    // Indices must be within the primitive's vertex range.
+    auto outOfRangeIndexGlb = glb;
+    const std::size_t binChunkDataOffset = 12 + 8 + json.size() + 8;
+    outOfRangeIndexGlb[binChunkDataOffset + idxOffset] = 3;
+    outOfRangeIndexGlb[binChunkDataOffset + idxOffset + 1] = 0;
+    const ImportResult outOfRangeIndexRes = importer.importFromBytes(outOfRangeIndexGlb);
+    REQUIRE_FALSE(outOfRangeIndexRes.success);
+    REQUIRE(outOfRangeIndexRes.asset == nullptr);
+
     // POSITION is consumed as three floats per vertex. A different component
     // type must be rejected before any typed read can cross element boundaries.
     auto invalidPositionTypeGlb = glb;
