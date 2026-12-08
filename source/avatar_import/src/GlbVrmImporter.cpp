@@ -537,7 +537,13 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 if (!posAccNode) continue;
 
                 const auto posSlice = resolveAccessor(root, binChunk, posAccNode->asInt(-1));
-                if (!posSlice || posSlice->count == 0) continue;
+                if (!posSlice || posSlice->count == 0 ||
+                    posSlice->componentType != 5126 || posSlice->type != "VEC3" ||
+                    posSlice->stride < sizeof(float) * 3) {
+                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-POS-01",
+                        "POSITION must reference a valid FLOAT VEC3 accessor."});
+                    return fail;
+                }
 
                 uvw::asset::MeshData meshData;
                 meshData.name = m.get("name") ? m.get("name")->asString("GlbMesh") : "GlbMesh";
@@ -548,8 +554,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
 
                 if (const auto* nNode = attrs->get("NORMAL")) {
-                    if (const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
-                        nSlice && nSlice->count == posSlice->count) {
+                    const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
+                    if (!nSlice || nSlice->count != posSlice->count ||
+                        nSlice->componentType != 5126 || nSlice->type != "VEC3" ||
+                        nSlice->stride < sizeof(float) * 3) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-NRM-01",
+                            "NORMAL must reference a valid FLOAT VEC3 accessor matching POSITION count."});
+                        return fail;
+                    }
+                    {
                         meshData.normals.resize(nSlice->count);
                         for (std::size_t i = 0; i < nSlice->count; ++i) {
                             const auto* p = nSlice->ptr + i * nSlice->stride;
@@ -558,8 +571,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
-                    if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                        uvSlice && uvSlice->count == posSlice->count) {
+                    const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
+                    if (!uvSlice || uvSlice->count != posSlice->count ||
+                        uvSlice->componentType != 5126 || uvSlice->type != "VEC2" ||
+                        uvSlice->stride < sizeof(float) * 2) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-UV0-01",
+                            "TEXCOORD_0 must reference a valid FLOAT VEC2 accessor matching POSITION count."});
+                        return fail;
+                    }
+                    {
                         meshData.texCoords0.resize(uvSlice->count);
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
@@ -569,7 +589,17 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
 
                 if (const auto* idxNode = prim.get("indices")) {
-                    if (const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1))) {
+                    const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1));
+                    if (!iSlice || iSlice->type != "SCALAR" ||
+                        (iSlice->componentType != 5121 && iSlice->componentType != 5123 &&
+                         iSlice->componentType != 5125) ||
+                        iSlice->stride < (iSlice->componentType == 5121 ? 1u :
+                                          (iSlice->componentType == 5123 ? 2u : 4u))) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-IDX-01",
+                            "Indices must reference a valid UNSIGNED_BYTE/SHORT/INT SCALAR accessor."});
+                        return fail;
+                    }
+                    {
                         meshData.indices.resize(iSlice->count);
                         for (std::size_t i = 0; i < iSlice->count; ++i) {
                             const auto* p = iSlice->ptr + i * iSlice->stride;
@@ -599,7 +629,23 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     if (jNode && wNode) {
                         const auto jSlice = resolveAccessor(root, binChunk, jNode->asInt(-1));
                         const auto wSlice = resolveAccessor(root, binChunk, wNode->asInt(-1));
-                        if (jSlice && wSlice && jSlice->count == posSlice->count && wSlice->count == posSlice->count) {
+                        if ((jNode == nullptr) != (wNode == nullptr)) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-01",
+                                "JOINTS_0 and WEIGHTS_0 must be supplied together."});
+                            return fail;
+                        }
+                        if (jNode && wNode) {
+                            if (!jSlice || !wSlice ||
+                                jSlice->count != posSlice->count || wSlice->count != posSlice->count ||
+                                jSlice->type != "VEC4" ||
+                                (jSlice->componentType != 5121 && jSlice->componentType != 5123) ||
+                                wSlice->componentType != 5126 || wSlice->type != "VEC4" ||
+                                jSlice->stride < (jSlice->componentType == 5121 ? 4u : 8u) ||
+                                wSlice->stride < sizeof(float) * 4) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-02",
+                                    "JOINTS_0 must be UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4, both matching POSITION count."});
+                                return fail;
+                            }
                             uvw::asset::SkinningData skin;
                             skin.meshIndex = meshCounter;
                             for (std::size_t v = 0; v < posSlice->count; ++v) {
