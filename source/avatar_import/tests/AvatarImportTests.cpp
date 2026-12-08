@@ -302,6 +302,17 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     REQUIRE_FALSE(multipleSkinsRes.success);
     REQUIRE(multipleSkinsRes.asset == nullptr);
 
+    // Duplicate skin joint node indices must be rejected before skeleton construction.
+    std::string duplicateJointJson = json;
+    const auto jointArrayPos = duplicateJointJson.find(R"("joints": [0,1,2)");
+    REQUIRE(jointArrayPos != std::string::npos);
+    duplicateJointJson.replace(jointArrayPos, std::string(R"("joints": [0,1,2)").size(),
+        R"("joints": [0,0,2)");
+    const auto duplicateJointGlb = rebuildGlbWithJson(duplicateJointJson);
+    const ImportResult duplicateJointRes = importer.importFromBytes(duplicateJointGlb);
+    REQUIRE_FALSE(duplicateJointRes.success);
+    REQUIRE(duplicateJointRes.asset == nullptr);
+
     // Inverse bind matrices must not be silently discarded.
     std::string inverseBindJson = json;
     const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
