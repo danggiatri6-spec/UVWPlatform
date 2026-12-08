@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "source/on_core/**"
+      - "source/avatar_core/**"
       - "source/CMakeLists.txt"
       - "source/vcpkg.json"
       - ".github/workflows/on-core-ci.yml"
@@ -71,3 +72,11 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/on_core --output-on-failure
+
+  canonical-bone-table:
+    name: Canonical Bone Table / Schema
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify generated table and schema invariants
+        run: python3 source/avatar_core/tools/generate_canonical_bones.py --check
