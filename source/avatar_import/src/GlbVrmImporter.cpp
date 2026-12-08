@@ -532,9 +532,12 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
             if (!prims || !prims->isArray()) continue;
             for (const auto& prim : std::get<JsonArray>(prims->data)) {
                 const auto* attrs = prim.get("attributes");
-                if (!attrs || !attrs->isObject()) continue;
+                if (!attrs || !attrs->isObject() || !attrs->get("POSITION")) {
+                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-POS-00",
+                        "A mesh primitive must provide a POSITION accessor."});
+                    return fail;
+                }
                 const auto* posAccNode = attrs->get("POSITION");
-                if (!posAccNode) continue;
 
                 const auto posSlice = resolveAccessor(root, binChunk, posAccNode->asInt(-1));
                 if (!posSlice || posSlice->count == 0 ||
