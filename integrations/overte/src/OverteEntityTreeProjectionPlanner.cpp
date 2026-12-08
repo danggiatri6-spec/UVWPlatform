@@ -121,6 +121,12 @@ OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
         OverteEntityDescriptor desiredDescriptor{
             id, item.entityType, record->transform, item.baseDimensions};
         const auto previous = previousById.find(id);
+        if (previous != previousById.end() &&
+            previous->second->entityType != desiredDescriptor.entityType) {
+            plan.diagnostics.push_back({
+                OverteProjectionDiagnosticCode::EntityTypeChangeUnsupported, id});
+            continue;
+        }
         if (previous == previousById.end() ||
             !sameDescriptor(desiredDescriptor, *previous->second)) {
             plan.upserts.push_back(std::move(desiredDescriptor));
