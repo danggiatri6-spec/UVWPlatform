@@ -27,6 +27,7 @@ else()
 endif()
 
 if(ON_CORE_BUILD_TESTS)
+    enable_testing()
     find_package(Catch2 CONFIG REQUIRED)
     add_executable(on_core_tests tests/OnCoreTests.cpp)
     target_link_libraries(on_core_tests PRIVATE on::core Catch2::Catch2WithMain)
