@@ -292,3 +292,22 @@ The source path currently creates one skeleton from the first skin, maps JOINTS_
 **Safety gate:** until F-24 through F-27 are resolved, PR #31 must not be described as supporting general multi-skin or scene-instanced skinned glTF/VRM assets. A conservative interim policy is to reject unsupported combinations explicitly rather than return a seemingly successful but incorrectly bound AvatarAsset.
 
 These findings are based on GitHub source read-back only. No local build, CTest, CI run, or real-asset validation was performed in this review.
+
+
+### 8.6 Conservative skin-import rejection hardening (2026-12-08)
+
+PR #31 now adds explicit fail-closed checks for unsupported skin constructs:
+
+| ID | Guard | Diagnostic |
+|---|---|---|
+| F-28 | Reject more than one skin until per-instance SkinBinding is represented | `GLB-SKIN-09` |
+| F-29 | Reject `skin.inverseBindMatrices` rather than silently discarding it | `GLB-SKIN-10` |
+| F-30 | Reject Node-level `skin` selection until Node/MeshInstance/SkinBinding association exists | `GLB-SKIN-11` |
+| F-31 | Reject a skin joint whose direct parent is not in the same skin joint list, because intermediary transform chains are not preserved | `GLB-SKIN-13` |
+| F-32 | Reject out-of-range or duplicate skin joint node indices | `GLB-SKIN-12`, `GLB-SKIN-14` |
+
+Regression fixtures were added for multiple skins, duplicate joint nodes, inverse bind matrix presence, Node skin selection, and a non-joint intermediary parent. The tests rebuild the GLB container after JSON fixture edits so JSON/BIN chunk lengths and offsets remain valid.
+
+This is intentionally conservative: it narrows the accepted skinned-GLB subset and does not implement the missing SkinBinding model. It does not establish support for general skinned glTF/VRM. The baseline fixture remains a synthetic single-skin case without Node skin binding or explicit inverse bind matrices.
+
+**Verification status:** source and test files were committed and read back from GitHub. No local compilation, CTest execution, CI run, or real-asset validation is claimed.
