@@ -16,6 +16,7 @@ namespace uvw::import::test {
 struct SkinBindingFixture {
     std::vector<std::uint8_t> glb;
     std::size_t jsonChunkLength = 0;
+    std::size_t bufferByteLength = 0;
     std::size_t binChunkDataOffset = 0;
     std::size_t positionsOffset = 0;
     std::size_t jointsOffset = 0;
@@ -119,7 +120,7 @@ inline SkinBindingFixture buildSkinBindingFixture() {
     appendMatrixLE(bin, glm::inverse(fixture.jointGlobals[0]) * fixture.meshGlobals[0]);
     appendMatrixLE(bin, glm::inverse(fixture.jointGlobals[1]) * fixture.meshGlobals[0]);
 
-    const std::size_t bufferByteLength = bin.size();
+    fixture.bufferByteLength = bin.size();
     while (bin.size() % 4 != 0) bin.push_back(0);
 
     std::string json = R"({
@@ -233,7 +234,7 @@ inline bool validateSerializedAccessorMetadata(const SkinBindingFixture& fixture
         "\"attributes\":{\"POSITION\":0,\"JOINTS_0\":2,\"WEIGHTS_0\":3},\"indices\":1";
     const std::string expectedBufferLength =
         "\"buffers\":[{\"byteLength\":" +
-        std::to_string(fixture.glb.size() - fixture.binChunkDataOffset) + "}]";
+        std::to_string(fixture.bufferByteLength) + "}]";
 
     return compact.find(expectedBufferViews) != std::string::npos &&
         compact.find(expectedAccessors) != std::string::npos &&
