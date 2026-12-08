@@ -393,6 +393,18 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(truncatedViewRes.success);
     REQUIRE(truncatedViewRes.asset == nullptr);
 
+    // A bufferView must explicitly identify its source buffer.
+    auto missingBufferReferenceGlb = glb;
+    std::string missingBufferJson(
+        reinterpret_cast<const char*>(missingBufferReferenceGlb.data() + 20), json.size());
+    const auto bufferReferencePos = missingBufferJson.find("\"buffer\": 0");
+    REQUIRE(bufferReferencePos != std::string::npos);
+    missingBufferJson.replace(bufferReferencePos, 8, "\"bufxxx\": 0");
+    std::memcpy(missingBufferReferenceGlb.data() + 20, missingBufferJson.data(), missingBufferJson.size());
+    const ImportResult missingBufferReferenceRes = importer.importFromBytes(missingBufferReferenceGlb);
+    REQUIRE_FALSE(missingBufferReferenceRes.success);
+    REQUIRE(missingBufferReferenceRes.asset == nullptr);
+
     // Indices must be within the primitive's vertex range.
     auto outOfRangeIndexGlb = glb;
     const std::size_t binChunkDataOffset = 12 + 8 + json.size() + 8;
