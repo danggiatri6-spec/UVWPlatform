@@ -17,6 +17,7 @@ This document records the first engine-independent data contracts for the playab
 - `WorldEntityStore`: thread-safe in-memory CRUD store with optimistic revision checks, parent-reference validation, cycle prevention, and deterministic ID-ordered snapshots.
 - `WorldRuntime`: synchronized owner of the logical tick and entity store, exposing entity lifecycle operations, typed command application, and single-step tick advancement.
 - `WorldCommand`: typed in-process create/update/delete intent; command application returns the operation status and tick observed at its linearization point.
+- `WorldSystem`: a minimal snapshot-in/command-out interface. A system reads a const `WorldSnapshot` and returns commands for its host to apply; it has no mutable `WorldRuntime` reference.
 - `WorldSnapshot`: value snapshot containing one tick and the corresponding ID-ordered entity records.
 - `uvw_world_core_headless`: standalone executable smoke path that creates an entity, updates its transform, advances one logical tick, and verifies the resulting snapshot without starting a Viewer.
 
@@ -47,6 +48,7 @@ The store is process-local and in-memory. It does not define durable identity al
 - `advanceTick()` advances exactly one logical tick and returns no value rather than wrapping at `uint64_t` exhaustion.
 - `snapshot()` captures the tick and entity records while holding the same runtime lock, so callers receive a coherent process-local view.
 - `apply(command)` serializes one typed entity command with tick advancement and snapshot capture; its result reports the logical tick observed while applying the command.
+- A `WorldSystem` invocation is not performed by `WorldRuntime`. The host obtains a snapshot, invokes whichever systems it chooses, and decides when/how to apply their returned commands. This establishes a dependency boundary only; it does not define system order, scheduling, parallel execution, conflict retry, or command batching.
 - Commands are in-process API values only. Authentication, authorization, durable command IDs, retry idempotency, transport framing, and cross-node ordering are not defined here.
 - Snapshot entity records retain the store's stable `WorldEntityId` ordering.
 - `WorldSnapshot` is a value object, immutable by convention after publication; it is not a network or persistence wire format.
@@ -57,7 +59,7 @@ The store is process-local and in-memory. It does not define durable identity al
 - ECS/component storage and ownership;
 - chunk dimensions, chunk addressing, and streaming policy;
 - tick rate, wall-clock accumulator, pause and catch-up behavior;
-- tick phase ordering and deterministic system scheduling;
+- tick phase ordering, system registration, deterministic scheduling, and parallel execution;
 - snapshot/binary serialization layout, compression, and migration policy;
 - spatial index implementation and AOI policy;
 - physics backend and origin-rebasing policy.
@@ -68,4 +70,4 @@ These decisions require the playable vertical slice and Overte host integration 
 
 The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.
 
-Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+The world-system contract test proves that a system can derive a deferred update command from a const snapshot and that the runtime remains unchanged until the host explicitly applies that command. It does not prove a scheduler or deterministic multi-system execution.\n\nPassing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
