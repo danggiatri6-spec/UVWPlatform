@@ -52,4 +52,12 @@ if(UVW_AVATAR_IMPORT_BUILD_TESTS)
     endif()
 
     add_test(NAME uvw_avatar_import_tests COMMAND uvw_avatar_import_tests)
+
+    # The serialized GLB oracle is a standard-library-only Python test. Keep it
+    # optional so the C++ importer target does not acquire a hard Python dependency.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME uvw_skinbinding_glb_fixture_oracle
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/skinbinding_glb_fixture_oracle.py)
+    endif()
 endif()
