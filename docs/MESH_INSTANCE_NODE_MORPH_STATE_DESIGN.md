@@ -426,7 +426,7 @@ Keep three levels distinct:
 2. `BindPose`: the internal skeleton reference pose and its derived skeleton-space matrices. Preserve this as the common deform-skeleton reference; do not overload it with per-Mesh or per-source-Skin data.
 3. `SkinBindingData`: immutable source-Skin binding data: source Skin identity, ordered source joint-node provenance, source-joint-ordinal to internal JointIndex mapping, and one resolved inverse-bind matrix per joint ordinal. If the source accessor is omitted, the binding contains identity matrices per glTF rules.
 
-A `MeshInstanceData` references a `SkinBindingData` and carries its own source Mesh/primitive and source Node association. The runtime palette is per Mesh Instance, not merely per Skeleton or per Skin, because the mesh-node global transform appears in the palette formula. If one Skin is reused by two Mesh Nodes, the two mesh instances share the immutable SkinBindingData but compute their palettes with their own `inverse(G_meshNode)`.
+A `MeshInstanceData` references a `SkinBindingData` and carries its own source Mesh/primitive and source Node association. The palette coordinate space must be explicit. With a mesh-local palette, each Mesh Instance factors in its own `inverse(G_meshNode)`; with a world-space palette `G_joint * IBM`, the same Skin/joint-pose palette may be shared across instances. In either representation, glTF requires the skinned Mesh Node's own transform to cancel from the final deformation result. If one Skin is reused by multiple Nodes, they share immutable SkinBindingData; palette duplication is an implementation choice determined by the selected coordinate space, not a universal requirement.
 
 #### 12.10.2 Non-joint intermediary transforms
 
@@ -450,7 +450,7 @@ For positions use the palette in Mesh-local space and apply the Mesh Node global
 
 - Existing BindPose inverse/model identity tests continue to pass for the skeleton-space contract.
 - A non-identity Mesh Node bind transform produces a source glTF inverse-bind matrix different from `inverse(G_joint_bind)`, and the full palette still yields identity at bind pose.
-- Two Mesh Nodes sharing one Skin and one Skeleton but having different global transforms produce separately evaluated palettes.
+- Two Mesh Nodes sharing one Skin and one Skeleton verify the glTF Mesh Node transform-cancellation rule. A mesh-local implementation produces per-instance palettes; a world-space implementation may share the joint palette. The final world-space result must match the shared `G_joint * IBM` reference.
 - The source Skin joint order is mapped correctly even when it differs from internal SkeletonDefinition order.
 - Non-joint intermediary transforms are preserved by the full source-node chain or the asset is rejected.
 - Asset validation rejects missing/mismatched SkinBinding references, wrong IBM count/order, non-finite/singular transforms and invalid joint mapping.
@@ -567,3 +567,37 @@ The acceptance report must include:
 Passing these synthetic tests is necessary but not sufficient for production acceptance. The later importer gate still requires real glTF/GLB/VRM assets, including a real repeated-Mesh/two-Node case, and complete diagnostics. No such implementation, build, test execution or real-asset acceptance is claimed by this specification.
 
 **Status: PROPOSED — NOT APPROVED.** M1 remains blocked pending explicit architecture approval.
+
+
+### 12.12 Khronos glTF skinned Mesh Node transform conformance correction (2026-12-08)
+
+This section supersedes earlier wording in §§12.10–12.11 that could be read as requiring every Mesh Instance reusing a Skin to have an Identity mesh-local palette at bind pose, or as requiring per-MeshInstance palette storage in every implementation.
+
+Khronos glTF 2.0 §3.7.3.2 normatively states that only joint transforms are applied to a skinned mesh and that the transform of the skinned Mesh Node MUST be ignored. The glTF 2.0 Quick Reference Guide gives the mesh-local factorization:
+
+```text
+P_k(t) = inverse(G_meshNode(t)) * G_joint_k(t) * IBM_k
+p_world = G_meshNode(t) * sum_i(weight_i * P_ji(t) * p_mesh)
+```
+
+The Mesh Node transform cancels from the final world-space deformation. The equivalent world-space palette is:
+
+```text
+W_k(t) = G_joint_k(t) * IBM_k
+p_world = sum_i(weight_i * W_ji(t) * p_mesh)
+```
+
+Therefore:
+
+1. SkinBindingData remains immutable and source-Skin-specific.
+2. The runtime must declare whether its palette is mesh-local or world-space.
+3. Per-MeshInstance palette computation is needed only for the mesh-local representation. A world-space palette can be shared by instances that reference the same Skin and evaluated joint pose.
+4. Do not require Identity mesh-local palettes for every Node that reuses the same Skin with a different bind transform. The IBM set is authored for its source bind space; other instances can have non-Identity local palettes while producing the same final world-space result after Mesh Node transform cancellation.
+5. The independent CPU oracle must implement both representations and assert their final world-space positions agree.
+6. Morph weights and other mutable per-instance appearance state remain per Mesh Instance; this correction does not change that requirement.
+
+The previous fixture requirement that two different Mesh Node bind transforms both yield Identity palettes is invalid and is withdrawn. The shared-Skin fixture must instead test transform cancellation and final world-space equivalence.
+
+Source: Khronos glTF 2.0 Specification §§3.7.3.1–3.7.3.3 and 3.7.4; Khronos glTF 2.0 Quick Reference Guide, “Computing the skinning matrix”.
+
+**Status remains PROPOSED — NOT APPROVED.**
