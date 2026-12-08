@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -122,11 +123,38 @@ private:
             out.data = nullptr;
             return true;
         }
-        const std::string sub(_src.substr(_pos));
-        char* endPtr = nullptr;
-        const double val = std::strtod(sub.c_str(), &endPtr);
-        if (endPtr == sub.c_str() || !std::isfinite(val)) return false;
-        _pos += static_cast<std::size_t>(endPtr - sub.c_str());
+        // JSON numbers have a stricter grammar than strtod: no leading '+',
+        // no leading zeroes (except zero itself), and digits are mandatory on
+        // both sides of a decimal point and after an exponent marker.
+        const std::size_t numberStart = _pos;
+        if (_src[_pos] == '-') ++_pos;
+        if (_pos >= _src.size()) return false;
+        if (_src[_pos] == '0') {
+            ++_pos;
+            if (_pos < _src.size() && _src[_pos] >= '0' && _src[_pos] <= '9') return false;
+        } else {
+            if (_src[_pos] < '1' || _src[_pos] > '9') return false;
+            while (_pos < _src.size() && _src[_pos] >= '0' && _src[_pos] <= '9') ++_pos;
+        }
+        if (_pos < _src.size() && _src[_pos] == '.') {
+            ++_pos;
+            const std::size_t fractionStart = _pos;
+            while (_pos < _src.size() && _src[_pos] >= '0' && _src[_pos] <= '9') ++_pos;
+            if (_pos == fractionStart) return false;
+        }
+        if (_pos < _src.size() && (_src[_pos] == 'e' || _src[_pos] == 'E')) {
+            ++_pos;
+            if (_pos < _src.size() && (_src[_pos] == '+' || _src[_pos] == '-')) ++_pos;
+            const std::size_t exponentStart = _pos;
+            while (_pos < _src.size() && _src[_pos] >= '0' && _src[_pos] <= '9') ++_pos;
+            if (_pos == exponentStart) return false;
+        }
+
+        double val = 0.0;
+        const char* begin = _src.data() + numberStart;
+        const char* end = _src.data() + _pos;
+        const auto conversion = std::from_chars(begin, end, val, std::chars_format::general);
+        if (conversion.ec != std::errc{} || conversion.ptr != end || !std::isfinite(val)) return false;
         out.data = val;
         return true;
     }
