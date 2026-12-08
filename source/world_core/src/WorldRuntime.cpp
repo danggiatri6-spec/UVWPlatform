@@ -2,11 +2,28 @@
 
 #include <limits>
 #include <utility>
+#include <type_traits>
+#include <variant>
 
 namespace uvw::world {
 
 WorldRuntime::WorldRuntime(WorldTick initialTick) noexcept
     : tick_(initialTick) {
+}
+
+WorldCommandResult WorldRuntime::apply(const WorldCommand& command) {
+    std::lock_guard lock(mutex_);
+    const auto status = std::visit([this](const auto& value) -> WorldEntityStoreStatus {
+        using Command = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<Command, CreateEntityCommand>) {
+            return entities_.create(value.record);
+        } else if constexpr (std::is_same_v<Command, UpdateEntityCommand>) {
+            return entities_.update(value.record, value.expectedRevision);
+        } else {
+            return entities_.erase(value.id, value.expectedRevision);
+        }
+    }, command);
+    return WorldCommandResult{status, tick_};
 }
 
 WorldEntityStoreStatus WorldRuntime::createEntity(WorldEntityRecord record) {
