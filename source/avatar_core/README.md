@@ -15,7 +15,7 @@
   - `BindPose.hpp` (`BindPose`)
   - `PoseBuffer.hpp` (`PoseBuffer`)
   - `SkeletonValidator.hpp` (`ValidationResult`, `SkeletonValidator`)
-  - `CanonicalBoneTable.generated.hpp`（由 `schema/canonical_bones.json` 自动生成，56 骨）
+  - `CanonicalBoneTable.generated.hpp`（由 `schema/canonical_bones.json` 自动生成，64 骨）
   - `CanonicalBoneRegistry.hpp` (`MappingRole`, `RigCapabilities`, `CanonicalBoneRegistry`, `CanonicalRigBinding`)
   - `CanonicalReferencePose.hpp` (`CanonicalReferencePose`, `ReferencePoseValidator`)
 - `src/` — 对应实现文件（含 `CanonicalBoneRegistry.cpp`, `CanonicalReferencePose.cpp`）
