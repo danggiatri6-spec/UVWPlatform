@@ -107,9 +107,19 @@ void validateMesh(
     checkUv(mesh.texCoords0, "texCoords0");
     checkUv(mesh.texCoords1, "texCoords1");
 
-    if (!mesh.vertexColors.empty() && mesh.vertexColors.size() != vCount) {
-        out.valid = false;
-        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " vertexColors count mismatch.");
+    if (!mesh.vertexColors.empty()) {
+        if (mesh.vertexColors.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " vertexColors count mismatch.");
+        } else {
+            for (const auto& color : mesh.vertexColors) {
+                if (!isFiniteVec4(color)) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite vertex color.");
+                    break;
+                }
+            }
+        }
     }
 
     if (mesh.indices.empty() || (mesh.indices.size() % 3) != 0) {
