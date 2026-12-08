@@ -550,3 +550,62 @@ TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weig
     REQUIRE_THAT(morph.positionDeltas[1].z, WithinAbs(0.5f, 1e-6f));
     REQUIRE_THAT(morph.positionDeltas[2].z, WithinAbs(0.75f, 1e-6f));
 }
+
+
+TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate object keys", "[import][glb][json]") {
+    auto makeGlb = [](std::string json) {
+        std::vector<std::uint8_t> bin;
+        const float positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+        const auto* positionBytes = reinterpret_cast<const std::uint8_t*>(positions);
+        bin.insert(bin.end(), positionBytes, positionBytes + sizeof(positions));
+        while (bin.size() % 4 != 0) bin.push_back(0);
+        while (json.size() % 4 != 0) json.push_back(' ');
+
+        const std::uint32_t totalLength = 12u + 8u + static_cast<std::uint32_t>(json.size()) +
+            8u + static_cast<std::uint32_t>(bin.size());
+        std::vector<std::uint8_t> glb;
+        auto pushU32 = [&](std::uint32_t value) {
+            glb.push_back(static_cast<std::uint8_t>(value & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xffu));
+        };
+        pushU32(0x46546c67u);
+        pushU32(2u);
+        pushU32(totalLength);
+        pushU32(static_cast<std::uint32_t>(json.size()));
+        pushU32(0x4e4f534au);
+        glb.insert(glb.end(), json.begin(), json.end());
+        pushU32(static_cast<std::uint32_t>(bin.size()));
+        pushU32(0x004e4942u);
+        glb.insert(glb.end(), bin.begin(), bin.end());
+        return glb;
+    };
+
+    const std::string validJson = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "materials":[{"name":"Caf\u00e9-\uD83D\uDE00"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    GlbVrmImporter importer(AvatarSourceFormat::GltfBinary);
+    const auto valid = importer.importFromBytes(makeGlb(validJson));
+    REQUIRE(valid.success);
+    REQUIRE(valid.asset != nullptr);
+    REQUIRE(valid.asset->materials.size() == 1);
+    REQUIRE(valid.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
+
+    const std::string duplicateKeyJson = R"({
+      "asset":{"version":"2.0"},
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    const auto duplicate = importer.importFromBytes(makeGlb(duplicateKeyJson));
+    REQUIRE_FALSE(duplicate.success);
+    REQUIRE(duplicate.asset == nullptr);
+}
