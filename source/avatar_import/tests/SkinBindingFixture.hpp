@@ -199,10 +199,28 @@ inline std::string compactJsonWhitespace(const std::string& json) {
 
 inline bool validateSerializedAccessorMetadata(const SkinBindingFixture& fixture) {
     constexpr std::size_t jsonStart = 20u;
-    if (fixture.jsonChunkLength > fixture.glb.size() ||
-        jsonStart > fixture.glb.size() ||
+    if (fixture.glb.size() < jsonStart ||
         fixture.jsonChunkLength > fixture.glb.size() - jsonStart ||
-        fixture.binChunkDataOffset > fixture.glb.size()) {
+        fixture.binChunkDataOffset > fixture.glb.size() ||
+        fixture.binChunkDataOffset < 8u ||
+        fixture.binChunkDataOffset != jsonStart + fixture.jsonChunkLength + 8u) {
+        return false;
+    }
+
+    const auto readU32At = [&fixture](std::size_t offset) {
+        return static_cast<std::uint32_t>(fixture.glb[offset]) |
+            (static_cast<std::uint32_t>(fixture.glb[offset + 1u]) << 8u) |
+            (static_cast<std::uint32_t>(fixture.glb[offset + 2u]) << 16u) |
+            (static_cast<std::uint32_t>(fixture.glb[offset + 3u]) << 24u);
+    };
+    const std::size_t binChunkLength = fixture.glb.size() - fixture.binChunkDataOffset;
+    if (readU32At(8u) != fixture.glb.size() ||
+        readU32At(12u) != fixture.jsonChunkLength ||
+        readU32At(16u) != 0x4e4f534au ||
+        readU32At(fixture.binChunkDataOffset - 8u) != binChunkLength ||
+        readU32At(fixture.binChunkDataOffset - 4u) != 0x004e4942u ||
+        fixture.bufferByteLength > binChunkLength ||
+        binChunkLength - fixture.bufferByteLength > 3u) {
         return false;
     }
 
