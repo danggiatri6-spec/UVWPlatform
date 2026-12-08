@@ -42,6 +42,8 @@ Conceptual fields:
 - localBindMatrix: exact 4x4 local bind transform in the platform's column-vector convention.
 - optional node name and source provenance for diagnostics.
 - optional links to a deform JointIndex when this scene node is a deform joint.
+- explicit scene definitions/root-node membership for each supported scene; the selected/default scene must not be inferred by treating every node as a root.
+- source node indices retained only as provenance/diagnostic identifiers, not as runtime array indices.
 
 The scene graph must retain ordinary non-joint intermediary nodes. Do not promote a child joint to the nearest joint ancestor and discard the intervening transforms.
 
@@ -59,7 +61,7 @@ One immutable record per source Skin definition:
 - ordered inverseBindMatrices: one matrix per Skin joint ordinal.
 - optional skeleton-root provenance and source diagnostics.
 
-The ordered arrays must have identical lengths. The Skin ordinal is not interchangeable with JointIndex.
+The ordered arrays must have identical lengths after import normalization. The source inverse-bind-matrix accessor must contain at least the number of Skin joints; the importer consumes the entries corresponding to the ordered joint list and validates all required entries. Extra accessor entries must not shift or reorder the Skin joint mapping. The Skin ordinal is not interchangeable with JointIndex.
 
 If a source joint cannot be mapped to exactly one deform joint, reject the binding with a diagnostic. Do not skip it, reorder it without preserving a mapping, or publish a partial binding.
 
@@ -145,7 +147,7 @@ A shared asset must never be mutated when one world instance changes its pose or
 
 AvatarAssetValidator should eventually validate:
 
-1. Scene node parent indices are parent-before-child, in range, acyclic, and roots are well-defined.
+1. Scene node parent indices are parent-before-child, in range, acyclic, and roots are well-defined; scene membership and selected-scene roots are explicit.
 2. Every MeshInstance references an existing mesh and scene node.
 3. A skinned MeshInstance references an existing SkinBinding.
 4. Every SkinBinding has non-empty, equal-length joint-node, deform-joint mapping, and IBM arrays.
