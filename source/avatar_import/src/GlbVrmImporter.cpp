@@ -94,7 +94,7 @@ private:
         // RFC 8259 permits exactly SP, HT, LF, and CR as JSON whitespace.
         while (_pos < _src.size()) {
             const char c = _src[_pos];
-            if (c != ' ' && c != '\\t' && c != '\\n' && c != '\\r') break;
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
             ++_pos;
         }
     }
