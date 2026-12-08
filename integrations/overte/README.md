@@ -8,7 +8,7 @@ This directory contains the versioned Overte host-side integration overlay and t
 - Required commit: `3b8f0feff1ef95a14d8d18030dee7601826138ba`
 - Host patches, applied in order:
   1. `patches/0001-inmemory-geometry-entrypoint.patch`
-  2. `patches/0002-static-avatar-hfm-adapter-target.patch`
+  2. `patches/0002-static-avatar-hfm-adapter-target.patch` (also adds the EntityTree target under `libraries/entities` and the Player/Avatar resolver source to Interface)
 
 The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
@@ -38,13 +38,84 @@ The second patch adds an optional `uvw::overte_avatar_adapter` CMake target. Con
 cmake -S "K:\UVW\reference\overte" -B "<existing-overte-build-dir>" -DUVW_SOURCE_ROOT="K:\UVW"
 ```
 
-Then build the integration target together with the host libraries:
+Then build the integration targets together with the host libraries:
 
 ```powershell
-cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter model-networking render-utils
+cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_avatar_adapter uvw_overte_entity_tree_adapter interface model-networking render-utils
 ```
 
 The adapter target adds UVW `avatar_core` and `avatar_asset` as subdirectories with their standalone test targets disabled for this host build. It publicly links to Overte's existing `model-baker`, `model-networking` and `render-utils` targets so consumers of the adapter also receive the HFM, ModelCache, Model and Scene interfaces. If the configured Overte build does not expose these targets at the point where `model-networking` is configured, resolve that target-order issue in the host overlay rather than copying Overte headers or libraries into UVW.
+
+## UVW world entity lifecycle adapter
+
+The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte's `entities` target is defined. This target includes `OvertePlayerSessionRegistry.cpp` so the same identity bridge tested by standalone CI is present in the host integration. Its source is:
+
+- `include/uvw/overte/OverteEntityTreeAdapter.hpp`
+- `src/OverteEntityTreeAdapter.cpp`
+
+The adapter accepts a UVW `WorldEntityId`, `WorldTransform`, Overte entity type, and base dimensions. It rejects any entity bounds that would be clamped beyond Overte's finite `HALF_TREE_SCALE` extent. It converts the large-world position relative to the adapter's immutable Region Origin, applies transform scale to dimensions, converts the identity through RFC 4122 UUID bytes, and uses Overte's native `EntityTree::addEntity`, `updateEntity`, `findEntityByEntityItemID`, and `deleteEntity` lifecycle.
+
+Ownership is deliberately conservative: an adapter instance tracks only IDs it successfully created. It refuses to overwrite or delete an existing EntityTree item that it did not create. An entity type cannot be changed by an upsert. The adapter is intended for the authoritative Region process and must be created and used on the owning Region/EntityTree thread. Overte still enforces its NodeList edit/rez permissions; this adapter does not bypass them and does not itself implement UVW game authority. The first implementation does not add cross-thread dispatch or durable ownership recovery.
+
+Host build target (after applying the pinned patches and configuring with `UVW_SOURCE_ROOT`):
+
+```powershell
+cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte_entity_tree_adapter
+```
+
+This target is compiled against the real Qt-backed Overte `entities` library, not the standalone UVW CI. The standalone Ubuntu/Windows workspace tests cover the Qt-free coordinate and UUID primitives; a successful host build and a live EntityTree create/update/delete test are still required before calling this end-to-end integration verified.
+
+## Player ↔ AvatarManager session resolver
+
+The Interface overlay compiles `src/OverteAvatarSessionResolver.cpp` into the existing `interface` executable. Its public header is `include/uvw/overte/OverteAvatarSessionResolver.hpp`.
+
+- `resolvePlayer()` looks up the current session in `OvertePlayerSessionRegistry`, then calls the existing `AvatarManager::getAvatarBySessionID()`.
+- `resolveSession()` converts the 16 RFC 4122 bytes to `QUuid` and performs the same native lookup.
+- `localAvatar()` returns `AvatarManager::getMyAvatar()` directly.
+- All calls reject access from outside `AvatarManager::thread()`.
+- The resolver is read-only: AvatarManager/AvatarHashMap/AvatarMixer continue to own avatar creation, replication, updates, and removal.
+
+A null session UUID is rejected for remote lookups because the registry reserves it as the local/self sentinel. The resolver returns an empty pointer when the PlayerId is unbound, the remote Avatar is not currently present, or the call is made from the wrong thread. This is a presentation lookup only; UVW Region Authority remains authoritative for gameplay state.
+
+## Region-local coordinate boundary
+
+Overte's current EntityTree/Octree and Bullet path use finite, single-precision region-local coordinates. UVW's platform `WorldPosition` remains a 64-bit cell + double-offset value and must not be narrowed from its global origin directly to `glm::vec3`.
+
+The checked conversion adapter is:
+
+- `include/uvw/overte/OverteRegionCoordinates.hpp`
+- `src/OverteRegionCoordinates.cpp`
+- `tests/OverteRegionCoordinatesTests.cpp`
+- CMake target: `uvw::overte_world_adapter`
+
+Usage:
+
+```cpp
+auto local = uvw::overte::toOverteLocalPosition(
+    playerWorldPosition, regionOrigin, /*maxDistance=*/512.0,
+    /*maxFloatError=*/0.001);
+if (!local) {
+    // Position is outside this region, non-canonical, or loses too much
+    // precision when represented by Overte's float coordinate.
+    return;
+}
+```
+
+The inverse conversion adds an Overte local `glm::vec3` back to the authoritative region origin and enforces the same explicit maximum region radius. The region distance and float precision budget are caller policy; the adapter does not silently clamp or rebase. The initial 512m example corresponds to Overte PhysicsEngine's `HALF_SIMULATION_EXTENT`, not a declaration that every UVW region must have that size.
+
+Standalone tests cover very large absolute cell coordinates, local conversion, round-trip behavior, out-of-region rejection in both directions, float precision budget, invalid inputs, and RFC 4122 UUID byte-order/identity round trips. These tests validate the coordinate boundary only; they do not prove a live Overte host or Region Authority integration.
+
+### Entity identity mapping
+
+Overte's `EntityItemID` derives from `QUuid`; its entity packet reader uses RFC 4122 UUID bytes. UVW now has an explicit, Qt-independent byte mapping:
+
+- `include/uvw/overte/OverteEntityId.hpp`
+- `src/OverteEntityId.cpp`
+- `tests/OverteEntityIdTests.cpp`
+
+`WorldEntityId.high` and `.low` are encoded as two consecutive unsigned 64-bit big-endian words. This is the exact 16-byte sequence passed to/from Overte `QUuid::fromRfc4122()` / `QUuid::toRfc4122()`. The mapping preserves the all-zero null sentinel. Host code must use RFC 4122 byte conversion; do not construct a QUuid by reinterpreting the in-memory layout of the two uint64 values.
+
+The adapter tests cover a known byte vector, null identity, and arbitrary 128-bit round trips. The mapping does not yet provide a persistent ID registry or prove that UVW entities are inserted into a live EntityTree.
 
 ## Current Avatar-to-HFM path
 

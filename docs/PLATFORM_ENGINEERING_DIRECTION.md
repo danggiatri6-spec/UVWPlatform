@@ -1,7 +1,7 @@
 # UVW Platform Engineering Direction
 
 Date: 2026-12-06
-Baseline branch: `feature/mpfb2-glb-morph-import`
+Baseline branch: `feature/platform-world-runtime-core`
 
 ## 1. Product objective
 
@@ -21,8 +21,8 @@ The current source tree is still strongly concentrated in Avatar foundations:
 
 - Implemented source modules include `avatar_core`, `avatar_asset`, `avatar_runtime`, `avatar_import`, `avatar_inspector`, `avatar_render_bridge`, the Overte pose integration, and a Windows-only `v0_viewer` prototype.
 - `AvatarRenderBridge` is an engine-independent bridge from AvatarInstance to an abstract backend. It is not a complete platform renderer and does not constitute an Overte renderer integration by itself.
-- `v0_viewer` is a Windows/OpenGL diagnostic viewer. It is not yet the SDL3 desktop-first product Viewer and its visual/runtime behavior still requires real execution evidence.
-- The source workspace does not yet contain the platform's world ECS, large-world spatial index, Jolt world physics, client/server replication, authoritative region runtime, spatial voice service, game sandbox, world/game directory, global identity, or instance scheduler.
+- `v0_viewer` is a Windows/OpenGL Avatar diagnostic tool, not the product Viewer. The Overte host-side integration adapters exist in source, but the pinned Overte patches, adapter build, Scene lifecycle, and actual rendered output still require host-side verification.
+- The source workspace does not yet contain the platform's world ECS, large-world spatial index, Jolt world physics, client/server replication, authoritative region runtime, spatial voice service, game sandbox, world/game directory, global identity, or instance scheduler. Before implementing a replacement ECS/spatial index, audit Overte EntityTree/Octree and define a narrow UVW adapter so we do not duplicate mature kernel systems.
 - The Avatar foundation is useful infrastructure; it must now be integrated into a platform vertical slice instead of expanding indefinitely in isolation.
 
 The older implementation gap matrix was written against an earlier `main` commit. Audit claims must be refreshed against the current branch before being used as current status.
@@ -86,13 +86,22 @@ Keep the following boundaries explicit:
 
 A single process may host multiple logical services in the early prototype. Logical boundaries should exist before physical microservice decomposition.
 
+### Initial deployment and future jurisdiction boundaries
+
+- The first release does **not** implement decentralized land ownership, user-hosted region servers, or a peer-to-peer world authority model. UVW operates the initial world and simulation authority centrally.
+- Keep service-provider and region-authority interfaces replaceable so future deployments can attach approved external/regional operators where policy requires it.
+- Jurisdiction policy, moderation authority, data residency, and audit permissions must be enforceable at the platform/region boundary; they must not be hard-coded into the rendering client.
+- This is a future extensibility requirement, not a reason to build a global federation or microservice fleet before the first playable world exists.
+
+
 ## 5. The next product milestone: one playable networked world
 
 Do not start by building a global microservice fleet. Build one complete vertical slice that proves the platform's essential loop.
 
 ### Milestone P0 — local playable world
 
-- SDL3 application/window and input layer (or a short-lived diagnostic backend while the RHI decision is tested).
+- Use the existing Overte Interface/renderer as the first product Viewer host while UVW world/platform layers are integrated; retain the current V0 viewer only as a diagnostic tool. Do not create a second full SDL3 viewer in parallel.
+- Keep SDL3 + Vulkan/RHI as a separately scoped migration/benchmark spike. ADR-003 remains unresolved until the minimum rendering prototype and the Overte-hosted path are compared on the same Avatar/world workload.
 - Camera, character controller, collision, and a small test world.
 - World entity/component model with stable IDs and large-world coordinate contract.
 - AvatarInstance integrated as the player entity's presentation/animation component.
@@ -136,9 +145,22 @@ Do not start by building a global microservice fleet. Build one complete vertica
 2. Freeze a minimal World Runtime contract: EntityId, WorldPosition (64-bit cell + local offset), Transform, component ownership, tick phases, spatial query contract, and serialization versioning.
 3. Implement the headless world runtime and tests before adding a complex renderer.
 4. Integrate Jolt through a physics adapter; keep world coordinates and physics-origin rebasing explicit.
-5. Build a minimal SDL3 Viewer and a headless region host around the same world runtime.
+5. Integrate the playable desktop Viewer through the Overte host and build a headless region host around the same world runtime; evaluate SDL3/RHI as a migration only after comparative measurements.
 6. Add replication and two-client acceptance before expanding social/UGC features.
 7. Resume Avatar-specific work only where required by the playable vertical slice (real rendering, locomotion/animation, appearance, voice-driven face).
+
+## 6.1 Overte kernel reuse decisions (2026-12-06)
+
+The fixed-revision source audit is recorded in [OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md](OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md). The decisions below supersede any older suggestion to immediately build a parallel ECS, spatial index, Jolt physics layer, or full SDL3 Viewer:
+
+- Reuse Overte Interface/Renderer/Scene as the first product Viewer host.
+- Reuse EntityTree/Octree for existing Overte scene content and local spatial queries behind a UVW adapter. Keep UVW WorldPosition as the large-world contract; convert to region-local float coordinates at the host boundary.
+- The first boundary primitives now exist in `integrations/overte`: bounded `WorldPosition ↔ glm::vec3` conversion and deterministic `WorldEntityId ↔ RFC 4122 UUID bytes` mapping. These are unit-testable adapters, not yet live EntityTree integration.
+- Reuse AvatarManager/AvatarMixer for Avatar presence and pose distribution in the first integration. Do not use AvatarData as authoritative gameplay state.
+- Treat EntityServer's simulation-owner lease/priority mechanism as legacy entity simulation arbitration, not server-exclusive gameplay authority. UVW Region Authority must own authoritative player movement and game state.
+- Evaluate the existing Bullet character controller before choosing Jolt. The Interface controller is client-side; its server/headless authority and fixed-step behavior are not yet proven.
+- Borrow Domain/Assignment worker separation, but keep UVW identity, world/game catalog, region authority, UGC sandbox, permissions, and governance behind UVW-owned interfaces.
+- Do not build a replacement ECS or duplicate spatial index until the playable slice proves the exact capability missing from the Overte host.
 
 ## 7. Non-goals for the immediate milestone
 

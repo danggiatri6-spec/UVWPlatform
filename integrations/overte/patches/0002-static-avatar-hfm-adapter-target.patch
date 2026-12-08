@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -7,3 +7,46 @@ include_hifi_library_headers(image)
+@@ -8,2 +8,47 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -47,4 +47,73 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +    else()
 +        target_compile_options(uvw_overte_avatar_adapter PRIVATE -Wall -Wextra -Wpedantic)
 +    endif()
++
 +endif()
+
+
+diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.txt
+--- a/libraries/entities/CMakeLists.txt
++++ b/libraries/entities/CMakeLists.txt
+@@ -17,6 +17,42 @@ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
+ include_hifi_library_headers(procedural)
+ link_hifi_libraries(audio shared shaders networking octree avatars graphics model-networking script-engine)
++
++# Optional UVW EntityTree lifecycle adapter. Defined here, after the entities
++# target exists, so it can link against Overte's Qt-backed entity implementation.
++if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
++    if(NOT TARGET uvw::world_core)
++        set(UVW_WORLD_CORE_BUILD_TESTS OFF CACHE BOOL "Disable UVW world core tests in Overte host build" FORCE)
++        add_subdirectory(
++            "${UVW_SOURCE_ROOT}/source/world_core"
++            "${CMAKE_BINARY_DIR}/uvw-world-core"
++            EXCLUDE_FROM_ALL)
++    endif()
++
++    add_library(uvw_overte_entity_tree_adapter STATIC
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteRegionCoordinates.cpp"
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityId.cpp"
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeAdapter.cpp"
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerSessionRegistry.cpp")
++    add_library(uvw::overte_entity_tree_adapter ALIAS uvw_overte_entity_tree_adapter)
++    target_compile_features(uvw_overte_entity_tree_adapter PUBLIC cxx_std_20)
++    set_target_properties(uvw_overte_entity_tree_adapter PROPERTIES
++        CXX_STANDARD 20
++        CXX_STANDARD_REQUIRED ON
++        CXX_EXTENSIONS OFF)
++    target_include_directories(uvw_overte_entity_tree_adapter
++        PUBLIC
++            "${UVW_SOURCE_ROOT}/integrations/overte/include"
++            "${CMAKE_SOURCE_DIR}/libraries/entities/src"
++            "${CMAKE_BINARY_DIR}/libraries/entities/src")
++    target_link_libraries(uvw_overte_entity_tree_adapter PUBLIC uvw::world_core entities)
++
++    if(MSVC)
++        target_compile_options(uvw_overte_entity_tree_adapter PRIVATE /W4 /permissive-)
++    else()
++        target_compile_options(uvw_overte_entity_tree_adapter PRIVATE -Wall -Wextra -Wpedantic)
++    endif()
++endif()
+ 
+ if (WIN32)
+   add_compile_definitions(_USE_MATH_DEFINES)
+ endif()
+
+
+diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
+--- a/interface/CMakeLists.txt
++++ b/interface/CMakeLists.txt
+@@ -231,4 +231,14 @@ include_hifi_library_headers(render-utils)
+ include_hifi_library_headers(render-utils)
+ 
++# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
++# local/remote Avatar lifecycles; UVW contributes only identity lookup glue.
++if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
++    target_sources(${TARGET_NAME} PRIVATE
++        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteAvatarSessionResolver.cpp")
++    target_include_directories(${TARGET_NAME} PRIVATE
++        "${UVW_SOURCE_ROOT}/integrations/overte/include"
++        "${CMAKE_SOURCE_DIR}/interface/src/avatar")
++    target_link_libraries(${TARGET_NAME} PRIVATE uvw::overte_entity_tree_adapter)
++endif()
+ 
+ # include the binary directory of render-utils for shader includes

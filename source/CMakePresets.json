@@ -2,60 +2,63 @@
   "version": 6,
   "configurePresets": [
     {
-      "name": "clang-debug",
-      "displayName": "Clang 23.1.6 Ninja Debug (J:\\uvw_build)",
+      "name": "ninja-debug",
+      "displayName": "Portable Ninja Debug",
       "generator": "Ninja",
-      "binaryDir": "J:/uvw_build/phase1_clang_dbg",
+      "binaryDir": "${sourceDir}/../build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_C_COMPILER": "K:/UVW/tools/llvm-mingw/bin/clang.exe",
-        "CMAKE_CXX_COMPILER": "K:/UVW/tools/llvm-mingw/bin/clang++.exe",
-        "CMAKE_TOOLCHAIN_FILE": "K:/UVW/tools/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
-        "VCPKG_HOST_TRIPLET": "x64-mingw-static",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
     },
     {
-      "name": "clang-release",
-      "displayName": "Clang 23.1.6 Ninja Release (J:\\uvw_build)",
+      "name": "ninja-release",
+      "displayName": "Portable Ninja Release",
       "generator": "Ninja",
-      "binaryDir": "J:/uvw_build/phase1_clang_rel",
+      "binaryDir": "${sourceDir}/../build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_C_COMPILER": "K:/UVW/tools/llvm-mingw/bin/clang.exe",
-        "CMAKE_CXX_COMPILER": "K:/UVW/tools/llvm-mingw/bin/clang++.exe",
-        "CMAKE_TOOLCHAIN_FILE": "K:/UVW/tools/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
-        "VCPKG_HOST_TRIPLET": "x64-mingw-static",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
     },
     {
-      "name": "msvc-release",
-      "displayName": "MSVC v143 Ninja Release (J:\\uvw_build - Deferred until WinSDK installed)",
-      "generator": "Ninja",
-      "binaryDir": "J:/uvw_build/phase1_msvc_rel",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "K:/UVW/tools/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-static"
-      }
+      "name": "vcpkg-ninja-debug",
+      "displayName": "Ninja Debug with VCPKG_ROOT",
+      "inherits": "ninja-debug",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
+    },
+    {
+      "name": "vcpkg-ninja-release",
+      "displayName": "Ninja Release with VCPKG_ROOT",
+      "inherits": "ninja-release",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     }
   ],
   "buildPresets": [
-    { "name": "clang-debug", "configurePreset": "clang-debug" },
-    { "name": "clang-release", "configurePreset": "clang-release" }
+    { "name": "debug", "configurePreset": "ninja-debug" },
+    { "name": "release", "configurePreset": "ninja-release" },
+    { "name": "vcpkg-debug", "configurePreset": "vcpkg-ninja-debug" },
+    { "name": "vcpkg-release", "configurePreset": "vcpkg-ninja-release" }
   ],
   "testPresets": [
     {
-      "name": "clang-debug",
-      "configurePreset": "clang-debug",
+      "name": "debug",
+      "configurePreset": "ninja-debug",
       "output": { "outputOnFailure": true }
     },
     {
-      "name": "clang-release",
-      "configurePreset": "clang-release",
+      "name": "release",
+      "configurePreset": "ninja-release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "vcpkg-debug",
+      "configurePreset": "vcpkg-ninja-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "vcpkg-release",
+      "configurePreset": "vcpkg-ninja-release",
       "output": { "outputOnFailure": true }
     }
   ]

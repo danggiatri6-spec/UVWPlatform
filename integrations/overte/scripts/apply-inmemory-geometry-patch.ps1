@@ -15,6 +15,8 @@ $PatchPaths = @($PatchPaths | ForEach-Object { (Resolve-Path -LiteralPath $_).Pa
 
 $ExpectedChangedPaths = @(
     "libraries/model-networking/CMakeLists.txt",
+    "libraries/entities/CMakeLists.txt",
+    "interface/CMakeLists.txt",
     "libraries/model-networking/src/model-networking/ModelCache.h",
     "libraries/model-networking/src/model-networking/ModelCache.cpp",
     "libraries/render-utils/src/Model.h",
@@ -85,7 +87,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Patch set applied, but git diff --check reported a problem. Do not build until it is reviewed."
 }
 
-Write-Host "Applied the UVW in-memory geometry and static Avatar HFM adapter patches to Overte $ExpectedCommit."
-Write-Host "Configure the Overte build with -DUVW_SOURCE_ROOT=<path-to-UVW> to enable uvw::overte_avatar_adapter."
+Write-Host "Applied the UVW in-memory geometry, Avatar HFM, World EntityTree, and Player-to-Avatar resolver patches to Overte $ExpectedCommit."
+Write-Host "Configure the Overte build with -DUVW_SOURCE_ROOT=<path-to-UVW> to enable uvw::overte_avatar_adapter, uvw::overte_entity_tree_adapter, and the Interface Player-to-Avatar resolver."
 Write-Host "Changed files:"
 & git -C $OverteRoot status --short

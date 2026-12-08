@@ -496,9 +496,9 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         foundMatrixDiagnostic = foundMatrixDiagnostic || diagnostic.code == "GLB-NODE-TRANSFORM-03";
     REQUIRE(foundMatrixDiagnostic);
 
-    const auto instancedJson = replaceOnce(json,
-        "\"name\": \"head\", \"translation\": [0, 0.4, 0]",
-        "\"name\": \"head\", \"translation\": [0, 0.4, 0], \"mesh\": 0");
+    const auto instancedJson = replaceOnce(
+        json, meshNodeText,
+        meshNodeText + "}, {\"name\": \"DuplicateMeshNode\", \"mesh\": 0");
     REQUIRE_FALSE(instancedJson.empty());
     const ImportResult instancedMesh = importer.importFromBytes(buildGlbForJson(instancedJson));
     REQUIRE_FALSE(instancedMesh.success);
@@ -668,7 +668,7 @@ TEST_CASE("MHCLO name metadata terminates an active vertex mapping section", "[m
     std::string error;
     REQUIRE_FALSE(MhcloClothingImporter::buildAppearanceEntry(
         mhclo, asset, 1, 0, "shirt_01", entry, &error));
-    REQUIRE(error.find("mapping records do not match the clothing vertex count") != std::string::npos);
+    REQUIRE(error.find("mapping records do not match clothing vertex count") != std::string::npos);
 }
 
 TEST_CASE("MHCLO importer rejects incomplete mapping and invalid barycentric weights", "[mhclo][clothing]") {
@@ -774,10 +774,36 @@ TEST_CASE("AvatarAssetBuilder integrates MHCLO fit, interpolated weights and Bod
     manifest.topologyStandard = "makehuman-hm08-v1";
     builder.setNativeManifest(manifest);
 
-    const auto hips = builder.addJoint("Hips", kInvalidJointIndex, Transform{});
-    const auto leftArm = builder.addJoint("LeftUpperArm", hips, Transform{});
+    const auto hips = builder.addJoint("Hips", kInvalidJointIndex, Transform{{0.0f, 1.0f, 0.0f}});
+    const auto spine = builder.addJoint("Spine", hips, Transform{{0.0f, 0.2f, 0.0f}});
+    const auto head = builder.addJoint("Head", spine, Transform{{0.0f, 0.3f, 0.0f}});
+    const auto leftArm = builder.addJoint("LeftUpperArm", spine, Transform{{0.2f, 0.2f, 0.0f}});
+    const auto leftForearm = builder.addJoint("LeftLowerArm", leftArm, Transform{{0.2f, 0.0f, 0.0f}});
+    const auto leftHand = builder.addJoint("LeftHand", leftForearm, Transform{{0.2f, 0.0f, 0.0f}});
+    const auto rightArm = builder.addJoint("RightUpperArm", spine, Transform{{-0.2f, 0.2f, 0.0f}});
+    const auto rightForearm = builder.addJoint("RightLowerArm", rightArm, Transform{{-0.2f, 0.0f, 0.0f}});
+    const auto rightHand = builder.addJoint("RightHand", rightForearm, Transform{{-0.2f, 0.0f, 0.0f}});
+    const auto leftThigh = builder.addJoint("LeftUpperLeg", hips, Transform{{0.1f, -0.1f, 0.0f}});
+    const auto leftShin = builder.addJoint("LeftLowerLeg", leftThigh, Transform{{0.0f, -0.4f, 0.0f}});
+    const auto leftFoot = builder.addJoint("LeftFoot", leftShin, Transform{{0.0f, -0.4f, 0.0f}});
+    const auto rightThigh = builder.addJoint("RightUpperLeg", hips, Transform{{-0.1f, -0.1f, 0.0f}});
+    const auto rightShin = builder.addJoint("RightLowerLeg", rightThigh, Transform{{0.0f, -0.4f, 0.0f}});
+    const auto rightFoot = builder.addJoint("RightFoot", rightShin, Transform{{0.0f, -0.4f, 0.0f}});
     REQUIRE(builder.bindCanonicalBone(CanonicalBones::Hips, hips));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::Spine, spine));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::Head, head));
     REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftUpperArm, leftArm));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftLowerArm, leftForearm));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftHand, leftHand));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightUpperArm, rightArm));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightLowerArm, rightForearm));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightHand, rightHand));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftUpperLeg, leftThigh));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftLowerLeg, leftShin));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::LeftFoot, leftFoot));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightUpperLeg, rightThigh));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightLowerLeg, rightShin));
+    REQUIRE(builder.bindCanonicalBone(CanonicalBones::RightFoot, rightFoot));
 
     MaterialData material;
     material.name = "Default";
@@ -822,6 +848,12 @@ delete_verts
     REQUIRE(builder.addMhcloClothingBinding(mhclo, 1, 0, "builder_jacket", &error));
 
     const ImportResult result = builder.build();
+    std::string buildDiagnostics;
+    for (const auto& diagnostic : result.diagnostics) {
+        if (!buildDiagnostics.empty()) buildDiagnostics += "\n";
+        buildDiagnostics += diagnostic.code + ": " + diagnostic.message;
+    }
+    INFO(buildDiagnostics);
     REQUIRE(result.success);
     REQUIRE(result.asset != nullptr);
     REQUIRE(result.asset->appearance.entries.size() == 1);
