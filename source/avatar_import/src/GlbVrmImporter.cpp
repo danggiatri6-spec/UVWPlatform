@@ -644,6 +644,13 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
             const auto* prims = m.get("primitives");
             if (!prims || !prims->isArray()) continue;
             for (const auto& prim : std::get<JsonArray>(prims->data)) {
+                if (const auto* modeNode = prim.get("mode")) {
+                    if (!modeNode->isNumber() || modeNode->asInt(-1) != 4) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-PRIM-MODE-01",
+                            "Only TRIANGLES primitive mode (mode 4) is supported by the current MeshData representation."});
+                        return fail;
+                    }
+                }
                 const auto* attrs = prim.get("attributes");
                 if (attrs && attrs->isObject()) {
                     for (const auto& [semantic, accessor] : std::get<JsonObject>(attrs->data)) {
