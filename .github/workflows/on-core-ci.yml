@@ -1,0 +1,77 @@
+name: on_core CI
+
+on:
+  push:
+    branches:
+      - feature/on-core-foundation
+  pull_request:
+    paths:
+      - "source/on_core/**"
+      - "source/vcpkg.json"
+      - ".github/workflows/on-core-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-msvc:
+    name: Windows / MSVC 2022
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP/vcpkg"
+          & "$env:RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S source/on_core -B build/on_core -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" "-DVCPKG_MANIFEST_DIR=$env:GITHUB_WORKSPACE/source" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+
+      - name: Build
+        run: cmake --build build/on_core --config Release --target on_core_tests
+
+      - name: Test
+        run: ctest --test-dir build/on_core -C Release --output-on-failure
+
+  linux:
+    name: Linux / ${{ matrix.compiler.name }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - name: GCC 12
+            cxx: g++-12
+            package: g++-12
+          - name: Clang 15
+            cxx: clang++-15
+            package: clang-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install compiler and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.compiler.package }} ninja-build
+
+      - name: Bootstrap vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configure
+        run: cmake -S source/on_core -B build/on_core -G Ninja
+        env:
+          CXX: ${{ matrix.compiler.cxx }}
+          CMAKE_TOOLCHAIN_FILE: ${{ runner.temp }}/vcpkg/scripts/buildsystems/vcpkg.cmake
+          VCPKG_MANIFEST_DIR: ${{ github.workspace }}/source
+          VCPKG_TARGET_TRIPLET: x64-linux
+
+      - name: Build
+        run: cmake --build build/on_core --target on_core_tests
+
+      - name: Test
+        run: ctest --test-dir build/on_core --output-on-failure
