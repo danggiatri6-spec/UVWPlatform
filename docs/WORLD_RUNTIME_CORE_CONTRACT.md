@@ -18,6 +18,7 @@ This document records the first engine-independent data contracts for the playab
 - `WorldRuntime`: synchronized owner of the logical tick and entity store, exposing entity lifecycle operations, typed command application, and single-step tick advancement.
 - `WorldCommand`: typed in-process create/update/delete intent; command application returns the operation status and tick observed at its linearization point.
 - `WorldSnapshot`: value snapshot containing one tick and the corresponding ID-ordered entity records.
+- `uvw_world_core_headless`: standalone executable smoke path that creates an entity, updates its transform, advances one logical tick, and verifies the resulting snapshot without starting a Viewer.
 
 ## Entity record validation
 
@@ -65,4 +66,4 @@ These decisions require the playable vertical slice and Overte host integration 
 
 ## Acceptance boundary
 
-Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.\n\nPassing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
