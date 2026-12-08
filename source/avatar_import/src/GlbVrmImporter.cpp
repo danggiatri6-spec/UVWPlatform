@@ -64,7 +64,15 @@ struct JsonNode {
     }
 
     [[nodiscard]] std::int64_t asInt(std::int64_t def = 0) const noexcept {
-        if (const auto* n = std::get_if<double>(&data)) return static_cast<std::int64_t>(*n);
+        constexpr double kInt64Min = -9223372036854775808.0;
+        constexpr double kInt64MaxExclusive = 9223372036854775808.0;
+        if (const auto* n = std::get_if<double>(&data)) {
+            if (!std::isfinite(*n) || std::floor(*n) != *n ||
+                *n < kInt64Min || *n >= kInt64MaxExclusive) {
+                return def;
+            }
+            return static_cast<std::int64_t>(*n);
+        }
         return def;
     }
 };
