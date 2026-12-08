@@ -14,6 +14,7 @@ Product direction and milestone acceptance:
 - [Overte kernel reuse audit](docs/OVERTE_KERNEL_REUSE_AUDIT_2026-12-06.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [Desktop-first / XR-ready specification](docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md)
+- [InRealm ecosystem asset ingestion and runtime bridge v1](docs/architecture/INREALM_ECOSYSTEM_ASSET_BRIDGE_V1.md)
 
 ## Repository layout
 
