@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -10,6 +11,17 @@ using namespace uvw::overte;
 using namespace uvw::world;
 
 namespace {
+
+WorldEntityRecord record(std::uint64_t id, double x = 0.0) {
+    WorldEntityRecord value;
+    value.id = {0, id};
+    value.transform.position.offset = {x, 0.0, 0.0};
+    return value;
+}
+
+OverteEntityProjectionMetadata metadata(std::uint64_t id) {
+    return {{0, id}, 1, glm::vec3(1.0f)};
+}
 
 OverteEntityDescriptor descriptor(std::uint64_t id, double x = 0.0) {
     WorldTransform transform;
@@ -97,7 +109,16 @@ TEST_CASE("projection executor retains successful operations after a partial fai
     REQUIRE(state.appliedDescriptors[0].id.low == 1);
 
     writer.failUpsert.reset();
-    const auto retried = applyOverteEntityTreeProjection(writer, plan, state);
+    WorldSnapshot retrySnapshot;
+    retrySnapshot.tick = {20};
+    retrySnapshot.entities = {record(1, 1.0), record(2, 2.0)};
+    const std::array retryMetadata{metadata(1), metadata(2)};
+    const auto retryPlan = planOverteEntityTreeProjection(
+        retrySnapshot, retryMetadata, state.appliedDescriptors);
+    REQUIRE(retryPlan.valid);
+    REQUIRE(retryPlan.upserts.size() == 1);
+    REQUIRE(retryPlan.upserts[0].id.low == 2);
+    const auto retried = applyOverteEntityTreeProjection(writer, retryPlan, state);
     REQUIRE(retried.status == OverteProjectionApplyStatus::Applied);
     REQUIRE(retried.upsertsApplied == 1);
     REQUIRE(state.hasAppliedTick);
