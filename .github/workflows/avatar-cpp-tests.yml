@@ -1,0 +1,38 @@
+name: Avatar C++ Tests
+
+on:
+  pull_request:
+    paths:
+      - "source/**"
+      - ".github/workflows/avatar-cpp-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-cpp-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install C++ dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build g++ libglm-dev catch2
+
+      - name: Configure Debug build
+        run: |
+          cmake -S source -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DUVW_AVATAR_BUILD_TESTS=ON \
+            -DUVW_AVATAR_ASSET_BUILD_TESTS=ON \
+            -DUVW_AVATAR_RUNTIME_BUILD_TESTS=ON \
+            -DUVW_AVATAR_IMPORT_BUILD_TESTS=ON
+
+      - name: Build all avatar modules and tests
+        run: cmake --build build --parallel 2
+
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
