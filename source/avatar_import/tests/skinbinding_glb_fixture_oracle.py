@@ -101,6 +101,9 @@ def make_glb():
 
     positions = [(0.13, -0.27, 0.41), (1.17, 0.23, -0.19), (-0.31, 0.89, 0.57)]
     pos_accessor = add_accessor(struct.pack("<9f", *(v for p in positions for v in p)), 5126, 3, "VEC3")
+    # glTF requires min/max on POSITION attribute accessors.
+    accessors[pos_accessor]["min"] = [min(p[k] for p in positions) for k in range(3)]
+    accessors[pos_accessor]["max"] = [max(p[k] for p in positions) for k in range(3)]
     joint_accessor = add_accessor(bytes([0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0]), 5121, 3, "VEC4")
     weights = [(0.35, 0.65, 0, 0), (0.20, 0.80, 0, 0), (0.75, 0.25, 0, 0)]
     weight_accessor = add_accessor(struct.pack("<12f", *(v for p in weights for v in p)), 5126, 3, "VEC4")
@@ -230,7 +233,10 @@ def run_oracle():
         for r in range(4):
             close_vec(palette[r], identity[r], 2e-5)
 
-    pos = read_accessor(doc, binary, doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"])
+    position_accessor_index = doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+    position_accessor = doc["accessors"][position_accessor_index]
+    assert "min" in position_accessor and "max" in position_accessor
+    pos = read_accessor(doc, binary, position_accessor_index)
     joints = read_accessor(doc, binary, doc["meshes"][0]["primitives"][0]["attributes"]["JOINTS_0"])
     weights = read_accessor(doc, binary, doc["meshes"][0]["primitives"][0]["attributes"]["WEIGHTS_0"])
     # Animate JointRoot; HelperTransform remains an ordinary non-joint node.
