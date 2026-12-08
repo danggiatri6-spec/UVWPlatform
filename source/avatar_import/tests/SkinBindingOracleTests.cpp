@@ -2,10 +2,12 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 using Catch::Matchers::WithinAbs;
@@ -122,10 +124,19 @@ struct Fixture {
     };
 
     std::array<Influence, 3> vertices{{
-        {{{0u, 1u}}, {{0.35, 0.65}}},
-        {{{1u, 0u}}, {{0.20, 0.80}}},
-        {{{0u, 1u}}, {{0.75, 0.25}}}
+        Influence{{0u, 1u}, {0.35, 0.65}},
+        Influence{{1u, 0u}, {0.20, 0.80}},
+        Influence{{0u, 1u}, {0.75, 0.25}}
     }};
+
+    std::array<Mat4, 2> sourceOrderedJointGlobals(const std::vector<Mat4>& nodeGlobals) const {
+        // Internal deform-joint records are stored [Node 1, Node 3].
+        const std::array<Mat4, 2> internalJointGlobals{nodeGlobals[1], nodeGlobals[3]};
+        return {
+            internalJointGlobals[sourceOrdinalToInternal[0]],
+            internalJointGlobals[sourceOrdinalToInternal[1]]
+        };
+    }
     std::array<Vec3, 3> positions{{
         Vec3(0.13, -0.27, 0.41),
         Vec3(1.17, 0.23, -0.19),
@@ -141,9 +152,10 @@ TEST_CASE("SkinBinding CPU oracle: non-identity reference Mesh Node has identity
     const auto& g = fixture.bindGlobals;
     const Mat4 inverseMesh = glm::inverse(g[4]);
 
+    const auto sourceOrderedJoints = fixture.sourceOrderedJointGlobals(g);
     for (std::size_t ordinal = 0; ordinal < fixture.sourceJointNodes.size(); ++ordinal) {
         const Mat4 localPalette =
-            inverseMesh * g[fixture.sourceJointNodes[ordinal]] *
+            inverseMesh * sourceOrderedJoints[ordinal] *
             fixture.inverseBindBySourceOrdinal[ordinal];
         requireIdentity(localPalette);
     }
@@ -151,7 +163,7 @@ TEST_CASE("SkinBinding CPU oracle: non-identity reference Mesh Node has identity
     for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
         const Vec3 actual = skinWithMeshLocalPalette(
             fixture.positions[vertex], fixture.vertices[vertex],
-            {g[fixture.sourceJointNodes[0]], g[fixture.sourceJointNodes[1]]},
+            sourceOrderedJoints,
             fixture.inverseBindBySourceOrdinal, g[4]);
         requireVecNear(actual, Vec3(g[4] * Vec4(fixture.positions[vertex], 1.0)));
     }
@@ -166,10 +178,7 @@ TEST_CASE("SkinBinding CPU oracle: shared Skin on distinct Mesh Nodes cancels ea
     animatedNodes[1].local =
         trs(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), 0.43, Vec3(1.0));
     const auto animatedGlobals = evaluateGlobals(animatedNodes);
-    const std::array<Mat4, 2> jointGlobals{
-        animatedGlobals[fixture.sourceJointNodes[0]],
-        animatedGlobals[fixture.sourceJointNodes[1]]
-    };
+    const auto jointGlobals = fixture.sourceOrderedJointGlobals(animatedGlobals);
 
     bool observedDifferentLocalPalettes = false;
     for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
@@ -207,6 +216,9 @@ TEST_CASE("SkinBinding CPU oracle: shared Skin on distinct Mesh Nodes cancels ea
 TEST_CASE("SkinBinding CPU oracle: source Skin ordinals map explicitly to internal joint records",
           "[skinbinding][oracle][sb03]") {
     const Fixture fixture;
+    const auto sourceOrdered = fixture.sourceOrderedJointGlobals(fixture.bindGlobals);
+    requireVecNear(Vec3(sourceOrdered[0][3]), Vec3(fixture.bindGlobals[3][3]));
+    requireVecNear(Vec3(sourceOrdered[1][3]), Vec3(fixture.bindGlobals[1][3]));
     REQUIRE(fixture.sourceJointNodes[0] == 3u);
     REQUIRE(fixture.sourceJointNodes[1] == 1u);
     REQUIRE(fixture.sourceOrdinalToInternal[0] == 1u);
