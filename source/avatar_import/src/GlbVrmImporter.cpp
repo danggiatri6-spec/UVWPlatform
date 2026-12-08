@@ -261,9 +261,12 @@ std::optional<AccessorSlice> resolveAccessor(
     const auto& bv = viewArr[viewIdx];
     if (!bv.isObject()) return std::nullopt;
 
-    // GLB currently exposes one embedded buffer. Reject references to other buffers.
-    if (const auto* bufferNode = bv.get("buffer")) {
-        if (!bufferNode->isNumber() || bufferNode->asNumber(-1.0) != 0.0) return std::nullopt;
+    // A bufferView must explicitly identify its buffer. This importer supports
+    // only the embedded GLB buffer at index 0; never infer a missing reference.
+    const auto* bufferNode = bv.get("buffer");
+    if (!bufferNode || !bufferNode->isNumber() ||
+        bufferNode->asNumber(-1.0) != 0.0) {
+        return std::nullopt;
     }
 
     const auto readNonNegativeSize = [](const JsonNode* node, std::size_t defaultValue,
