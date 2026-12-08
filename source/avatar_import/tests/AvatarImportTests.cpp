@@ -19,6 +19,7 @@
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/RuntimeMorphState.hpp"
+#include "SkinBindingFixture.hpp"
 
 using Catch::Matchers::WithinAbs;
 using namespace uvw::avatar;
@@ -765,4 +766,86 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     const auto permittedWhitespace = importer.importFromBytes(makeGlb(permittedWhitespaceJson));
     REQUIRE(permittedWhitespace.success);
     REQUIRE(permittedWhitespace.asset != nullptr);
+}
+
+TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preserves world-space output",
+          "[skinbinding][fixture][oracle]") {
+    using namespace uvw::import::test;
+
+    const SkinBindingFixture fixture = buildSkinBindingFixture();
+    REQUIRE(fixture.glb.size() > fixture.binChunkDataOffset);
+    REQUIRE(fixture.glb[0] == 0x67);
+    REQUIRE(fixture.glb[1] == 0x6c);
+    REQUIRE(fixture.glb[2] == 0x54);
+    REQUIRE(fixture.glb[3] == 0x46);
+    REQUIRE(fixture.glb[4] == 2);
+    REQUIRE(fixture.glb.size() == fixture.binChunkDataOffset +
+        static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 8]) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 7]) << 8u) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 6]) << 16u) +
+        (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 5]) << 24u));
+
+    // Source skin order [node 3, node 1] intentionally differs from the
+    // internal deform-skeleton order [node 1, node 3].
+    REQUIRE(fixture.skinJointSourceNodes[0] == 3);
+    REQUIRE(fixture.skinJointSourceNodes[1] == 1);
+    REQUIRE(fixture.sourceOrdinalToInternalJoint[0] == 1);
+    REQUIRE(fixture.sourceOrdinalToInternalJoint[1] == 0);
+
+    const auto expectMatrixNear = [](const glm::dmat4& actual,
+                                     const glm::dmat4& expected,
+                                     double epsilon = 2e-5) {
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) {
+                REQUIRE(std::abs(actual[column][row] - expected[column][row]) <= epsilon);
+            }
+        }
+    };
+    const auto expectPositionNear = [](const glm::dvec3& actual,
+                                       const glm::dvec3& expected,
+                                       double epsilon = 3e-5) {
+        REQUIRE(std::abs(actual.x - expected.x) <= epsilon);
+        REQUIRE(std::abs(actual.y - expected.y) <= epsilon);
+        REQUIRE(std::abs(actual.z - expected.z) <= epsilon);
+    };
+
+    // The matrices are read back from the serialized GLB BIN chunk rather
+    // than reused from the fixture builder's in-memory values.
+    for (std::size_t sourceOrdinal = 0; sourceOrdinal < 2; ++sourceOrdinal) {
+        const glm::dmat4 decoded = readSerializedInverseBindMatrix(fixture, sourceOrdinal);
+        const glm::dmat4 expected =
+            glm::inverse(fixture.jointGlobals[sourceOrdinal]) * fixture.meshGlobals[0];
+        expectMatrixNear(decoded, expected);
+    }
+
+    const std::array<std::array<double, 2>, 3> vertexWeights = {{
+        {{0.25, 0.75}},
+        {{0.60, 0.40}},
+        {{0.65, 0.35}}
+    }};
+
+    for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
+        const glm::dvec3 worldOracle =
+            evaluateWorldSpaceLbs(fixture, fixture.positions[vertex], vertexWeights[vertex]);
+
+        // Reference-node bind pose: each joint palette collapses to the
+        // reference Mesh Node global transform.
+        expectPositionNear(worldOracle,
+            glm::dvec3(fixture.meshGlobals[0] * glm::dvec4(fixture.positions[vertex], 1.0)));
+
+        // Mesh-local palette followed by the Mesh Node transform must produce
+        // the same world result for both nodes sharing the Skin.
+        const glm::dvec3 referenceNodeResult =
+            evaluateMeshLocalThenWorldLbs(fixture, 0, fixture.positions[vertex], vertexWeights[vertex]);
+        const glm::dvec3 reusedNodeResult =
+            evaluateMeshLocalThenWorldLbs(fixture, 1, fixture.positions[vertex], vertexWeights[vertex]);
+        expectPositionNear(referenceNodeResult, worldOracle);
+        expectPositionNear(reusedNodeResult, worldOracle);
+    }
+
+    // The ordinary HelperTransform is part of node 3's global transform.
+    const glm::dmat4 withoutHelper =
+        fixture.jointGlobals[1] *
+        trs({0.0, 0.0, 1.0}, 0.0, {0.0, 0.0, 1.0}, {1.0, 1.0, 1.0});
+    REQUIRE(std::abs(fixture.jointGlobals[0][3][1] - withoutHelper[3][1]) > 0.1);
 }
