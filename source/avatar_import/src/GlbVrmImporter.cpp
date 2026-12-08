@@ -645,6 +645,21 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
             if (!prims || !prims->isArray()) continue;
             for (const auto& prim : std::get<JsonArray>(prims->data)) {
                 const auto* attrs = prim.get("attributes");
+                if (attrs && attrs->isObject()) {
+                    for (const auto& [semantic, accessor] : std::get<JsonObject>(attrs->data)) {
+                        (void)accessor;
+                        const bool knownBaseSemantic =
+                            semantic == "POSITION" || semantic == "NORMAL" || semantic == "TEXCOORD_0" ||
+                            semantic == "JOINTS_0" || semantic == "WEIGHTS_0";
+                        const bool numberedSkinSemantic =
+                            semantic.rfind("JOINTS_", 0) == 0 || semantic.rfind("WEIGHTS_", 0) == 0;
+                        if (!knownBaseSemantic && !numberedSkinSemantic) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-ATTR-UNSUPPORTED",
+                                "Vertex attribute '" + semantic + "' is not supported by this importer; refusing to drop it silently."});
+                            return fail;
+                        }
+                    }
+                }
                 if (!attrs || !attrs->isObject() || !attrs->get("POSITION")) {
                     fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-POS-00",
                         "A mesh primitive must provide a POSITION accessor."});
