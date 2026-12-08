@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <uvw/overte/OverteEntityTreeAdapter.hpp>
 #include <uvw/overte/OverteEntityTreeProjectionPlanner.hpp>
 
 namespace uvw::overte {
