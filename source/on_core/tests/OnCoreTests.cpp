@@ -55,6 +55,14 @@ TEST_CASE("Logger applies level filter and invokes configured sink") {
     logger.write(on::core::LogLevel::Warning,"test","visible");
     REQUIRE(records.size()==1); REQUIRE(records.front().category=="test");
     REQUIRE(records.front().message=="visible");
+
+    logger.setMinimumLevel(on::core::LogLevel::Trace);
+    logger.write(on::core::LogLevel::Off,"test","must not be emitted");
+    REQUIRE(records.size()==1);
+    logger.setMinimumLevel(on::core::LogLevel::Off);
+    logger.write(on::core::LogLevel::Critical,"test","disabled");
+    REQUIRE(records.size()==1);
+
     logger.setMinimumLevel(previous); logger.setSink({});
 }
 TEST_CASE("GLM mapping uses explicit quaternion component order") {
