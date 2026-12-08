@@ -157,6 +157,18 @@ The JSON helper's `asInt()` previously cast arbitrary numeric values to `int64_t
 
 **Status:** Source change is present; add focused malformed-index tests and execute the suite.
 
+
+### F-14 — Canonical rig count and facial-joint scope remain unresolved
+**Severity: Critical for UAS specification freeze**
+
+The uploaded project document specifies 65 core joints (paragraph 1149) and 32+ facial skeletal joints (paragraph 1150). The current generated registry on main contains 64 definitions: 22 Core and 42 Extended. Its facial auxiliary set currently contains LeftEye, RightEye, Jaw and Tongue (four entries); ARKit 52 is a separate expression-channel set, not a substitute for facial skeletal joints.
+
+PR #20 records the 65-core versus current-registry conflict as a proposed decision record, but it remains Draft / not approved.
+
+**Impact:** The Canonical Rig and facial-joint contract are not frozen against the uploaded project document. This can affect importer mapping, asset validation, retargeting and future avatar compatibility.
+
+**Required action:** Obtain an explicit architecture-owner decision: either revise the source requirement and approve the 22 Core + Extended design, or provide the complete 65-core joint ID/name/parent specification and reconcile it with stable existing BoneIDs. Do not renumber existing IDs or claim the 65-core gate is met by counting Extended joints.
+
 ## 4. PR #29 design review
 
 PR #29 is directionally sound and correctly separates:
@@ -189,14 +201,15 @@ The predecessor PRs #28 and #30 should not be merged independently while #31 is 
 ## 6. Recommended development sequence
 
 1. **Audit fixes (current):** keep PR #31 Draft; fix incorrect tests and stop silent skin influence fallback. These edits are already present on the integration branch but unverified.
-2. **M0 architecture approval:** review PR #29 and decide the four items in section 4.
-3. **M1 asset model:** implement SceneNodeData / MeshInstanceData, validation and isolated asset-model tests.
-4. **M2 runtime state:** add per-instance Morph state and immutable frame snapshot representation.
-5. **M3 importer:** preserve node hierarchy, matrix/TRS transforms, Node > Mesh > zero weights, and explicit skin association.
-6. **Importer hardening:** reject or support additional influence sets, validate buffer references and all typed data, complete Morph vector validation.
-7. **Validator hardening:** review PR #33 and execute its non-finite vector tests.
-8. **Real asset acceptance:** test real generic glTF and VRM assets; keep SL Bento as a separate required adapter/gate.
-9. **Only then** proceed to MakeHuman target conversion or Canonical Body selection.
+2. **Specification freeze:** resolve F-14 and PR #20 before claiming Canonical Rig compliance.
+3. **M0 architecture approval:** review PR #29 and decide the four items in section 4.
+4. **M1 asset model:** implement SceneNodeData / MeshInstanceData, validation and isolated asset-model tests.
+5. **M2 runtime state:** add per-instance Morph state and immutable frame snapshot representation.
+6. **M3 importer:** preserve node hierarchy, matrix/TRS transforms, Node > Mesh > zero weights, and explicit skin association.
+7. **Importer hardening:** reject or support additional influence sets, validate buffer references and all typed data, complete Morph vector validation.
+8. **Validator hardening:** review PR #33 and execute its non-finite vector tests.
+9. **Real asset acceptance:** test real generic glTF and VRM assets; keep SL Bento as a separate required adapter/gate.
+10. **Only then** proceed to MakeHuman target conversion or Canonical Body selection.
 
 ## 7. Verification boundary
 
