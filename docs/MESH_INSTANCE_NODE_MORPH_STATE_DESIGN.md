@@ -211,3 +211,83 @@ Do not remove the explicit Node-weight rejection in the importer until:
 - per-instance Morph state is isolated in AvatarInstance;
 - validation and regression tests above are implemented;
 - at least one real asset contains two Nodes referencing the same Mesh with different Morph weights and is imported and inspected successfully.
+
+## 12. M0 review addendum (2026-12-08)
+
+This addendum records conformance and integration findings before M1 implementation. The proposal remains **PROPOSED — NOT APPROVED**.
+
+### 12.1 Align with the Phase 1 source contract
+
+The project development document §19.2.1 defines AvatarAsset with skeleton, meshes, skin bindings, morphs, expressions, animations and materials, while AvatarInstance owns mutable pose and morph weights. The current repository's AvatarAsset currently contains meshes, materials, skinning, morphTargets, expressions and appearance; it does not yet contain scene-node or mesh-instance records.
+
+M1 must be additive and must preserve the existing AvatarAsset / AvatarInstance ownership boundary. Do not move geometry deltas or per-instance mutable values into shared resources. Do not create animation, scene, or renderer placeholder modules merely to reserve names.
+
+### 12.2 Separate source indices from internal record indices
+
+The initial draft uses sourceNodeIndex and nodeIndex without fully distinguishing their domains. M1 must use explicit names and types:
+
+- sourceNodeIndex: original index in glTF nodes[], retained for diagnostics and traceability.
+- nodeRecordIndex: dense index into the internal SceneNodeData array.
+- parentNodeRecordIndex: optional dense internal parent reference; never store a source index in a field documented as an internal array index.
+- Preserve source scene membership and selected-scene/root information separately; do not infer active scene membership from node names or array order.
+
+Validation must prove that every internal parent reference is in range, each source node is represented at most once per imported scene graph, every child has at most one parent, and the graph is acyclic. If multiple glTF scenes are supported, define whether the asset stores all scenes or only the selected default scene before implementing the builder.
+
+### 12.3 Use collision-free mesh-instance identity
+
+The draft's uint32 instanceId is described as derived from source node index and primitive ordinal, but no collision-free encoding or range limit is defined.
+
+Prefer a strongly typed asset-local ID assigned deterministically during a validated traversal, while retaining (sourceNodeIndex, primitiveIndex) as the stable source key. If a packed integer is chosen, its bit allocation and maximum supported values must be explicit and tested. Display names are never identity. The ID is asset-local and must not be confused with AvatarInstanceId.
+
+### 12.4 Correct the matrix-transform test against glTF conformance
+
+The initial draft proposes a test matrix that cannot be losslessly represented as TRS. That is not a valid glTF Node matrix: the glTF 2.0 specification requires node.matrix to be decomposable to TRS and explicitly disallows shear/perspective transforms.
+
+M1 should retain a validated local transform representation consistent with the project convention T * R * S, +Y Up, +Z Forward, meters and GLM column-major matrices. It may preserve the original 16 matrix values for diagnostics/round-trip provenance, but it must reject a non-TRS matrix as invalid input rather than treating it as a supported glTF case.
+
+Replace the invalid-matrix test with:
+- valid matrix-to-TRS decomposition and recomposition within a declared tolerance;
+- rejection of a matrix containing shear or perspective;
+- rejection of a Node that supplies matrix together with any TRS property;
+- finite-value, quaternion-normalization and zero-scale policy tests.
+
+Reference: Khronos glTF 2.0 §3.5.3, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+
+### 12.5 Skin association and joint hierarchy must be explicit
+
+A MeshInstanceData must resolve the skin declared by its source Node, not merely record an optional source index. The asset model must preserve the selected SkinBinding and the mapping from source skin-joint ordinals to internal JointIndex values.
+
+The skeleton builder must account for non-joint transform nodes between joint nodes. For a joint whose nearest joint ancestor is separated by ordinary transform nodes, the resulting local joint transform must include the complete intervening transform chain in the correct parent space. It must not silently discard those transforms.
+
+M1/M2 may model these relationships without implementing the importer. M3 must either:
+- correctly import the node-selected skin, its joint list, skeleton root and inverse-bind matrices; or
+- reject unsupported skin configurations with explicit diagnostics.
+
+Never silently use skins[0], skip invalid joint nodes, or publish a partial skeleton after an unresolved parent chain. Validate skin references, joint-node existence, duplicate joints, common-root/scene constraints, inverse-bind accessor count and matrix finiteness.
+
+### 12.6 Node Morph weights are mesh-instance state
+
+The glTF Node weights array applies to the instantiated Morph targets of the Node's referenced Mesh. Validate its count against the source Mesh target count, then apply the ordered values to each primitive's corresponding target ordinal. Validate that the primitives of a Mesh have compatible target counts and order before publishing any instance records.
+
+Precedence remains:
+1. Node weights, if present;
+2. otherwise Mesh weights, if present;
+3. otherwise zero for each target.
+
+All values must be finite and representable as float; do not clamp valid finite glTF values to [0, 1]. The existing per-primitive MorphTargetData::defaultWeight can remain a shared Mesh-level default only when it is identical for all instances. Node overrides must live only in MeshInstanceData::defaultMorphWeights and then in per-AvatarInstance runtime state.
+
+### 12.7 Revised M1 acceptance boundary
+
+M1 is limited to additive data types, builder APIs, validator rules and tests. It must not modify GlbVrmImporter or remove GLB-MORPH-09.
+
+M1 is reviewable only when the following are specified and tested:
+- source node index versus dense internal record index;
+- scene/root membership policy;
+- collision-free asset-local MeshInstance identity;
+- parent-before-child hierarchy and cycle/duplicate-parent rejection;
+- valid TRS and valid glTF matrix handling;
+- MeshInstance-to-MeshData and MeshInstance-to-SkinBinding references;
+- primitive target ordering and Node/Mesh/zero default precedence;
+- immutable AvatarAsset defaults versus isolated AvatarInstance mutable state.
+
+M2 remains blocked until the M1 model is approved. M3 remains blocked until M1 and M2 pass their tests. The importer must continue rejecting Node weights until M1-M3 are implemented and the real-asset acceptance gate in §11 is met.
