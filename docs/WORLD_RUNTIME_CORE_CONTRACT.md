@@ -66,4 +66,6 @@ These decisions require the playable vertical slice and Overte host integration 
 
 ## Acceptance boundary
 
-The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.\n\nPassing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.
+
+Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
