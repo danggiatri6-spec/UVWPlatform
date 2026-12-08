@@ -270,11 +270,11 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     auto multipleSkinsGlb = glb;
     std::string multipleSkinsJson(
         reinterpret_cast<const char*>(multipleSkinsGlb.data() + 20), json.size());
-    const std::string singleSkin = "\\"skins\\": [{\\"joints\\": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]";
+    const std::string singleSkin = R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}])";
     const auto singleSkinPos = multipleSkinsJson.find(singleSkin);
     REQUIRE(singleSkinPos != std::string::npos);
     multipleSkinsJson.replace(singleSkinPos, singleSkin.size(),
-        "\\"skins\\": [{\\"joints\\": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {\\"joints\\": [0,1,2]}]");
+        R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {"joints": [0,1,2]}])");
     std::memcpy(multipleSkinsGlb.data() + 20, multipleSkinsJson.data(), multipleSkinsJson.size());
     const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
     REQUIRE_FALSE(multipleSkinsRes.success);
@@ -284,9 +284,9 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     auto inverseBindGlb = glb;
     std::string inverseBindJson(
         reinterpret_cast<const char*>(inverseBindGlb.data() + 20), json.size());
-    const auto skinJointsPos = inverseBindJson.find("\\"joints\\":");
+    const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
     REQUIRE(skinJointsPos != std::string::npos);
-    inverseBindJson.insert(skinJointsPos, "\\"inverseBindMatrices\\": 0, ");
+    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 0, )");
     std::memcpy(inverseBindGlb.data() + 20, inverseBindJson.data(), inverseBindJson.size());
     const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
     REQUIRE_FALSE(inverseBindRes.success);
@@ -296,9 +296,9 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     auto nodeSkinGlb = glb;
     std::string nodeSkinJson(
         reinterpret_cast<const char*>(nodeSkinGlb.data() + 20), json.size());
-    const auto hipsNamePos = nodeSkinJson.find("\\"name\\": \\"Hips\\"");
+    const auto hipsNamePos = nodeSkinJson.find(R"("name": "Hips")");
     REQUIRE(hipsNamePos != std::string::npos);
-    nodeSkinJson.insert(hipsNamePos + std::string("\\"name\\": \\"Hips\\"").size(), ", \\"skin\\": 0");
+    nodeSkinJson.insert(hipsNamePos + std::string(R"("name": "Hips")").size(), R"(, "skin": 0)");
     std::memcpy(nodeSkinGlb.data() + 20, nodeSkinJson.data(), nodeSkinJson.size());
     const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
     REQUIRE_FALSE(nodeSkinRes.success);
@@ -308,11 +308,11 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     auto intermediaryNodeGlb = glb;
     std::string intermediaryJson(
         reinterpret_cast<const char*>(intermediaryNodeGlb.data() + 20), json.size());
-    const std::string lastJointNode = "{\\"name\\": \\"RightFoot\\", \\"translation\\": [0, -0.45, 0]}";
+    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
     const auto lastJointPos = intermediaryJson.find(lastJointNode);
     REQUIRE(lastJointPos != std::string::npos);
     intermediaryJson.replace(lastJointPos, lastJointNode.size(),
-        lastJointNode + ", {\\"name\\": \\"HelperNode\\", \\"children\\": [0]}");
+        lastJointNode + R"(, {"name": "HelperNode", "children": [0]})");
     std::memcpy(intermediaryNodeGlb.data() + 20, intermediaryJson.data(), intermediaryJson.size());
     const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
     REQUIRE_FALSE(intermediaryNodeRes.success);
