@@ -6,6 +6,7 @@ option(UVW_WORLD_CORE_BUILD_TESTS "Build uvw_world_core unit tests" ON)
 find_package(glm CONFIG REQUIRED)
 
 add_library(uvw_world_core STATIC
+    src/WorldEntityStore.cpp
     src/WorldPosition.cpp
     src/WorldTransform.cpp
 )
