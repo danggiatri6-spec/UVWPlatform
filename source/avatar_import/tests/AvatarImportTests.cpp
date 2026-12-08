@@ -871,6 +871,10 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
         expectMatrixNear(decoded, expected);
     }
 
+    double maximumWorldSpaceError = 0.0;
+    double sumSquaredWorldSpaceError = 0.0;
+    std::size_t worldSpaceComparisonCount = 0;
+
     for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
         // Decode POSITION, JOINTS_0, and WEIGHTS_0 from the actual GLB BIN
         // chunk. Convert influence slots to Skin source-joint ordinal weights.
@@ -906,7 +910,18 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
                                            oracleMeshReuse, serializedPosition, sourceOrdinalWeights);
         expectPositionNear(referenceNodeResult, worldOracle);
         expectPositionNear(reusedNodeResult, worldOracle);
+        const double referenceError = glm::length(referenceNodeResult - worldOracle);
+        const double reuseError = glm::length(reusedNodeResult - worldOracle);
+        maximumWorldSpaceError = std::max({maximumWorldSpaceError, referenceError, reuseError});
+        sumSquaredWorldSpaceError += referenceError * referenceError + reuseError * reuseError;
+        worldSpaceComparisonCount += 2;
     }
+    const double rmsWorldSpaceError =
+        std::sqrt(sumSquaredWorldSpaceError / static_cast<double>(worldSpaceComparisonCount));
+    INFO("SkinBinding world-space comparison max error = " << maximumWorldSpaceError
+         << ", RMS error = " << rmsWorldSpaceError);
+    REQUIRE(maximumWorldSpaceError <= 3e-5);
+    REQUIRE(rmsWorldSpaceError <= 2e-5);
 
     // The ordinary HelperTransform is part of node 3's global transform.
     const glm::dmat4 withoutHelper = oracleJointRoot * oracleJointTip;
