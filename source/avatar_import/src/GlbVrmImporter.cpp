@@ -246,7 +246,8 @@ std::optional<AccessorSlice> resolveAccessor(
         countValue <= 0.0 || std::floor(countValue) != countValue ||
         componentTypeValue < 0.0 || std::floor(componentTypeValue) != componentTypeValue ||
         viewIndexValue >= static_cast<double>(viewArr.size()) ||
-        countValue > static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+        countValue >= static_cast<double>(std::numeric_limits<std::size_t>::max()) ||
+        componentTypeValue > 65535.0) {
         return std::nullopt;
     }
 
@@ -269,7 +270,7 @@ std::optional<AccessorSlice> resolveAccessor(
         if (!node->isNumber()) return false;
         const double value = node->asNumber(-1.0);
         if (!std::isfinite(value) || value < 0.0 || std::floor(value) != value ||
-            value > static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+            value >= static_cast<double>(std::numeric_limits<std::size_t>::max())) {
             return false;
         }
         out = static_cast<std::size_t>(value);
