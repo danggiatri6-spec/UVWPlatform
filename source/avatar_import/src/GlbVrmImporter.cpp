@@ -91,7 +91,10 @@ public:
 
 private:
     void skipWs() noexcept {
-        while (_pos < _src.size() && std::isspace(static_cast<unsigned char>(_src[_pos]))) {
+        // RFC 8259 permits exactly SP, HT, LF, and CR as JSON whitespace.
+        while (_pos < _src.size()) {
+            const char c = _src[_pos];
+            if (c != ' ' && c != '\\t' && c != '\\n' && c != '\\r') break;
             ++_pos;
         }
     }
