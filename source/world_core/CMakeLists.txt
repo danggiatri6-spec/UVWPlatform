@@ -6,6 +6,10 @@ option(UVW_WORLD_CORE_BUILD_HEADLESS "Build the standalone headless world runtim
 
 find_package(glm CONFIG REQUIRED)
 
+if(UVW_WORLD_CORE_BUILD_TESTS)
+    enable_testing()
+endif()
+
 add_library(uvw_world_core STATIC
     src/WorldEntityStore.cpp
     src/WorldRuntime.cpp
@@ -48,7 +52,6 @@ if(UVW_WORLD_CORE_BUILD_HEADLESS)
 endif()
 
 if(UVW_WORLD_CORE_BUILD_TESTS)
-    enable_testing()
     find_package(Catch2 CONFIG REQUIRED)
     add_executable(uvw_world_core_tests tests/WorldCoreTests.cpp)
     target_link_libraries(uvw_world_core_tests PRIVATE uvw::world_core Catch2::Catch2WithMain)
