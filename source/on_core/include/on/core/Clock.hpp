@@ -10,7 +10,8 @@ class Stopwatch final {
 public:
     Stopwatch() noexcept;
     void reset() noexcept;
-    [[nodiscard]] Duration elapsed() const noexcept;
+    // May throw if the represented nanosecond difference overflows int64.
+    [[nodiscard]] Duration elapsed() const;
 private:
     TimePoint startedAt_{};
 };

@@ -7,5 +7,5 @@ TimePoint Clock::now() noexcept {
 }
 Stopwatch::Stopwatch() noexcept : startedAt_(Clock::now()) {}
 void Stopwatch::reset() noexcept { startedAt_=Clock::now(); }
-Duration Stopwatch::elapsed() const noexcept { return Clock::now()-startedAt_; }
+Duration Stopwatch::elapsed() const { return Clock::now()-startedAt_; }
 } // namespace on::core

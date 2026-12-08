@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 project(on_core VERSION 0.1.0 LANGUAGES CXX)
 
-option(ON_CORE_BUILD_TESTS "Build on_core unit tests" ON)
+if(PROJECT_IS_TOP_LEVEL)
+    set(_ON_CORE_BUILD_TESTS_DEFAULT ON)
+else()
+    set(_ON_CORE_BUILD_TESTS_DEFAULT OFF)
+endif()
+option(ON_CORE_BUILD_TESTS "Build on_core unit tests" ${_ON_CORE_BUILD_TESTS_DEFAULT})
+
 find_package(glm CONFIG REQUIRED)
 
 add_library(on_core STATIC
@@ -29,8 +35,9 @@ endif()
 if(ON_CORE_BUILD_TESTS)
     enable_testing()
     find_package(Catch2 CONFIG REQUIRED)
+    find_package(Threads REQUIRED)
     add_executable(on_core_tests tests/OnCoreTests.cpp)
-    target_link_libraries(on_core_tests PRIVATE on::core Catch2::Catch2WithMain)
+    target_link_libraries(on_core_tests PRIVATE on::core Catch2::Catch2WithMain Threads::Threads)
     target_compile_features(on_core_tests PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(on_core_tests PRIVATE /W4 /permissive-)

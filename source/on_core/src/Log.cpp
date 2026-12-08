@@ -11,19 +11,19 @@ namespace {
         std::clog<<' '<<record.message;
         if(record.source.line()!=0)
             std::clog<<" ("<<record.source.file_name()<<':'<<record.source.line()<<')';
-        std::clog<<'\n';
+        std::clog<<'\\n';
     };
 }
 }
-Logger& Logger::instance() noexcept { static Logger logger; return logger; }
+Logger& Logger::instance() { static Logger logger; return logger; }
 Logger::Logger() : sink_(makeDefaultSink()) {}
 void Logger::setSink(Sink sink) {
     if(!sink) sink=makeDefaultSink();
     std::lock_guard lock{mutex_};
     sink_=std::move(sink);
 }
-void Logger::setMinimumLevel(LogLevel level) noexcept { std::lock_guard lock{mutex_}; minimumLevel_=level; }
-LogLevel Logger::minimumLevel() const noexcept { std::lock_guard lock{mutex_}; return minimumLevel_; }
+void Logger::setMinimumLevel(LogLevel level) { std::lock_guard lock{mutex_}; minimumLevel_=level; }
+LogLevel Logger::minimumLevel() const { std::lock_guard lock{mutex_}; return minimumLevel_; }
 void Logger::write(LogLevel level,std::string_view category,std::string_view message,std::source_location source) {
     Sink sink;
     {

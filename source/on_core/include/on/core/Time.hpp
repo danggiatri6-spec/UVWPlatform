@@ -27,6 +27,8 @@ public:
     explicit constexpr Duration(Rep ns) noexcept : nanoseconds_(ns) {}
     [[nodiscard]] static constexpr Duration zero() noexcept { return {}; }
     [[nodiscard]] static constexpr Duration fromNanoseconds(Rep value) noexcept { return Duration{value}; }
+    /// Converts seconds to integer nanoseconds, truncating fractional nanoseconds toward zero.
+    /// Throws invalid_argument for non-finite input and out_of_range outside the int64 nanosecond range.
     [[nodiscard]] static Duration fromSeconds(double value) {
         if(!std::isfinite(value)) throw std::invalid_argument("Duration seconds must be finite");
         const long double scaled=static_cast<long double>(value)*1'000'000'000.0L;

@@ -16,11 +16,13 @@ struct LogRecord final {
 };
 class Logger final {
 public:
+    // A configured Sink may be invoked concurrently by multiple writer threads.
+    // Sink implementations must synchronize any shared state they access.
     using Sink=std::function<void(const LogRecord&)>;
-    [[nodiscard]] static Logger& instance() noexcept;
+    [[nodiscard]] static Logger& instance();
     void setSink(Sink sink);
-    void setMinimumLevel(LogLevel level) noexcept;
-    [[nodiscard]] LogLevel minimumLevel() const noexcept;
+    void setMinimumLevel(LogLevel level);
+    [[nodiscard]] LogLevel minimumLevel() const;
     void write(LogLevel level,std::string_view category,std::string_view message,
                std::source_location source=std::source_location::current());
 private:
