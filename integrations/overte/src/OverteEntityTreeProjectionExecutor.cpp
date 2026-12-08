@@ -33,7 +33,7 @@ bool validDescriptor(const OverteEntityDescriptor& descriptor) noexcept {
 } // namespace
 
 OverteProjectionApplyResult applyOverteEntityTreeProjection(
-    OverteEntityTreeAdapter& adapter,
+    OverteEntityTreeWriter& adapter,
     const OverteEntityTreeProjectionPlan& plan,
     OverteEntityTreeProjectionState& state) {
     OverteProjectionApplyResult result;
