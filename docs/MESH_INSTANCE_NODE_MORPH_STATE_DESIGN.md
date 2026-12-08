@@ -457,3 +457,113 @@ For positions use the palette in Mesh-local space and apply the Mesh Node global
 - CanonicalReferencePose changes do not mutate BindPose or SkinBindingData.
 
 This is a design boundary only. No source code or runtime behavior was changed by this addendum.
+
+
+### 12.11 SkinBinding mathematical acceptance test specification (review proposal; not approved)
+
+This section turns the transform contract in §12.8–§12.10 into a deterministic numerical test plan. It is a test specification only: it does not add implementation, change importer acceptance, or authorize M1.
+
+#### 12.11.1 Reference arithmetic and tolerances
+
+The independent CPU oracle and production path must use the same declared convention: column vectors, column-major matrix storage, right-handed coordinates, +Y up, +Z forward, meters, and local composition T * R * S. Hierarchy globals are evaluated parent-first as G_child = G_parent * L_child.
+
+Use these acceptance thresholds for the initial FLOAT32 implementation:
+
+| Quantity | Acceptance threshold | Purpose |
+|---|---:|---|
+| Matrix identity / recomposition | maximum absolute element error ≤ 1e-5 | Detect order, decomposition and bind-matrix errors |
+| Bind-pose vertex position | Euclidean world-space error ≤ 0.0005 m | Meet the project's 0.5 mm joint/geometry accuracy gate |
+| Runtime palette vs independent CPU oracle | Euclidean vertex-position error ≤ 1e-5 m on deterministic fixtures | Detect divergent palette/evaluation paths |
+| Normal direction | angular difference ≤ 0.1° | Detect incorrect normal-space handling |
+| Normal length after normalization | absolute length error ≤ 1e-5 | Detect normalization errors |
+
+All compared outputs must also be finite. Tests must report maximum error and the failing vertex/joint/instance, not only pass/fail. These are project acceptance tolerances, not tolerances stated by the glTF specification. If a target platform cannot meet them, any change requires a recorded precision analysis and explicit review; tests must not be weakened silently.
+
+#### 12.11.2 Deterministic transform fixtures
+
+Use small, hand-computable fixtures rather than relying only on imported production assets:
+
+**Fixture A — non-identity Mesh Node bind transform**
+
+- Mesh Node bind global: G_m_bind = T(2, 0, 0) * Rz(90°) * S(2, 1, 0.5).
+- Joint bind global: G_j_bind = T(2, 1, 0) * Rz(30°).
+- Define the source inverse bind matrix from the contract: B = inverse(G_j_bind) * G_m_bind.
+- At bind pose compute P = inverse(G_m_bind) * G_j_bind * B; assert matrix identity within 1e-5.
+- Test at least three non-collinear mesh-local vertices and assert world-space output equals G_m_bind * p_mesh within 0.0005 m.
+- Add a negative control that deliberately omits inverse(G_m_bind) or applies G_m_bind twice; the fixture must demonstrate that these incorrect paths fail.
+
+**Fixture B — one Skin reused by two Mesh Nodes**
+
+- Both Mesh Nodes reference the same immutable SkinBinding and SkeletonDefinition and share the same bind-space global transform when the inverse-bind matrices are authored.
+- At a later pose, apply different Mesh Node global transforms to the two instances while keeping the evaluated joint globals common.
+- Compute P_a[k] and P_b[k] independently using each instance's own inverse(G_meshNode).
+- Assert the palettes differ where the two Mesh Node transforms require them to differ; assert each instance's deformed world-space result matches its own CPU oracle.
+- Assert changing one instance's transform or pose state does not mutate the shared SkinBinding, SkeletonDefinition, or the other instance's state.
+- Do not construct a contradictory fixture that expects one shared inverse-bind set to produce identity bind palettes for two different Mesh Node bind spaces. The shared-Skin test must distinguish common bind space from later per-instance transforms.
+
+**Fixture C — source Skin joint order differs from internal skeleton order**
+
+- Internal deform skeleton order: [joint_A, joint_B].
+- Source skin.joints order: [joint_B, joint_A].
+- Required source-ordinal mapping: [1, 0].
+- Use asymmetric joint transforms and asymmetric per-vertex weights so swapping the mapping changes the result observably.
+- Assert JOINTS_0 ordinals resolve through the source-Skin mapping before internal JointIndex values are stored; compare final positions with the oracle.
+
+**Fixture D — non-joint intermediary node chain**
+
+- Construct root -> ordinary_parent -> ordinary_intermediary -> joint, with a non-identity translation, rotation and non-uniform scale on at least one ordinary node.
+- Evaluate the full scene-node global transform and compare it with the normalized deform-joint representation.
+- If the implementation collapses intermediary nodes, assert the collapsed local transform reproduces the full chain's joint global matrix within 1e-5.
+- If provenance or transform equivalence cannot be preserved, asset construction must fail with a diagnostic; promoting the joint to a root is not an acceptable passing result.
+
+#### 12.11.3 Influence and LBS oracle fixture
+
+Build a CPU reference evaluator independent of the runtime palette implementation:
+
+1. Resolve each source joint ordinal through the selected SkinBinding mapping.
+2. Build each mesh-instance palette as inverse(G_meshNode) * G_joint * IBM.
+3. For each vertex, accumulate all supported influence sets in the declared order: S_v = sum(weight * P_joint).
+4. Compute mesh-local deformed position p' = S_v * vec4(p, 1) and world position G_meshNode * p'.
+5. Compare the runtime output against this independently computed result.
+
+The fixture must include at least two influence sets (JOINTS_0/WEIGHTS_0 and JOINTS_1/WEIGHTS_1), at least one vertex influenced by joints from both sets, non-uniform weights, and more than one vertex. Include negative tests for out-of-range joint ordinals, mismatched JOINTS/WEIGHTS set counts, negative/non-finite weights, duplicate non-zero influence for the same joint, and invalid weight sums. Unsupported additional influence sets must be rejected explicitly rather than silently discarded.
+
+#### 12.11.4 Non-uniform-scale normal and tangent fixture
+
+Position correctness does not prove normal correctness. Add a fixture with non-uniform scale and a non-axis-aligned surface normal so that applying the position matrix directly to the normal produces a measurably different answer.
+
+For the LBS affine matrix accumulated for a vertex, let A = mat3(S_v). The reference normal is:
+
+n' = normalize(transpose(inverse(A)) * n).
+
+The reference tangent is transformed by A, projected onto the plane orthogonal to n', and normalized:
+
+t' = normalize(A * t - n' * dot(n', A * t)).
+
+The tangent handedness must be updated consistently with the orientation change; document and test the determinant/sign policy. Reject or explicitly diagnose a singular/near-singular A rather than emitting NaN/Inf. Compare normal direction within 0.1°, and verify the final tangent is orthogonal to the final normal within 1e-5.
+
+This oracle defines the initial LBS normal/tangent contract only. DQS, normal-map tangent-space conventions and renderer-specific approximations require separate tests and must not be inferred from this fixture.
+
+#### 12.11.5 BindPose and CanonicalReferencePose isolation
+
+- Preserve the existing skeleton-space BindPose tests independently from source glTF SkinBinding tests.
+- Verify CanonicalReferencePose edits do not alter BindPose, SkinBinding inverse-bind matrices, source joint-order mapping, or any AvatarAsset geometry.
+- Verify two Mesh Instances can share immutable SkinBinding data while their runtime palettes remain distinct.
+- Verify AvatarFrameState exposes immutable per-instance palette data and no consumer can mutate AvatarAsset or AvatarInstance through the snapshot.
+
+#### 12.11.6 Required test report
+
+The acceptance report must include:
+
+- fixture identifier and exact transform/weight inputs;
+- matrix convention and numeric precision used;
+- maximum matrix, vertex-position and normal-angle errors;
+- source Skin ordinal to internal JointIndex mapping;
+- mesh-instance identity for each reported palette;
+- explicit pass/fail result for each negative case;
+- compiler, build configuration and test command;
+- confirmation that no test depends on a real asset unless the asset and its license/source are identified.
+
+Passing these synthetic tests is necessary but not sufficient for production acceptance. The later importer gate still requires real glTF/GLB/VRM assets, including a real repeated-Mesh/two-Node case, and complete diagnostics. No such implementation, build, test execution or real-asset acceptance is claimed by this specification.
+
+**Status: PROPOSED — NOT APPROVED.** M1 remains blocked pending explicit architecture approval.
