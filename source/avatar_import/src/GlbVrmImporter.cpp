@@ -746,6 +746,19 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
             }
+            for (std::size_t jointPos = 0; jointPos < skinJointNodes.size(); ++jointPos) {
+                if (std::find(skinJointNodes.begin(),
+                              skinJointNodes.begin() + static_cast<std::ptrdiff_t>(jointPos),
+                              skinJointNodes[jointPos]) !=
+                    skinJointNodes.begin() + static_cast<std::ptrdiff_t>(jointPos)) {
+                    fail.diagnostics.push_back(ImportDiagnostic{
+                        DiagnosticSeverity::Error, "GLB-SKIN-14",
+                        "Skin joints array contains a duplicate node index."
+                    });
+                    return fail;
+                }
+            }
+
             // A non-joint parent contributes to the joint's global transform.
             // Until complete node-chain transforms are represented, reject this
             // hierarchy rather than silently attaching the joint to the skeleton root.
