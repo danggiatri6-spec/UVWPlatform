@@ -53,13 +53,13 @@ public:
     // Existing entities not owned by this adapter are never overwritten.
     [[nodiscard]] bool upsert(
         const OverteEntityDescriptor& descriptor,
-        std::string* errorOut = nullptr);
+        std::string* errorOut = nullptr) override;
 
     // Deletes only entities created/tracked by this adapter. Missing managed
     // entities are treated as already deleted; foreign entities are untouched.
     [[nodiscard]] bool remove(
         world::WorldEntityId id,
-        std::string* errorOut = nullptr);
+        std::string* errorOut = nullptr) override;
 
     // The managed-ID set is thread-affine too. Returns false without reading it
     // when called from a non-owner thread.
