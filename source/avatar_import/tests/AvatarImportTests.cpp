@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -359,6 +360,20 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+
+    // The accessor must fit inside its own bufferView, even when the BIN chunk
+    // contains enough trailing bytes to make the absolute read appear in range.
+    auto truncatedBufferViewGlb = glb;
+    std::string truncatedJson(
+        reinterpret_cast<const char*>(truncatedBufferViewGlb.data() + 20), json.size());
+    const std::string firstPositionViewLength = "\"byteLength\": 36";
+    const auto lengthPos = truncatedJson.find(firstPositionViewLength);
+    REQUIRE(lengthPos != std::string::npos);
+    truncatedJson.replace(lengthPos + firstPositionViewLength.size() - 2, 2, " 8");
+    std::memcpy(truncatedBufferViewGlb.data() + 20, truncatedJson.data(), truncatedJson.size());
+    const ImportResult truncatedViewRes = importer.importFromBytes(truncatedBufferViewGlb);
+    REQUIRE_FALSE(truncatedViewRes.success);
+    REQUIRE(truncatedViewRes.asset == nullptr);
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
