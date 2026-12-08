@@ -208,7 +208,7 @@ Do not begin M1 source implementation until these decisions are approved. If the
 ## 5. PR #31 disposition
 
 PR #31 remains a Draft integration candidate. It must not be merged as production importer support until:
-- F-01 through F-03, F-15 and F-16 are resolved; F-04, F-07, F-11 and F-12 are explicitly rejected or tested;
+- F-01 through F-03 and F-15 through F-16 remain unresolved; F-04, F-07 and F-11 are explicitly rejected, while F-12 still needs a regression test;
 - F-05 and F-06 fixes are built and tested;
 - F-09 validator gaps are closed;
 - the GLB parser tests run in CI;
