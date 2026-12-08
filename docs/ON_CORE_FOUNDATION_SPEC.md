@@ -27,5 +27,5 @@ Tests cover strong-ID validity, ResourceId parsing/generation, nanosecond durati
 
 ## Known limitations
 - ResourceId v4 generation uses standard-library random-device/PRNG facilities; cryptographic guarantees are not claimed.
-- The default logger writes to `std::clog`; file rotation, async queues, structured fields, and real-time-safe logging are out of scope.
-- This GitHub-only implementation workflow cannot run the repository's Windows/Linux toolchains. A local CMake build and CTest run remain required before acceptance.
+- The default logger writes to `std::clog`; file rotation, async queues, structured fields, and real-time-safe logging are out of scope. Sink callbacks execute outside the logger configuration mutex and may be invoked concurrently; custom sinks must synchronize their own shared state.
+- GitHub Actions has verified standalone Release builds and CTest on Windows/MSVC 2022, Ubuntu/GCC 12, and Ubuntu/Clang 15. A local build on the target development machine remains an additional integration check.
