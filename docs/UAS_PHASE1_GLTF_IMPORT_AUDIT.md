@@ -311,3 +311,28 @@ Regression fixtures were added for multiple skins, duplicate joint nodes, invers
 This is intentionally conservative: it narrows the accepted skinned-GLB subset and does not implement the missing SkinBinding model. It does not establish support for general skinned glTF/VRM. The baseline fixture remains a synthetic single-skin case without Node skin binding or explicit inverse bind matrices.
 
 **Verification status:** source and test files were committed and read back from GitHub. No local compilation, CTest execution, CI run, or real-asset validation is claimed.
+
+
+### 8.7 SkinBinding transform-space contract and repository model gap (2026-12-08)
+
+PR #29's proposal now contains a mathematical SkinBinding addendum based on Khronos glTF 2.0 §3.7.3:
+
+```text
+P_k(t) = inverse(G_meshNode(t)) * G_joint_k(t) * inverseBindMatrix_k
+S_v(t) = sum_k(weight[v,k] * P_k(t))
+p_world(t) = G_meshNode(t) * S_v(t) * vec4(p_mesh, 1)
+```
+
+The bind-pose invariant is `P_k(bind) = identity` within a declared numerical tolerance. Every ordinary intermediary node in the source node hierarchy must contribute to the evaluated global joint transform.
+
+The current `SkinningData` source structure stores only mesh association, CSR vertex influence offsets and internal `JointIndex` influences. It does not represent source Skin identity, ordered source joint nodes, per-skin inverse-bind matrices, mesh-node binding, or common-root/scene provenance. The existence of AvatarAsset::bindPose and deformSkeleton does not prove equivalence to glTF's per-Skin inverse-bind relationship.
+
+Important glTF conformance details recorded in the design:
+- inverseBindMatrices accessor must be FLOAT/MAT4 and its count must be **greater than or equal to** the skin joint count (the first N entries follow skin.joints order);
+- if inverseBindMatrices is omitted, glTF defines one identity matrix per joint;
+- the Skin joint list must have a valid common hierarchy root; when skin.skeleton is present, its relationship to that root and the scene must be validated;
+- JOINTS_n values are ordinals into the selected Skin's joints array and must be mapped to internal deform JointIndex values;
+- all JOINTS_n/WEIGHTS_n sets must be handled consistently; silently dropping later influence sets is not acceptable;
+- non-negative weights, unique non-zero joint influence per vertex, and glTF weight-sum requirements must be validated.
+
+This is a design/audit update only. No SkinBinding implementation, local build, CTest, CI, or real-asset validation is claimed.
