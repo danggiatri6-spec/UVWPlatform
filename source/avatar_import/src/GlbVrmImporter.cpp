@@ -889,20 +889,33 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                                 const float w = readFloatComponent(
                                     wp + static_cast<std::size_t>(k) * weightComponentBytes,
                                     wSlice->componentType, wSlice->normalized);
-                                if (w > 1e-5f && rawJ < skinJointNodes.size()) {
-                                    if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
-                                        infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
-                                        sum += w;
-                                    }
+                                if (!std::isfinite(w) || w < 0.0f) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-03",
+                                        "WEIGHTS_0 contains a non-finite or negative influence weight."});
+                                    return fail;
                                 }
+                                if (w <= 1e-5f) continue;
+                                if (rawJ >= skinJointNodes.size()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-04",
+                                        "JOINTS_0 references an index outside the selected skin's joints array."});
+                                    return fail;
+                                }
+                                const auto jt = nodeToJoint.find(skinJointNodes[rawJ]);
+                                if (jt == nodeToJoint.end()) {
+                                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-05",
+                                        "A weighted skin joint could not be resolved into the imported skeleton."});
+                                    return fail;
+                                }
+                                infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
+                                sum += w;
                             }
-                            if (count > 0 && sum > 1e-5f) {
-                                for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
-                                skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
-                            } else {
-                                const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
-                                skin.addVertexInfluences(fallback);
+                            if (count == 0 || !std::isfinite(sum) || sum <= 1e-5f) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-06",
+                                    "Each skinned vertex must have at least one valid positive joint influence."});
+                                return fail;
                             }
+                            for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
+                            skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
                         }
                         builder.addSkinning(std::move(skin));
                     }
