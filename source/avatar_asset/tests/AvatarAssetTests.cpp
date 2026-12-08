@@ -383,6 +383,16 @@ TEST_CASE("Asset validation rejects non-finite base and Morph normal/tangent vec
         REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
     }
 
+    SECTION("Base mesh vertex color") {
+        AvatarAsset asset = makeMinimalValidAvatarAsset();
+        asset.meshes[0].vertexColors = {
+            {1.0f, 1.0f, 1.0f, 1.0f},
+            {1.0f, 1.0f, 1.0f, 1.0f},
+            {1.0f, std::numeric_limits<float>::quiet_NaN(), 1.0f, 1.0f},
+        };
+        REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    }
+
     SECTION("Morph normal delta") {
         AvatarAsset asset = makeMinimalValidAvatarAsset();
         MorphTargetData morph;
