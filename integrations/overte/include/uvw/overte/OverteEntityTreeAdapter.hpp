@@ -21,10 +21,6 @@ struct OverteEntityDescriptor {
     glm::vec3 baseDimensions{1.0f};
 };
 
-// Thin server-side lifecycle adapter over the pinned Overte EntityTree API.
-// One adapter instance belongs to one Region/EntityTree and is thread-affine to
-// the thread on which it is constructed. Invoke it from the authoritative
-// Region context; EntityTree still enforces its own edit/rez permissions.
 // Minimal host operation interface so projection execution can be tested without
 // linking Qt or constructing an Overte EntityTree.
 class OverteEntityTreeWriter {
@@ -39,6 +35,10 @@ public:
         std::string* errorOut = nullptr) = 0;
 };
 
+// Thin server-side lifecycle adapter over the pinned Overte EntityTree API.
+// One adapter instance belongs to one Region/EntityTree and is thread-affine to
+// the thread on which it is constructed. Invoke it from the authoritative
+// Region context; EntityTree still enforces its own edit/rez permissions.
 class OverteEntityTreeAdapter final : public OverteEntityTreeWriter {
 public:
     OverteEntityTreeAdapter(
