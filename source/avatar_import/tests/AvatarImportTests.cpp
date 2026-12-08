@@ -792,6 +792,51 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
     REQUIRE(fixture.sourceOrdinalToInternalJoint[0] == 1);
     REQUIRE(fixture.sourceOrdinalToInternalJoint[1] == 0);
 
+    // Independently reconstruct the source scene graph for the CPU oracle.
+    // These matrix builders intentionally do not call the fixture builder's trs()
+    // or reuse its precomputed global matrices.
+    const auto translation = [](double x, double y, double z) {
+        glm::dmat4 m(1.0);
+        m[3] = glm::dvec4(x, y, z, 1.0);
+        return m;
+    };
+    const auto scaling = [](double x, double y, double z) {
+        glm::dmat4 m(1.0);
+        m[0][0] = x;
+        m[1][1] = y;
+        m[2][2] = z;
+        return m;
+    };
+    const auto rotationZ = [](double radians) {
+        glm::dmat4 m(1.0);
+        const double c = std::cos(radians);
+        const double s = std::sin(radians);
+        m[0][0] = c;  m[1][0] = -s;
+        m[0][1] = s;  m[1][1] = c;
+        return m;
+    };
+    const auto rotationY = [](double radians) {
+        glm::dmat4 m(1.0);
+        const double c = std::cos(radians);
+        const double s = std::sin(radians);
+        m[0][0] = c;  m[2][0] = s;
+        m[0][2] = -s; m[2][2] = c;
+        return m;
+    };
+
+    const glm::dmat4 oracleJointRoot = translation(1.0, 0.0, 0.0);
+    const glm::dmat4 oracleHelper =
+        translation(0.0, 1.0, 0.0) * rotationZ(glm::radians(30.0)) * scaling(1.0, 2.0, 1.0);
+    const glm::dmat4 oracleJointTip = translation(0.0, 0.0, 1.0);
+    const std::array<glm::dmat4, 2> oracleJointGlobals = {
+        oracleJointRoot * oracleHelper * oracleJointTip,
+        oracleJointRoot
+    };
+    const glm::dmat4 oracleMeshReference =
+        translation(2.0, 0.0, 0.0) * rotationY(glm::radians(90.0)) * scaling(2.0, 1.0, 0.5);
+    const glm::dmat4 oracleMeshReuse =
+        translation(-3.0, 0.0, 1.0) * rotationZ(glm::radians(20.0)) * scaling(1.0, 1.5, 1.0);
+
     const auto expectMatrixNear = [](const glm::dmat4& actual,
                                      const glm::dmat4& expected,
                                      double epsilon = 2e-5) {
@@ -814,7 +859,7 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
     for (std::size_t sourceOrdinal = 0; sourceOrdinal < 2; ++sourceOrdinal) {
         const glm::dmat4 decoded = readSerializedInverseBindMatrix(fixture, sourceOrdinal);
         const glm::dmat4 expected =
-            glm::inverse(fixture.jointGlobals[sourceOrdinal]) * fixture.meshGlobals[0];
+            glm::inverse(oracleJointGlobals[sourceOrdinal]) * oracleMeshReference;
         expectMatrixNear(decoded, expected);
     }
 
@@ -826,26 +871,26 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
 
     for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
         const glm::dvec3 worldOracle =
-            evaluateWorldSpaceLbs(fixture, fixture.positions[vertex], vertexWeights[vertex]);
+            evaluateWorldSpaceLbs(fixture, oracleJointGlobals, fixture.positions[vertex], vertexWeights[vertex]);
 
         // Reference-node bind pose: each joint palette collapses to the
         // reference Mesh Node global transform.
         expectPositionNear(worldOracle,
-            glm::dvec3(fixture.meshGlobals[0] * glm::dvec4(fixture.positions[vertex], 1.0)));
+            glm::dvec3(oracleMeshReference * glm::dvec4(fixture.positions[vertex], 1.0)));
 
         // Mesh-local palette followed by the Mesh Node transform must produce
         // the same world result for both nodes sharing the Skin.
         const glm::dvec3 referenceNodeResult =
-            evaluateMeshLocalThenWorldLbs(fixture, 0, fixture.positions[vertex], vertexWeights[vertex]);
+            evaluateMeshLocalThenWorldLbs(fixture, oracleJointGlobals, oracleMeshReference,
+                                           fixture.positions[vertex], vertexWeights[vertex]);
         const glm::dvec3 reusedNodeResult =
-            evaluateMeshLocalThenWorldLbs(fixture, 1, fixture.positions[vertex], vertexWeights[vertex]);
+            evaluateMeshLocalThenWorldLbs(fixture, oracleJointGlobals, oracleMeshReuse,
+                                           fixture.positions[vertex], vertexWeights[vertex]);
         expectPositionNear(referenceNodeResult, worldOracle);
         expectPositionNear(reusedNodeResult, worldOracle);
     }
 
     // The ordinary HelperTransform is part of node 3's global transform.
-    const glm::dmat4 withoutHelper =
-        fixture.jointGlobals[1] *
-        trs({0.0, 0.0, 1.0}, 0.0, {0.0, 0.0, 1.0}, {1.0, 1.0, 1.0});
-    REQUIRE(std::abs(fixture.jointGlobals[0][3][1] - withoutHelper[3][1]) > 0.1);
+    const glm::dmat4 withoutHelper = oracleJointRoot * oracleJointTip;
+    REQUIRE(std::abs(oracleJointGlobals[0][3][1] - withoutHelper[3][1]) > 0.1);
 }
