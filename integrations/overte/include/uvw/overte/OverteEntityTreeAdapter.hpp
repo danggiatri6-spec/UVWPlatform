@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <thread>
 #include <unordered_set>
 
 #include <uvw/overte/OverteRegionCoordinates.hpp>
@@ -21,9 +22,9 @@ struct OverteEntityDescriptor {
 };
 
 // Thin server-side lifecycle adapter over the pinned Overte EntityTree API.
-// One adapter instance belongs to one Region/EntityTree and its owning thread.
-// Invoke it from the authoritative Region context; EntityTree still enforces
-// Overte NodeList edit/rez permissions and does not become UVW's game authority.
+// One adapter instance belongs to one Region/EntityTree and is thread-affine to
+// the thread on which it is constructed. Invoke it from the authoritative
+// Region context; EntityTree still enforces its own edit/rez permissions.
 class OverteEntityTreeAdapter final {
 public:
     OverteEntityTreeAdapter(
@@ -32,6 +33,7 @@ public:
         double maxRegionDistance);
 
     [[nodiscard]] bool isValid() const noexcept;
+    [[nodiscard]] bool isOnOwnerThread() const noexcept;
 
     // Creates a new EntityTree item or updates an item created by this adapter.
     // Existing entities not owned by this adapter are never overwritten.
@@ -45,9 +47,9 @@ public:
         world::WorldEntityId id,
         std::string* errorOut = nullptr);
 
-    [[nodiscard]] std::size_t managedEntityCount() const noexcept {
-        return _managedIds.size();
-    }
+    // The managed-ID set is thread-affine too. Returns false without reading it
+    // when called from a non-owner thread.
+    [[nodiscard]] bool tryGetManagedEntityCount(std::size_t& countOut) const noexcept;
 
 private:
     [[nodiscard]] bool validateDescriptor(
@@ -60,6 +62,7 @@ private:
     std::shared_ptr<EntityTree> _tree;
     world::WorldPosition _regionOrigin;
     double _maxRegionDistance{0.0};
+    std::thread::id _ownerThread;
     std::unordered_set<world::WorldEntityId, world::WorldEntityIdHash> _managedIds;
 };
 
