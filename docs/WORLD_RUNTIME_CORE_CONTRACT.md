@@ -70,4 +70,6 @@ These decisions require the playable vertical slice and Overte host integration 
 
 The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.
 
-The world-system contract test proves that a system can derive a deferred update command from a const snapshot and that the runtime remains unchanged until the host explicitly applies that command. It does not prove a scheduler or deterministic multi-system execution.\n\nPassing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+The world-system contract test proves that a system can derive a deferred update command from a const snapshot and that the runtime remains unchanged until the host explicitly applies that command. It does not prove a scheduler or deterministic multi-system execution.
+
+Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
