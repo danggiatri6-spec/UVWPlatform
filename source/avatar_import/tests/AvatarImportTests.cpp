@@ -375,6 +375,20 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(truncatedViewRes.success);
     REQUIRE(truncatedViewRes.asset == nullptr);
 
+    // POSITION is consumed as three floats per vertex. A different component
+    // type must be rejected before any typed read can cross element boundaries.
+    auto invalidPositionTypeGlb = glb;
+    std::string invalidTypeJson(
+        reinterpret_cast<const char*>(invalidPositionTypeGlb.data() + 20), json.size());
+    const std::string floatComponentType = "\"componentType\": 5126";
+    const auto componentTypePos = invalidTypeJson.find(floatComponentType);
+    REQUIRE(componentTypePos != std::string::npos);
+    invalidTypeJson.replace(componentTypePos + floatComponentType.size() - 4, 4, "5121");
+    std::memcpy(invalidPositionTypeGlb.data() + 20, invalidTypeJson.data(), invalidTypeJson.size());
+    const ImportResult invalidPositionTypeRes = importer.importFromBytes(invalidPositionTypeGlb);
+    REQUIRE_FALSE(invalidPositionTypeRes.success);
+    REQUIRE(invalidPositionTypeRes.asset == nullptr);
+
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
     REQUIRE(inst.canUseAnimation());
