@@ -43,12 +43,26 @@ OverteEntityTreeAdapter::OverteEntityTreeAdapter(
     double maxRegionDistance)
     : _tree(std::move(tree)),
       _regionOrigin(std::move(regionOrigin)),
-      _maxRegionDistance(maxRegionDistance) {
+      _maxRegionDistance(maxRegionDistance),
+      _ownerThread(std::this_thread::get_id()) {
 }
 
 bool OverteEntityTreeAdapter::isValid() const noexcept {
     return _tree && _regionOrigin.isCanonical() &&
         std::isfinite(_maxRegionDistance) && _maxRegionDistance >= 0.0;
+}
+
+bool OverteEntityTreeAdapter::isOnOwnerThread() const noexcept {
+    return std::this_thread::get_id() == _ownerThread;
+}
+
+bool OverteEntityTreeAdapter::tryGetManagedEntityCount(
+    std::size_t& countOut) const noexcept {
+    if (!isOnOwnerThread()) {
+        return false;
+    }
+    countOut = _managedIds.size();
+    return true;
 }
 
 bool OverteEntityTreeAdapter::validateDescriptor(
@@ -57,6 +71,10 @@ bool OverteEntityTreeAdapter::validateDescriptor(
     glm::quat& rotation,
     glm::vec3& dimensions,
     std::string* errorOut) const {
+    if (!isOnOwnerThread()) {
+        setError(errorOut, "OverteEntityTreeAdapter called from a non-owner thread.");
+        return false;
+    }
     if (!isValid()) {
         setError(errorOut, "OverteEntityTreeAdapter has no valid EntityTree or region bounds.");
         return false;
@@ -174,6 +192,10 @@ bool OverteEntityTreeAdapter::upsert(
 bool OverteEntityTreeAdapter::remove(
     world::WorldEntityId id,
     std::string* errorOut) {
+    if (!isOnOwnerThread()) {
+        setError(errorOut, "OverteEntityTreeAdapter called from a non-owner thread.");
+        return false;
+    }
     if (!isValid()) {
         setError(errorOut, "OverteEntityTreeAdapter has no valid EntityTree or region bounds.");
         return false;
