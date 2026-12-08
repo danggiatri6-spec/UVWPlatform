@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <string_view>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -40,6 +41,13 @@ void expectVec3Near(const glm::vec3& actual, const glm::vec3& expected, float ep
     REQUIRE_THAT(actual.x, WithinAbs(expected.x, eps));
     REQUIRE_THAT(actual.y, WithinAbs(expected.y, eps));
     REQUIRE_THAT(actual.z, WithinAbs(expected.z, eps));
+}
+
+bool hasDiagnosticCode(const ImportResult& result, std::string_view code) {
+    for (const auto& diagnostic : result.diagnostics) {
+        if (diagnostic.code == code) return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -300,6 +308,27 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t uvOffset = bin.size();
     appendBytes(texCoords, sizeof(texCoords));
 
+    // Valid FLOAT MAT4 inverse-bind matrices for the 15-node translation-only
+    // skeleton. The reference Mesh Node is identity, so IBM = inverse(G_joint).
+    while (bin.size() % 4 != 0) bin.push_back(0);
+    const std::size_t ibmOffset = bin.size();
+    const float jointGlobalTranslations[15][3] = {
+        { 0.0f, 1.0f, 0.0f}, { 0.0f, 1.2f, 0.0f}, { 0.0f, 1.6f, 0.0f},
+        { 0.2f, 1.5f, 0.0f}, { 0.5f, 1.5f, 0.0f}, { 0.75f, 1.5f, 0.0f},
+        {-0.2f, 1.5f, 0.0f}, {-0.5f, 1.5f, 0.0f}, {-0.75f, 1.5f, 0.0f},
+        { 0.1f, 0.95f, 0.0f}, { 0.1f, 0.5f, 0.0f}, { 0.1f, 0.05f, 0.0f},
+        {-0.1f, 0.95f, 0.0f}, {-0.1f, 0.5f, 0.0f}, {-0.1f, 0.05f, 0.0f}
+    };
+    float inverseBindMatrices[15][16]{};
+    for (std::size_t joint = 0; joint < 15; ++joint) {
+        float* matrix = inverseBindMatrices[joint];
+        matrix[0] = matrix[5] = matrix[10] = matrix[15] = 1.0f;
+        matrix[12] = -jointGlobalTranslations[joint][0];
+        matrix[13] = -jointGlobalTranslations[joint][1];
+        matrix[14] = -jointGlobalTranslations[joint][2];
+    }
+    appendBytes(inverseBindMatrices, sizeof(inverseBindMatrices));
+
     const std::size_t bufferByteLength = bin.size();
     while (bin.size() % 4 != 0) bin.push_back(0); // GLB BIN chunk padding is not part of buffer.byteLength.
 
@@ -312,14 +341,16 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
         {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 24},
-        {"buffer": 0, "byteOffset": )" + std::to_string(uvOffset) + R"(, "byteLength": 6}
+        {"buffer": 0, "byteOffset": )" + std::to_string(uvOffset) + R"(, "byteLength": 6},
+        {"buffer": 0, "byteOffset": )" + std::to_string(ibmOffset) + R"(, "byteLength": 960}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
         {"bufferView": 3, "componentType": 5123, "normalized": true, "count": 3, "type": "VEC4"},
-        {"bufferView": 4, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"}
+        {"bufferView": 4, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"},
+        {"bufferView": 5, "componentType": 5126, "count": 15, "type": "MAT4"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
       "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_0": 4}, "indices": 1, "material": 0}]}],
@@ -495,6 +526,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
     REQUIRE_FALSE(multipleSkinsRes.success);
     REQUIRE(multipleSkinsRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(multipleSkinsRes, "GLB-SKIN-09"));
 
     // Duplicate skin joint node indices must be rejected before skeleton construction.
     std::string duplicateJointJson = json;
@@ -506,26 +538,32 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const ImportResult duplicateJointRes = importer.importFromBytes(duplicateJointGlb);
     REQUIRE_FALSE(duplicateJointRes.success);
     REQUIRE(duplicateJointRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(duplicateJointRes, "GLB-SKIN-14"));
 
     // Inverse bind matrices must not be silently discarded.
     std::string inverseBindJson = json;
     const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
     REQUIRE(skinJointsPos != std::string::npos);
-    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 0, )");
+    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 5, )");
     const auto inverseBindGlb = rebuildGlbWithJson(inverseBindJson);
     const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
     REQUIRE_FALSE(inverseBindRes.success);
     REQUIRE(inverseBindRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(inverseBindRes, "GLB-SKIN-10"));
 
-    // A node-level skin selection is valid glTF but cannot yet be represented.
+    // A valid mesh-bearing node with a Skin binding must fail specifically at
+    // the unsupported Node-to-Skin representation boundary.
     std::string nodeSkinJson = json;
-    const auto hipsNamePos = nodeSkinJson.find(R"("name": "Hips")");
-    REQUIRE(hipsNamePos != std::string::npos);
-    nodeSkinJson.insert(hipsNamePos + std::string(R"("name": "Hips")").size(), R"(, "skin": 0)");
+    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
+    const auto lastJointPos = nodeSkinJson.find(lastJointNode);
+    REQUIRE(lastJointPos != std::string::npos);
+    nodeSkinJson.insert(lastJointPos + lastJointNode.size(),
+        R"(, {"name": "BodyMeshNode", "mesh": 0, "skin": 0})");
     const auto nodeSkinGlb = rebuildGlbWithJson(nodeSkinJson);
     const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
     REQUIRE_FALSE(nodeSkinRes.success);
     REQUIRE(nodeSkinRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(nodeSkinRes, "GLB-SKIN-11"));
 
     // A non-joint intermediary parent must not be dropped from the joint hierarchy.
     std::string intermediaryJson = json;
@@ -538,6 +576,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
     REQUIRE_FALSE(intermediaryNodeRes.success);
     REQUIRE(intermediaryNodeRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(intermediaryNodeRes, "GLB-SKIN-13"));
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
