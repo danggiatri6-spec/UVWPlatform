@@ -11,7 +11,7 @@ namespace {
         std::clog<<' '<<record.message;
         if(record.source.line()!=0)
             std::clog<<" ("<<record.source.file_name()<<':'<<record.source.line()<<')';
-        std::clog<<'\\n';
+        std::clog<<'\n';
     };
 }
 }
