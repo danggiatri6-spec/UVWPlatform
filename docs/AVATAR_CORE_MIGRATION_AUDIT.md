@@ -206,3 +206,28 @@ This audit is complete as a read-only baseline when:
 - A staged migration path exists without changing current code.
 
 **No Avatar Core source, public header, schema, test, or CMake target is modified by this audit document.**
+
+
+## 10. Follow-up implementation: generated registry and public API guard
+
+The initial audit noted that the generated table's generator had not been located. Follow-up work established that no generator script was tracked, so a reproducible generator was added:
+
+- Source of truth: `source/avatar_core/schema/canonical_bones.json`.
+- Generator: `source/avatar_core/tools/generate_canonical_bones.py`.
+- Generated output: `source/avatar_core/include/uvw/avatar/CanonicalBoneTable.generated.hpp`.
+- `generatorVersion` is now explicit in the JSON source.
+- `--check` validates schema invariants and compares generated output byte-for-byte without modifying the working tree.
+
+The generator validates unique IDs and names, valid C++ identifiers, Core/Extended ID ranges, required-field types, finite three-component reference vectors, known parent and symmetry references, reciprocal symmetry pairs, and the 15-required-Core-bone invariant.
+
+The registry contains **64** entries (not 56 as the previous README stated), with 15 required Core entries. The README count has been corrected. No BoneID values or canonical rig data were renumbered or otherwise changed.
+
+A downstream-style compile/run guard was added as `uvw_avatar_core_api_compatibility`:
+- Includes the complete public Avatar Core header set.
+- Pins `JointIndex=int32_t`, `BoneID=uint32_t`, the legacy `HumanoidBone:uint16_t`, and their invalid/custom sentinels.
+- Pins representative stable canonical BoneIDs and the 64-entry table size.
+- Verifies the existing `fromQuatXYZW()` default normalization behavior and the explicit non-normalizing overload.
+
+The Avatar Core CI now has dedicated standalone build/test jobs for Windows/MSVC 2022, Linux/GCC 12, and Linux/Clang 15, in addition to the canonical schema/generated-header check. The schema check has passed on the workflow run that included the new generator. The complete Avatar Core compiler matrix is pending on the latest branch revision at the time of this update.
+
+These follow-up changes add generator tooling, tests, CI, and documentation only. They do not change the existing `uvw::avatar` namespace, `uvw::avatar_core` target, public type layouts, identifier representations, or runtime behavior.
