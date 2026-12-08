@@ -26,7 +26,11 @@ void Logger::setMinimumLevel(LogLevel level) noexcept { std::lock_guard lock{mut
 LogLevel Logger::minimumLevel() const noexcept { std::lock_guard lock{mutex_}; return minimumLevel_; }
 void Logger::write(LogLevel level,std::string_view category,std::string_view message,std::source_location source) {
     Sink sink;
-    { std::lock_guard lock{mutex_}; if(level<minimumLevel_||minimumLevel_==LogLevel::Off) return; sink=sink_; }
+    {
+        std::lock_guard lock{mutex_};
+        if(level==LogLevel::Off||level<minimumLevel_||minimumLevel_==LogLevel::Off) return;
+        sink=sink_;
+    }
     if(!sink) return;
     const LogRecord record{Clock::now(),level,std::string{category},std::string{message},source};
     sink(record);
