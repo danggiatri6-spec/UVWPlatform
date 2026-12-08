@@ -1,6 +1,8 @@
 #include <uvw/world/WorldEntityId.hpp>
+#include <uvw/world/WorldEntityRecord.hpp>
 #include <uvw/world/WorldPosition.hpp>
 #include <uvw/world/WorldTransform.hpp>
+#include <uvw/world/WorldTick.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -115,4 +117,35 @@ TEST_CASE("WorldTransform validates normalized rotation and non-zero finite scal
 
     t.scale = {-1.0, 1.0, 1.0};
     REQUIRE(t.isValid());
+}
+
+TEST_CASE("WorldTick is a monotonic comparable value identifier") {
+    const WorldTick first{41};
+    const WorldTick next{42};
+    REQUIRE(first < next);
+    REQUIRE(first != next);
+    REQUIRE(WorldTick{41} == first);
+}
+
+TEST_CASE("WorldEntityRecord validates identity, parent, revision, and transform") {
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x1, 0x2};
+    REQUIRE(record.isValid());
+
+    record.parent = WorldEntityId{0x3, 0x4};
+    REQUIRE(record.isValid());
+
+    record.parent = record.id;
+    REQUIRE_FALSE(record.isValid());
+
+    record.parent = WorldEntityId{};
+    REQUIRE_FALSE(record.isValid());
+
+    record.parent.reset();
+    record.revision = 0;
+    REQUIRE_FALSE(record.isValid());
+
+    record.revision = 1;
+    record.transform.position.offset.x = std::numeric_limits<double>::infinity();
+    REQUIRE_FALSE(record.isValid());
 }
