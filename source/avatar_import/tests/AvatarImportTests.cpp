@@ -414,6 +414,18 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(outOfRangeIndexRes.success);
     REQUIRE(outOfRangeIndexRes.asset == nullptr);
 
+    // Base attributes not represented by MeshData must fail instead of disappearing.
+    auto unsupportedBaseAttributeGlb = glb;
+    std::string unsupportedAttributeJson(
+        reinterpret_cast<const char*>(unsupportedBaseAttributeGlb.data() + 20), json.size());
+    const auto unsupportedUvPos = unsupportedAttributeJson.find("\"TEXCOORD_0\"");
+    REQUIRE(unsupportedUvPos != std::string::npos);
+    unsupportedAttributeJson.replace(unsupportedUvPos, std::string("\"TEXCOORD_0\"").size(), "\"TANGENT   \"");
+    std::memcpy(unsupportedBaseAttributeGlb.data() + 20, unsupportedAttributeJson.data(), unsupportedAttributeJson.size());
+    const ImportResult unsupportedBaseAttributeRes = importer.importFromBytes(unsupportedBaseAttributeGlb);
+    REQUIRE_FALSE(unsupportedBaseAttributeRes.success);
+    REQUIRE(unsupportedBaseAttributeRes.asset == nullptr);
+
     // Additional numbered influence sets are not silently discarded.
     auto unsupportedAdditionalInfluenceGlb = glb;
     std::string additionalInfluenceJson(
