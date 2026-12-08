@@ -18,8 +18,9 @@
   - `CanonicalBoneTable.generated.hpp`（由 `schema/canonical_bones.json` 自动生成，64 骨）
   - `CanonicalBoneRegistry.hpp` (`MappingRole`, `RigCapabilities`, `CanonicalBoneRegistry`, `CanonicalRigBinding`)
   - `CanonicalReferencePose.hpp` (`CanonicalReferencePose`, `ReferencePoseValidator`)
+- `tools/generate_canonical_bones.py` — 标准库 Python 生成器；运行 `python tools/generate_canonical_bones.py` 更新头文件，运行 `python tools/generate_canonical_bones.py --check` 检查 JSON 与生成头文件的一致性。
 - `src/` — 对应实现文件（含 `CanonicalBoneRegistry.cpp`, `CanonicalReferencePose.cpp`）
-- `tests/` — Catch2 单元测试（`AvatarCoreTests.cpp` + `CanonicalRegistryTests.cpp`）
+- `tests/` — Catch2 单元测试（`AvatarCoreTests.cpp` + `CanonicalRegistryTests.cpp`），以及独立的 `PublicApiCompatibility.cpp` 下游公共头/API 编译测试。
 
 ## 坐标与数学规范（与 `MathTypes.hpp` 一致）
 
