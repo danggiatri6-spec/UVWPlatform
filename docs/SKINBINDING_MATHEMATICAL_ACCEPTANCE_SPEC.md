@@ -165,7 +165,7 @@ The CPU oracle must reject non-finite inputs and singular transforms instead of 
 - If the two Mesh Nodes are given different transforms, compare each instance's final world result to the same shared `G_joint * IBM` reference, not to `G_meshNode * p` as though it were a static mesh.
 - Updating/evaluating one instance must not overwrite per-instance mutable state such as morph weights.
 
-**Failure detected:** one palette cached globally by Skin index.
+**Failure detected:** reusing a mesh-local palette across instances with different Mesh Node transforms without applying the required coordinate conversion, or applying the Mesh Node transform twice. A shared world-space palette is valid.
 
 ### SB-03 — Source joint order differs from internal Skeleton order
 
