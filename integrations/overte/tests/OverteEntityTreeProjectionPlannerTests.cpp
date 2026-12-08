@@ -146,8 +146,8 @@ TEST_CASE("projection planner rejects invalid records and null previous IDs") {
 
 TEST_CASE("projection planner rejects entity type changes unsupported by the adapter") {
     WorldSnapshot snapshot;
-    snapshot.entities = {record(7)};
-    const std::array metadata{meta(7, 3)};
+    snapshot.entities = {makeRecord(7)};
+    const std::array metadata{makeMetadata(7, 3)};
     const std::array previous{makeDescriptor(7, 0.0, 1)};
 
     const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
