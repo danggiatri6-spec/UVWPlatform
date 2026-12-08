@@ -23,8 +23,9 @@ enum class OverteProjectionDiagnosticCode : std::uint8_t {
     ParentedEntityUnsupported,
     MissingEntityMetadata,
     InvalidEntityMetadata,
-    NullManagedEntityId,
-    DuplicateManagedEntityId
+    NullPreviouslyAppliedId,
+    DuplicatePreviouslyAppliedId,
+    InvalidPreviouslyAppliedDescriptor
 };
 
 struct OverteProjectionDiagnostic {
@@ -32,9 +33,9 @@ struct OverteProjectionDiagnostic {
     world::WorldEntityId entityId{};
 };
 
-// A deterministic, Qt-free reconciliation plan. It upserts every desired
-// snapshot entity and removes only IDs reported as currently adapter-owned.
-// Applying the plan is a separate owner-thread operation.
+// A deterministic, Qt-free incremental reconciliation plan. Upserts contain
+// only new or changed descriptors; removals contain only IDs in the previous
+// successfully-applied projection state that disappeared from the snapshot.
 struct OverteEntityTreeProjectionPlan {
     world::WorldTick sourceTick{};
     bool valid{false};
@@ -46,6 +47,6 @@ struct OverteEntityTreeProjectionPlan {
 [[nodiscard]] OverteEntityTreeProjectionPlan planOverteEntityTreeProjection(
     const world::WorldSnapshot& snapshot,
     std::span<const OverteEntityProjectionMetadata> metadata,
-    std::span<const world::WorldEntityId> currentlyManagedIds);
+    std::span<const OverteEntityDescriptor> previouslyAppliedDescriptors);
 
 } // namespace uvw::overte
