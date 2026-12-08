@@ -404,3 +404,56 @@ Therefore:
 - do not assume the existing `BindPose` is equivalent to glTF `inverseBindMatrices` without a verified mapping and bind-pose identity test;
 - keep the current importer rejection for explicit inverse-bind matrices and Node skin selection until the data model and tests are approved and implemented;
 - do not claim skinning correctness based only on successful parsing of JOINTS/WEIGHTS accessors.
+
+
+### 12.10 Existing BindPose boundary: skeleton inverse bind is not a glTF Skin binding
+
+A source-level review of `BindPose`, `SkeletonDefinition`, `PoseBuffer`, `SkinningData` and `AvatarAssetValidator` confirms the following current behavior:
+
+- `SkeletonDefinition` stores an ordered deform-joint hierarchy: each `JointDefinition` has a name, a parent `JointIndex`, and a local TRS bind transform. It does not retain source glTF Node indices, ordinary scene nodes, scene membership, Mesh Node association or source Skin identity.
+- `BindPose::buildFromSkeleton` computes each joint model-bind matrix by multiplying only the represented deform-joint parent chain, then stores `inverse(modelBindMatrix)` as its inverse-bind matrix.
+- `PoseBuffer::computeSkinMatrices` computes `currentJointModelMatrix * BindPose.inverseBindMatrix`. It has no mesh-node global transform input and cannot compute a distinct palette for two Mesh Nodes that share a skeleton but have different global transforms.
+- `AvatarAsset` contains one `BindPose` for its one `deformSkeleton`, plus a vector of mesh-indexed `SkinningData`. The validator checks BindPose validity/joint-count equality and validates vertex influences against the skeleton joint count; it does not validate any Skin-to-Mesh-Node binding or inverse-bind relationship.
+- `CanonicalReferencePose` is a separate semantic/retargeting reference pose. It must remain distinct from both the deform skeleton's bind pose and each glTF Skin's inverse-bind data.
+
+Consequently, the current `BindPose` matrix is `inverse(G_joint_bind)` in the deform-skeleton coordinate space. A glTF Skin's matrix is `inverse(G_joint_bind) * G_mesh_bind` (using the source mesh-node bind transform). These are equivalent only under the special case `G_mesh_bind = identity`. Treating them as universally interchangeable is incorrect.
+
+#### 12.10.1 Required ownership boundary
+
+Keep three levels distinct:
+
+1. `SkeletonDefinition`: normalized deform-joint topology and local bind transforms. It must not become a second copy of the complete glTF scene graph.
+2. `BindPose`: the internal skeleton reference pose and its derived skeleton-space matrices. Preserve this as the common deform-skeleton reference; do not overload it with per-Mesh or per-source-Skin data.
+3. `SkinBindingData`: immutable source-Skin binding data: source Skin identity, ordered source joint-node provenance, source-joint-ordinal to internal JointIndex mapping, and one resolved inverse-bind matrix per joint ordinal. If the source accessor is omitted, the binding contains identity matrices per glTF rules.
+
+A `MeshInstanceData` references a `SkinBindingData` and carries its own source Mesh/primitive and source Node association. The runtime palette is per Mesh Instance, not merely per Skeleton or per Skin, because the mesh-node global transform appears in the palette formula. If one Skin is reused by two Mesh Nodes, the two mesh instances share the immutable SkinBindingData but compute their palettes with their own `inverse(G_meshNode)`.
+
+#### 12.10.2 Non-joint intermediary transforms
+
+The current `SkeletonDefinition` can represent only direct deform-joint parent relationships. It cannot by itself preserve ordinary glTF transform nodes between joints. An importer must either retain the source scene-node graph and evaluate it, or collapse every intermediary local transform into the correct normalized deform-joint local transform while preserving exact matrix equivalence and provenance. Dropping the transforms or silently promoting the child joint to a root is invalid.
+
+The current GLB importer source on `main` builds parent links only when a joint's immediate parent is also in `skin.joints`; otherwise it assigns the joint as a root. The PR #31 branch adds fail-closed guards for the known unsupported non-joint-parent case, so the intended behavior there is rejection rather than pretending this is implemented.
+
+#### 12.10.3 Runtime matrix contract
+
+For each Mesh Instance (q) referencing SkinBinding (s), evaluate:
+
+```text
+Palette[q][k] = inverse(G_meshNode[q]) * G_joint[k] * SkinBinding[s].inverseBindMatrices[k]
+```
+
+The existing `PoseBuffer::computeSkinMatrices(BindPose)` is a skeleton-space convenience path and must not be treated as this full mesh-instance palette API. A future API should receive or resolve both the immutable SkinBinding and the evaluated Mesh Node global transform, and produce immutable per-Mesh-Instance palette data in the frame snapshot.
+
+For positions use the palette in Mesh-local space and apply the Mesh Node global transform exactly once. For normals/tangents, define the correct inverse-transpose/orthonormalization policy for the final deformation path, particularly under non-uniform scale; do not apply the position matrix blindly to normals.
+
+#### 12.10.4 Required acceptance tests
+
+- Existing BindPose inverse/model identity tests continue to pass for the skeleton-space contract.
+- A non-identity Mesh Node bind transform produces a source glTF inverse-bind matrix different from `inverse(G_joint_bind)`, and the full palette still yields identity at bind pose.
+- Two Mesh Nodes sharing one Skin and one Skeleton but having different global transforms produce separately evaluated palettes.
+- The source Skin joint order is mapped correctly even when it differs from internal SkeletonDefinition order.
+- Non-joint intermediary transforms are preserved by the full source-node chain or the asset is rejected.
+- Asset validation rejects missing/mismatched SkinBinding references, wrong IBM count/order, non-finite/singular transforms and invalid joint mapping.
+- CanonicalReferencePose changes do not mutate BindPose or SkinBindingData.
+
+This is a design boundary only. No source code or runtime behavior was changed by this addendum.
