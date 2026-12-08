@@ -72,7 +72,8 @@ The Qt-free projection planner lives in `integrations/overte/OverteEntityTreePro
 
 - The plan upserts only new or changed descriptors in stable ID order and removes only previously applied IDs no longer present.
 - The planner does not mutate `WorldRuntime`, access `EntityTree`, or include Qt types.
-- Invalid records, duplicate snapshot IDs, missing/invalid metadata, and invalid ownership IDs fail the whole plan and produce diagnostics; no partial operation list is returned.
+- Invalid records, duplicate snapshot IDs, missing/invalid metadata, invalid previous projection state, and unsupported entity-type changes fail the whole plan and produce diagnostics; no partial operation list is returned.
+- Entity type is immutable for an existing managed EntityTree item in this adapter version. A type change requires a separately designed remove/recreate transition and is rejected here.
 - Parent-child projection is explicitly unsupported by this first descriptor. A parented record fails closed rather than being flattened into a root entity.
 - The planner compares entity ID, type, world transform, and base dimensions against the last successfully applied descriptors. It is an in-memory incremental planner, not a durable ownership registry, EntityTree transaction, or retry mechanism.
 - `OverteEntityTreeAdapter` captures its owner thread at construction and rejects lifecycle operations and managed-count reads from other threads.
