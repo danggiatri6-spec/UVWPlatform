@@ -12,9 +12,9 @@ The current implementation is useful prototype work, but it is **not ready to me
 The highest risks are:
 1. Skin selection is still hard-wired to `skins[0]`; mesh-node `skin` references are not represented.
 2. Non-joint intermediary node transforms are lost when building the skeleton. General node hierarchy and mesh-instance transforms are not stored in `AvatarAsset`.
-3. Additional influence sets (`JOINTS_1 / WEIGHTS_1`, and further numbered sets) are not consumed or explicitly rejected.
-4. The existing importer previously skipped invalid positive-weight joint indices and silently substituted joint 0. This was corrected on the PR #31 integration branch, but the fix has not been built or tested.
-5. The PR #31 UINT8/UINT16 normalized-attribute regression assertions were inconsistent with their fixture values. The assertions were corrected, but the tests have not been run.
+3. The current importer still cannot represent repeated Node-to-Mesh instances or independent Node Morph weights.
+4. Additional influence sets are now rejected explicitly, but are not yet imported.
+5. Invalid skin influences and normalized-attribute test expectation defects have been corrected in the PR #31 integration branch, but the fixes have not been built or tested.
 
 ## 2. Source-document requirements
 
@@ -61,14 +61,14 @@ During skeleton extraction, the importer only uses a parent transform when the p
 
 **Required action:** Review and approve PR #29 M0, then implement SceneNodeData / MeshInstanceData (M1), per-instance runtime state (M2), and importer mapping (M3). Keep the Node-weight rejection until the acceptance gate is met.
 
-### F-04 — Additional skin influence sets are not handled
-**Severity: High**
+### F-04 — Additional skin influence sets are not imported
+**Severity: High — silent-drop risk corrected; full support pending**
 
-The importer consumes only `JOINTS_0` and `WEIGHTS_0`. The current code does not import numbered additional sets such as `JOINTS_1 / WEIGHTS_1`, despite `SkinningData` being designed for variable influence counts.
+The importer consumes only `JOINTS_0` and `WEIGHTS_0`. It now rejects additional numbered sets such as `JOINTS_1 / WEIGHTS_1` with an explicit diagnostic instead of silently ignoring them.
 
-**Impact:** Assets with more than four influences per vertex can lose valid influences without a clear failure.
+**Impact:** Assets with more than four influences per vertex are not yet supported, but the limitation is now visible to callers.
 
-**Required action:** Either merge all paired numbered sets in order, with strict matching/count/type validation, or reject any unsupported additional set with an actionable error diagnostic. Do not silently ignore them.
+**Required action:** A later importer milestone may merge all paired numbered sets in order, with strict matching/count/type validation. Until then, retain explicit rejection.
 
 ### F-05 — Invalid skin influences previously fell back to joint 0
 **Severity: High — corrected in PR #31 branch, verification pending**
@@ -91,14 +91,14 @@ The assertions now match the fixture:
 
 **Status:** Test source corrected; no test execution has verified the result.
 
-### F-07 — BufferView buffer reference is not mandatory in resolver
-**Severity: High**
+### F-07 — BufferView buffer reference was not mandatory
+**Severity: High — corrected in PR #31 branch, verification pending**
 
-The accessor resolver validates `bufferView.buffer` only when the property is present. A missing required buffer reference is therefore treated as buffer 0.
+The resolver now requires an explicit `bufferView.buffer` value and accepts only embedded GLB buffer index 0. A regression case mutates the required property away and expects import failure.
 
-**Impact:** Invalid glTF may be accepted rather than diagnosed.
+**Impact:** The previous behavior could accept malformed glTF by inferring buffer 0.
 
-**Required action:** Require an integer buffer index, validate it against the supported GLB buffer set, and reject unsupported external/multiple-buffer layouts explicitly.
+**Status:** Source and test edits are present; no build or test execution has verified them.
 
 ### F-08 — Import coverage is synthetic and materially narrower than the acceptance gate
 **Severity: Critical for release readiness**
@@ -129,6 +129,34 @@ The current audit found no current-head GitHub Actions runs for PR #31. The inte
 
 **Required action:** Do not label Phase 1 accepted or Phase 1.5 production-ready. Collect the build, test, inspector, dependency scan, compiler warning, and build-path evidence required by the source document.
 
+
+### F-11 — Unsupported base vertex attributes were silently ignored
+**Severity: High — silent-drop risk corrected; feature support pending**
+
+The importer previously consumed only POSITION, NORMAL, TEXCOORD_0, JOINTS_0 and WEIGHTS_0 while MeshData also has tangent, secondary UV and vertex-color storage. The current PR #31 branch now rejects any other base vertex attribute semantic with an explicit diagnostic rather than silently dropping TANGENT, TEXCOORD_1, COLOR_0 or unknown attributes.
+
+**Impact:** Those attributes are not yet imported; assets relying on tangent-space normal mapping, secondary UV sets or vertex colors will fail import until support is implemented.
+
+**Required action:** Implement the required attribute decoders and tests in a dedicated change. Keep explicit rejection until then.
+
+### F-12 — Primitive mode was not checked
+**Severity: High — rejection added; regression test pending**
+
+The MeshData validator and importer currently represent triangle index lists. The importer previously ignored the glTF primitive `mode` and treated all primitives as triangles. The PR #31 branch now accepts only mode 4 (TRIANGLES) and returns a diagnostic for other or malformed modes.
+
+**Impact:** Lines, points, strips and fans are not supported; silently treating them as triangles would produce incorrect geometry.
+
+**Required action:** Add a regression test for non-triangle mode rejection before considering this guard complete.
+
+### F-13 — JSON integer fields previously truncated fractional values
+**Severity: Medium — corrected in PR #31 branch, verification pending**
+
+The JSON helper's `asInt()` previously cast arbitrary numeric values to `int64_t`, truncating fractional values and risking out-of-range conversion. It now rejects non-finite, fractional and out-of-range values by returning the caller's fallback.
+
+**Impact:** Malformed indices and references could previously be interpreted as a different integer.
+
+**Status:** Source change is present; add focused malformed-index tests and execute the suite.
+
 ## 4. PR #29 design review
 
 PR #29 is directionally sound and correctly separates:
@@ -149,7 +177,7 @@ Do not begin M1 source implementation until these decisions are approved. If the
 ## 5. PR #31 disposition
 
 PR #31 remains a Draft integration candidate. It must not be merged as production importer support until:
-- F-01 through F-04 and F-07 are addressed or explicitly rejected by importer diagnostics;
+- F-01 through F-03 are resolved; F-04, F-07, F-11 and F-12 are explicitly rejected or tested;
 - F-05 and F-06 fixes are built and tested;
 - F-09 validator gaps are closed;
 - the GLB parser tests run in CI;
