@@ -560,10 +560,10 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     // A valid mesh-bearing node with a Skin binding must fail specifically at
     // the unsupported Node-to-Skin representation boundary.
     std::string nodeSkinJson = json;
-    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
-    const auto lastJointPos = nodeSkinJson.find(lastJointNode);
-    REQUIRE(lastJointPos != std::string::npos);
-    nodeSkinJson.insert(lastJointPos + lastJointNode.size(),
+    const std::string nodeSkinLastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
+    const auto nodeSkinLastJointPos = nodeSkinJson.find(nodeSkinLastJointNode);
+    REQUIRE(nodeSkinLastJointPos != std::string::npos);
+    nodeSkinJson.insert(nodeSkinLastJointPos + nodeSkinLastJointNode.size(),
         R"(, {"name": "BodyMeshNode", "mesh": 0, "skin": 0})");
     const auto nodeSkinGlb = rebuildGlbWithJson(nodeSkinJson);
     const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
