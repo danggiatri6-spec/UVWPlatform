@@ -181,7 +181,7 @@ inline std::string compactJsonWhitespace(const std::string& json) {
             compact.push_back(ch);
             if (escaped) {
                 escaped = false;
-            } else if (ch == '\\\\') {
+            } else if (ch == '\\') {
                 escaped = true;
             } else if (ch == '"') {
                 inString = false;
@@ -189,7 +189,7 @@ inline std::string compactJsonWhitespace(const std::string& json) {
         } else if (ch == '"') {
             inString = true;
             compact.push_back(ch);
-        } else if (ch != ' ' && ch != '\\n' && ch != '\\r' && ch != '\\t') {
+        } else if (ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') {
             compact.push_back(ch);
         }
     }
@@ -197,10 +197,11 @@ inline std::string compactJsonWhitespace(const std::string& json) {
 }
 
 inline bool validateSerializedAccessorMetadata(const SkinBindingFixture& fixture) {
-    const std::size_t jsonStart = 20u;
+    constexpr std::size_t jsonStart = 20u;
     if (fixture.jsonChunkLength > fixture.glb.size() ||
         jsonStart > fixture.glb.size() ||
-        fixture.jsonChunkLength > fixture.glb.size() - jsonStart) {
+        fixture.jsonChunkLength > fixture.glb.size() - jsonStart ||
+        fixture.binChunkDataOffset > fixture.glb.size()) {
         return false;
     }
 
@@ -210,28 +211,28 @@ inline bool validateSerializedAccessorMetadata(const SkinBindingFixture& fixture
     const std::string compact = compactJsonWhitespace(json);
 
     const std::string expectedBufferViews =
-        "\\"bufferViews\\":["
-        "{\\"buffer\\":0,\\"byteOffset\\":0,\\"byteLength\\":36},"
-        "{\\"buffer\\":0,\\"byteOffset\\":36,\\"byteLength\\":6},"
-        "{\\"buffer\\":0,\\"byteOffset\\":" + std::to_string(fixture.jointsOffset) +
-        ",\\"byteLength\\":12},"
-        "{\\"buffer\\":0,\\"byteOffset\\":" + std::to_string(fixture.weightsOffset) +
-        ",\\"byteLength\\":48},"
-        "{\\"buffer\\":0,\\"byteOffset\\":" +
-        std::to_string(fixture.inverseBindMatricesOffset) + ",\\"byteLength\\":128}]";
+        "\"bufferViews\":["
+        "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6},"
+        "{\"buffer\":0,\"byteOffset\":" + std::to_string(fixture.jointsOffset) +
+        ",\"byteLength\":12},"
+        "{\"buffer\":0,\"byteOffset\":" + std::to_string(fixture.weightsOffset) +
+        ",\"byteLength\":48},"
+        "{\"buffer\":0,\"byteOffset\":" +
+        std::to_string(fixture.inverseBindMatricesOffset) + ",\"byteLength\":128}]";
 
     const std::string expectedAccessors =
-        "\\"accessors\\":["
-        "{\\"bufferView\\":0,\\"componentType\\":5126,\\"count\\":3,\\"type\\":\\"VEC3\\"},"
-        "{\\"bufferView\\":1,\\"componentType\\":5123,\\"count\\":3,\\"type\\":\\"SCALAR\\"},"
-        "{\\"bufferView\\":2,\\"componentType\\":5121,\\"count\\":3,\\"type\\":\\"VEC4\\"},"
-        "{\\"bufferView\\":3,\\"componentType\\":5126,\\"count\\":3,\\"type\\":\\"VEC4\\"},"
-        "{\\"bufferView\\":4,\\"componentType\\":5126,\\"count\\":2,\\"type\\":\\"MAT4\\"}]";
+        "\"accessors\":["
+        "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
+        "{\"bufferView\":2,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":4,\"componentType\":5126,\"count\":2,\"type\":\"MAT4\"}]";
 
     const std::string expectedPrimitive =
-        "\\"attributes\\":{\\"POSITION\\":0,\\"JOINTS_0\\":2,\\"WEIGHTS_0\\":3},\\"indices\\":1";
+        "\"attributes\":{\"POSITION\":0,\"JOINTS_0\":2,\"WEIGHTS_0\":3},\"indices\":1";
     const std::string expectedBufferLength =
-        "\\"buffers\\":[{\\"byteLength\\":" +
+        "\"buffers\":[{\"byteLength\":" +
         std::to_string(fixture.glb.size() - fixture.binChunkDataOffset) + "}]";
 
     return compact.find(expectedBufferViews) != std::string::npos &&
