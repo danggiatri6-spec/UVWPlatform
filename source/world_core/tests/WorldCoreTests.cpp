@@ -1,5 +1,6 @@
 #include <uvw/world/WorldEntityId.hpp>
 #include <uvw/world/WorldEntityRecord.hpp>
+#include <uvw/world/WorldEntityStore.hpp>
 #include <uvw/world/WorldPosition.hpp>
 #include <uvw/world/WorldTransform.hpp>
 #include <uvw/world/WorldTick.hpp>
