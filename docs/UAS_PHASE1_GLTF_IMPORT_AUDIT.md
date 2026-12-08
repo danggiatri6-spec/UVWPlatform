@@ -113,14 +113,14 @@ The PR #31 tests construct small synthetic GLB fixtures. They do not demonstrate
 
 **Required action:** Keep the PR Draft. After data-model and importer fixes, run a real-asset headless fixture suite and publish diagnostics and numerical comparisons.
 
-### F-09 — Validator does not fully validate all imported Morph vector channels
-**Severity: Medium**
+### F-09 — Validator did not fully validate all imported Morph vector channels
+**Severity: Medium — correction submitted in PR #33, verification pending**
 
-The current asset validator checks finite POSITION deltas, but checks only the count (not finite values) for Morph normal/tangent deltas. It also checks tangent vertex count but not tangent finiteness on base MeshData.
+The main-branch validator checked finite POSITION deltas, but checked only the count (not finite values) for Morph normal/tangent deltas. It also checked tangent vertex count but not tangent finiteness on base MeshData.
 
-**Impact:** Non-finite tangent or normal deltas may pass asset validation and reach later processing.
+PR #33 adds finite checks for base MeshData tangents and optional Morph normal/tangent deltas, plus negative tests for NaN and infinity.
 
-**Required action:** Add finite checks for every imported Morph vector channel and base tangent data, with negative tests.
+**Status:** Source and test edits are present in Draft PR #33. No build or test execution has verified them.
 
 ### F-10 — Phase 1 completion evidence is not established by current PRs
 **Severity: Critical for phase governance**
@@ -194,8 +194,9 @@ The predecessor PRs #28 and #30 should not be merged independently while #31 is 
 4. **M2 runtime state:** add per-instance Morph state and immutable frame snapshot representation.
 5. **M3 importer:** preserve node hierarchy, matrix/TRS transforms, Node > Mesh > zero weights, and explicit skin association.
 6. **Importer hardening:** reject or support additional influence sets, validate buffer references and all typed data, complete Morph vector validation.
-7. **Real asset acceptance:** test real generic glTF and VRM assets; keep SL Bento as a separate required adapter/gate.
-8. **Only then** proceed to MakeHuman target conversion or Canonical Body selection.
+7. **Validator hardening:** review PR #33 and execute its non-finite vector tests.
+8. **Real asset acceptance:** test real generic glTF and VRM assets; keep SL Bento as a separate required adapter/gate.
+9. **Only then** proceed to MakeHuman target conversion or Canonical Body selection.
 
 ## 7. Verification boundary
 
