@@ -266,6 +266,58 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     REQUIRE(res.asset->materials.size() == 1);
     REQUIRE(res.asset->materials[0].name == "BodyMat");
 
+    // Unsupported multi-skin assets must fail instead of silently using skins[0].
+    auto multipleSkinsGlb = glb;
+    std::string multipleSkinsJson(
+        reinterpret_cast<const char*>(multipleSkinsGlb.data() + 20), json.size());
+    const std::string singleSkin = "\\"skins\\": [{\\"joints\\": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}]";
+    const auto singleSkinPos = multipleSkinsJson.find(singleSkin);
+    REQUIRE(singleSkinPos != std::string::npos);
+    multipleSkinsJson.replace(singleSkinPos, singleSkin.size(),
+        "\\"skins\\": [{\\"joints\\": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {\\"joints\\": [0,1,2]}]");
+    std::memcpy(multipleSkinsGlb.data() + 20, multipleSkinsJson.data(), multipleSkinsJson.size());
+    const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
+    REQUIRE_FALSE(multipleSkinsRes.success);
+    REQUIRE(multipleSkinsRes.asset == nullptr);
+
+    // Inverse bind matrices must not be silently discarded.
+    auto inverseBindGlb = glb;
+    std::string inverseBindJson(
+        reinterpret_cast<const char*>(inverseBindGlb.data() + 20), json.size());
+    const auto skinJointsPos = inverseBindJson.find("\\"joints\\":");
+    REQUIRE(skinJointsPos != std::string::npos);
+    inverseBindJson.insert(skinJointsPos, "\\"inverseBindMatrices\\": 0, ");
+    std::memcpy(inverseBindGlb.data() + 20, inverseBindJson.data(), inverseBindJson.size());
+    const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
+    REQUIRE_FALSE(inverseBindRes.success);
+    REQUIRE(inverseBindRes.asset == nullptr);
+
+    // A node-level skin selection is valid glTF but cannot yet be represented.
+    auto nodeSkinGlb = glb;
+    std::string nodeSkinJson(
+        reinterpret_cast<const char*>(nodeSkinGlb.data() + 20), json.size());
+    const auto hipsNamePos = nodeSkinJson.find("\\"name\\": \\"Hips\\"");
+    REQUIRE(hipsNamePos != std::string::npos);
+    nodeSkinJson.insert(hipsNamePos + std::string("\\"name\\": \\"Hips\\"").size(), ", \\"skin\\": 0");
+    std::memcpy(nodeSkinGlb.data() + 20, nodeSkinJson.data(), nodeSkinJson.size());
+    const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
+    REQUIRE_FALSE(nodeSkinRes.success);
+    REQUIRE(nodeSkinRes.asset == nullptr);
+
+    // A non-joint intermediary parent must not be dropped from the joint hierarchy.
+    auto intermediaryNodeGlb = glb;
+    std::string intermediaryJson(
+        reinterpret_cast<const char*>(intermediaryNodeGlb.data() + 20), json.size());
+    const std::string lastJointNode = "{\\"name\\": \\"RightFoot\\", \\"translation\\": [0, -0.45, 0]}";
+    const auto lastJointPos = intermediaryJson.find(lastJointNode);
+    REQUIRE(lastJointPos != std::string::npos);
+    intermediaryJson.replace(lastJointPos, lastJointNode.size(),
+        lastJointNode + ", {\\"name\\": \\"HelperNode\\", \\"children\\": [0]}");
+    std::memcpy(intermediaryNodeGlb.data() + 20, intermediaryJson.data(), intermediaryJson.size());
+    const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
+    REQUIRE_FALSE(intermediaryNodeRes.success);
+    REQUIRE(intermediaryNodeRes.asset == nullptr);
+
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
     REQUIRE_FALSE(inst.canUseAnimation());
