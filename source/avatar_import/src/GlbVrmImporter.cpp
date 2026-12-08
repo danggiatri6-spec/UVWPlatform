@@ -131,29 +131,83 @@ private:
         return true;
     }
 
+    static int hexDigit(char c) noexcept {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+        if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+        return -1;
+    }
+
+    bool parseHexQuad(std::uint32_t& value) noexcept {
+        if (_pos + 4 > _src.size()) return false;
+        value = 0;
+        for (int i = 0; i < 4; ++i) {
+            const int digit = hexDigit(_src[_pos++]);
+            if (digit < 0) return false;
+            value = (value << 4u) | static_cast<std::uint32_t>(digit);
+        }
+        return true;
+    }
+
+    static void appendUtf8(std::string& out, std::uint32_t codePoint) {
+        if (codePoint <= 0x7Fu) {
+            out.push_back(static_cast<char>(codePoint));
+        } else if (codePoint <= 0x7FFu) {
+            out.push_back(static_cast<char>(0xC0u | (codePoint >> 6u)));
+            out.push_back(static_cast<char>(0x80u | (codePoint & 0x3Fu)));
+        } else if (codePoint <= 0xFFFFu) {
+            out.push_back(static_cast<char>(0xE0u | (codePoint >> 12u)));
+            out.push_back(static_cast<char>(0x80u | ((codePoint >> 6u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (codePoint & 0x3Fu)));
+        } else {
+            out.push_back(static_cast<char>(0xF0u | (codePoint >> 18u)));
+            out.push_back(static_cast<char>(0x80u | ((codePoint >> 12u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | ((codePoint >> 6u) & 0x3Fu)));
+            out.push_back(static_cast<char>(0x80u | (codePoint & 0x3Fu)));
+        }
+    }
+
     bool parseString(std::string& out) {
         if (_pos >= _src.size() || _src[_pos] != '"') return false;
         ++_pos;
         out.clear();
         while (_pos < _src.size()) {
-            const char c = _src[_pos++];
+            const unsigned char c = static_cast<unsigned char>(_src[_pos++]);
             if (c == '"') return true;
-            if (c == '\\') {
-                if (_pos >= _src.size()) return false;
-                const char esc = _src[_pos++];
-                switch (esc) {
-                case '"': out += '"'; break;
-                case '\\': out += '\\'; break;
-                case '/': out += '/'; break;
-                case 'b': out += '\b'; break;
-                case 'f': out += '\f'; break;
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
-                default: out += esc; break;
+            if (c < 0x20u) return false; // Unescaped control characters are invalid JSON.
+            if (c != '\\') {
+                out += static_cast<char>(c);
+                continue;
+            }
+
+            if (_pos >= _src.size()) return false;
+            const char esc = _src[_pos++];
+            switch (esc) {
+            case '"': out += '"'; break;
+            case '\\': out += '\\'; break;
+            case '/': out += '/'; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'n': out += '\n'; break;
+            case 'r': out += '\r'; break;
+            case 't': out += '\t'; break;
+            case 'u': {
+                std::uint32_t codePoint = 0;
+                if (!parseHexQuad(codePoint)) return false;
+                if (codePoint >= 0xD800u && codePoint <= 0xDBFFu) {
+                    if (_pos + 2 > _src.size() || _src[_pos] != '\\' || _src[_pos + 1] != 'u') return false;
+                    _pos += 2;
+                    std::uint32_t lowSurrogate = 0;
+                    if (!parseHexQuad(lowSurrogate) || lowSurrogate < 0xDC00u || lowSurrogate > 0xDFFFu) return false;
+                    codePoint = 0x10000u + ((codePoint - 0xD800u) << 10u) + (lowSurrogate - 0xDC00u);
+                } else if (codePoint >= 0xDC00u && codePoint <= 0xDFFFu) {
+                    return false; // A low surrogate must follow a high surrogate.
                 }
-            } else {
-                out += c;
+                appendUtf8(out, codePoint);
+                break;
+            }
+            default:
+                return false;
             }
         }
         return false;
@@ -201,7 +255,9 @@ private:
             ++_pos;
             JsonNode val;
             if (!parseValue(val)) return false;
-            obj.emplace(std::move(key), std::move(val));
+            if (!obj.emplace(std::move(key), std::move(val)).second) {
+                return false; // Duplicate object keys are ambiguous and rejected.
+            }
             skipWs();
             if (_pos < _src.size() && _src[_pos] == '}') {
                 ++_pos;
