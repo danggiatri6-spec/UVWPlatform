@@ -274,3 +274,21 @@ All changes above were committed and GitHub-read-back verified. They have **not*
 | F-23 | Unescaped non-ASCII bytes in JSON strings were copied without UTF-8 validation | High | PR #31 now validates UTF-8 scalar sequences and rejects malformed continuation bytes, overlong forms, surrogate encodings and values above U+10FFFF; tests cover valid raw UTF-8 and malformed sequences |
 
 The F-21 through F-23 changes are committed to PR #31 and GitHub-read-back verified. They have not been compiled or executed. The latest PR #31 head has no associated GitHub Actions run. These parser hardening changes do not expand the importer's supported glTF feature set and do not satisfy the real-asset or Architecture Gate requirements.
+
+
+### 8.5 Skin binding and node hierarchy follow-up (2026-12-08)
+
+A source review of the current PR #31 importer implementation found additional correctness gaps. These are findings, not approved implementation changes:
+
+| ID | Finding | Severity | Evidence / consequence | Required disposition |
+|---|---|---|---|---|
+| F-24 | The importer reads only `skins[0]` and does not reject additional skin objects | Critical | Joint ordinal lookup is built from the first skin only; assets containing multiple skins can be accepted while later skin definitions are ignored | Until per-instance SkinBinding exists, explicitly reject assets with more than one skin; later implement per-node/per-instance skin association |
+| F-25 | The importer does not associate a mesh instance's Node `skin` property with its selected skin | Critical | Skinning is generated while iterating mesh primitives, using the single global first-skin joint list; the node-to-mesh instance relationship is not represented | Require Node/MeshInstance/SkinBinding model before accepting skinned scene instances; do not apply one global skin to all primitives |
+| F-26 | Non-joint intermediary Node transforms are not preserved in the imported deform skeleton hierarchy | High | Parent relationships are considered only when the direct parent is also in the selected skin's joints array; a non-joint parent is skipped and the joint is attached as a root, losing ancestor transform contribution | Preserve the complete node transform chain or compute an explicitly validated equivalent joint-local transform; test a non-joint intermediary between joints |
+| F-27 | `skin.inverseBindMatrices` is not read or represented by the current importer path | Critical | The imported SkinningData stores per-vertex joint weights only; no skin-specific inverse-bind matrix array is populated | Add explicit SkinBinding inverse-bind data and validate accessor count/type/order against the selected skin's joints; when absent, follow the glTF-defined identity default |
+
+The source path currently creates one skeleton from the first skin, maps JOINTS_0 ordinals through that first skin's joint list, and creates SkinningData while iterating mesh primitives. It does not create SceneNodeData or MeshInstanceData and does not read a skin's inverseBindMatrices property. This makes the present implementation a constrained single-skin mesh importer, not a correct general skinned-scene importer.
+
+**Safety gate:** until F-24 through F-27 are resolved, PR #31 must not be described as supporting general multi-skin or scene-instanced skinned glTF/VRM assets. A conservative interim policy is to reject unsupported combinations explicitly rather than return a seemingly successful but incorrectly bound AvatarAsset.
+
+These findings are based on GitHub source read-back only. No local build, CTest, CI run, or real-asset validation was performed in this review.
