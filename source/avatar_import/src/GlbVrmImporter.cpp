@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -37,6 +38,11 @@ struct JsonNode {
     [[nodiscard]] bool isArray() const noexcept { return std::holds_alternative<JsonArray>(data); }
     [[nodiscard]] bool isString() const noexcept { return std::holds_alternative<std::string>(data); }
     [[nodiscard]] bool isNumber() const noexcept { return std::holds_alternative<double>(data); }
+    [[nodiscard]] bool isBool() const noexcept { return std::holds_alternative<bool>(data); }
+    [[nodiscard]] bool asBool(bool def = false) const noexcept {
+        if (const auto* value = std::get_if<bool>(&data)) return *value;
+        return def;
+    }
 
     [[nodiscard]] const JsonNode* get(std::string_view k) const noexcept {
         if (const auto* obj = std::get_if<JsonObject>(&data)) {
@@ -209,6 +215,7 @@ struct AccessorSlice {
     std::size_t stride = 0;
     int componentType = 0;
     std::string type;
+    bool normalized = false;
 };
 
 std::optional<AccessorSlice> resolveAccessor(
@@ -217,44 +224,155 @@ std::optional<AccessorSlice> resolveAccessor(
     std::int64_t accessorIdx) {
     const auto* accessors = root.get("accessors");
     const auto* views = root.get("bufferViews");
-    if (!accessors || !accessors->isArray() || !views || !views->isArray()) return std::nullopt;
-    const auto& accArr = std::get<JsonArray>(accessors->data);
-    const auto& viewArr = std::get<JsonArray>(views->data);
-    if (accessorIdx < 0 || static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
-
-    const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
-    const auto viewIdx = acc.get("bufferView") ? acc.get("bufferView")->asInt(-1) : -1;
-    if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
-
-    const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
-    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
-    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
-    const std::size_t totalOffset = bvOffset + accOffset;
-    if (totalOffset >= bin.size()) return std::nullopt;
-
-    AccessorSlice slice;
-    slice.ptr = bin.data() + totalOffset;
-    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
-    slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
-    slice.type = acc.get("type") ? acc.get("type")->asString() : "";
-
-    std::size_t compBytes = 4;
-    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
-    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
-    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
-    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
-
-    std::size_t numComps = 1;
-    if (slice.type == "VEC2") numComps = 2;
-    else if (slice.type == "VEC3") numComps = 3;
-    else if (slice.type == "VEC4") numComps = 4;
-
-    const std::size_t elemSize = compBytes * numComps;
-    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
-    slice.stride = (bvStride > 0) ? bvStride : elemSize;
-    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+    if (!accessors || !accessors->isArray() || !views || !views->isArray() ||
+        accessorIdx < 0) {
         return std::nullopt;
     }
+
+    const auto& accArr = std::get<JsonArray>(accessors->data);
+    const auto& viewArr = std::get<JsonArray>(views->data);
+    if (static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
+
+    const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
+    const auto* viewIndexNode = acc.get("bufferView");
+    const auto* countNode = acc.get("count");
+    const auto* componentTypeNode = acc.get("componentType");
+    const auto* typeNode = acc.get("type");
+    if (!viewIndexNode || !viewIndexNode->isNumber() ||
+        !countNode || !countNode->isNumber() ||
+        !componentTypeNode || !componentTypeNode->isNumber() ||
+        !typeNode || !typeNode->isString()) {
+        return std::nullopt; // Sparse-only accessors are not supported by this importer.
+    }
+
+    const double viewIndexValue = viewIndexNode->asNumber(-1.0);
+    const double countValue = countNode->asNumber(0.0);
+    const double componentTypeValue = componentTypeNode->asNumber(0.0);
+    if (viewIndexValue < 0.0 || std::floor(viewIndexValue) != viewIndexValue ||
+        countValue <= 0.0 || std::floor(countValue) != countValue ||
+        componentTypeValue < 0.0 || std::floor(componentTypeValue) != componentTypeValue ||
+        viewIndexValue >= static_cast<double>(viewArr.size()) ||
+        countValue >= static_cast<double>(std::numeric_limits<std::size_t>::max()) ||
+        componentTypeValue > 65535.0) {
+        return std::nullopt;
+    }
+
+    const auto viewIdx = static_cast<std::size_t>(viewIndexValue);
+    const auto& bv = viewArr[viewIdx];
+    if (!bv.isObject()) return std::nullopt;
+
+    // GLB currently exposes one embedded buffer. Reject references to other buffers.
+    if (const auto* bufferNode = bv.get("buffer")) {
+        if (!bufferNode->isNumber() || bufferNode->asNumber(-1.0) != 0.0) return std::nullopt;
+    }
+
+    const auto readNonNegativeSize = [](const JsonNode* node, std::size_t defaultValue,
+                                        bool required, std::size_t& out) -> bool {
+        if (!node) {
+            if (required) return false;
+            out = defaultValue;
+            return true;
+        }
+        if (!node->isNumber()) return false;
+        const double value = node->asNumber(-1.0);
+        if (!std::isfinite(value) || value < 0.0 || std::floor(value) != value ||
+            value >= static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+            return false;
+        }
+        out = static_cast<std::size_t>(value);
+        return true;
+    };
+
+    const auto* buffers = root.get("buffers");
+    if (!buffers || !buffers->isArray() || std::get<JsonArray>(buffers->data).empty()) {
+        return std::nullopt;
+    }
+    const auto& buffer0 = std::get<JsonArray>(buffers->data).front();
+    std::size_t declaredBufferLength = 0;
+    if (!buffer0.isObject() ||
+        !readNonNegativeSize(buffer0.get("byteLength"), 0, true, declaredBufferLength)) {
+        return std::nullopt;
+    }
+
+    std::size_t viewOffset = 0;
+    std::size_t viewLength = 0;
+    std::size_t accessorOffset = 0;
+    std::size_t count = 0;
+    if (!readNonNegativeSize(bv.get("byteOffset"), 0, false, viewOffset) ||
+        !readNonNegativeSize(bv.get("byteLength"), 0, true, viewLength) ||
+        !readNonNegativeSize(acc.get("byteOffset"), 0, false, accessorOffset) ||
+        !readNonNegativeSize(countNode, 0, true, count) ||
+        count == 0 || declaredBufferLength > bin.size() ||
+        viewOffset > declaredBufferLength ||
+        viewLength > declaredBufferLength - viewOffset) {
+        return std::nullopt;
+    }
+
+    const int componentType = static_cast<int>(componentTypeValue);
+    std::size_t componentBytes = 0;
+    switch (componentType) {
+    case 5120: // BYTE
+    case 5121: // UNSIGNED_BYTE
+        componentBytes = 1;
+        break;
+    case 5122: // SHORT
+    case 5123: // UNSIGNED_SHORT
+        componentBytes = 2;
+        break;
+    case 5125: // UNSIGNED_INT
+    case 5126: // FLOAT
+        componentBytes = 4;
+        break;
+    default:
+        return std::nullopt;
+    }
+
+    bool normalized = false;
+    if (const auto* normalizedNode = acc.get("normalized")) {
+        if (!normalizedNode->isBool()) return std::nullopt;
+        normalized = normalizedNode->asBool();
+    }
+    if (normalized && (componentType == 5125 || componentType == 5126)) {
+        return std::nullopt;
+    }
+
+    const std::string type = typeNode->asString();
+    std::size_t componentCount = 0;
+    if (type == "SCALAR") componentCount = 1;
+    else if (type == "VEC2") componentCount = 2;
+    else if (type == "VEC3") componentCount = 3;
+    else if (type == "VEC4") componentCount = 4;
+    else return std::nullopt; // This importer only consumes scalar and vector attributes.
+
+    const std::size_t elementSize = componentBytes * componentCount;
+    std::size_t stride = elementSize;
+    if (const auto* strideNode = bv.get("byteStride")) {
+        std::size_t declaredStride = 0;
+        if (!readNonNegativeSize(strideNode, 0, true, declaredStride) ||
+            declaredStride < elementSize || declaredStride > 252 ||
+            declaredStride % 4 != 0) {
+            return std::nullopt;
+        }
+        stride = declaredStride;
+    }
+
+    // Enforce glTF component alignment and the declared bufferView range, not merely
+    // the total BIN chunk range. Subtraction-based checks avoid integer overflow.
+    if (viewOffset % componentBytes != 0 || accessorOffset % componentBytes != 0 ||
+        viewOffset > bin.size() || viewLength > bin.size() - viewOffset ||
+        accessorOffset > viewLength || elementSize > viewLength - accessorOffset) {
+        return std::nullopt;
+    }
+    const std::size_t availableAfterFirst = viewLength - accessorOffset - elementSize;
+    if (count - 1 > availableAfterFirst / stride) return std::nullopt;
+
+    AccessorSlice slice;
+    slice.ptr = bin.data() + viewOffset + accessorOffset;
+    slice.count = count;
+    slice.stride = stride;
+    slice.componentType = componentType;
+    slice.type = type;
+    slice.normalized = normalized;
     return slice;
 }
 
@@ -262,6 +380,36 @@ float readFloat(const std::uint8_t* p) noexcept {
     float v = 0.0f;
     std::memcpy(&v, p, sizeof(float));
     return v;
+}
+
+float readFloatComponent(const std::uint8_t* p, int componentType, bool normalized) noexcept {
+    switch (componentType) {
+    case 5126:
+        return readFloat(p);
+    case 5121: {
+        const auto value = static_cast<std::uint8_t>(p[0]);
+        return normalized ? static_cast<float>(value) / 255.0f : static_cast<float>(value);
+    }
+    case 5123: {
+        const std::uint16_t value = static_cast<std::uint16_t>(p[0]) |
+                                    (static_cast<std::uint16_t>(p[1]) << 8u);
+        return normalized ? static_cast<float>(value) / 65535.0f : static_cast<float>(value);
+    }
+    case 5120: {
+        const int raw = p[0] < 128u ? static_cast<int>(p[0]) : static_cast<int>(p[0]) - 256;
+        return normalized ? static_cast<float>(std::max(raw, -127)) / 127.0f
+                          : static_cast<float>(raw);
+    }
+    case 5122: {
+        const std::uint16_t bits = static_cast<std::uint16_t>(p[0]) |
+                                   (static_cast<std::uint16_t>(p[1]) << 8u);
+        const int raw = bits < 0x8000u ? static_cast<int>(bits) : static_cast<int>(bits) - 65536;
+        return normalized ? static_cast<float>(std::max(raw, -32767)) / 32767.0f
+                          : static_cast<float>(raw);
+    }
+    default:
+        return 0.0f;
+    }
 }
 
 std::string toLowerAscii(std::string_view s) {
@@ -443,12 +591,21 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
             if (!prims || !prims->isArray()) continue;
             for (const auto& prim : std::get<JsonArray>(prims->data)) {
                 const auto* attrs = prim.get("attributes");
-                if (!attrs || !attrs->isObject()) continue;
+                if (!attrs || !attrs->isObject() || !attrs->get("POSITION")) {
+                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-POS-00",
+                        "A mesh primitive must provide a POSITION accessor."});
+                    return fail;
+                }
                 const auto* posAccNode = attrs->get("POSITION");
-                if (!posAccNode) continue;
 
                 const auto posSlice = resolveAccessor(root, binChunk, posAccNode->asInt(-1));
-                if (!posSlice || posSlice->count == 0) continue;
+                if (!posSlice || posSlice->count == 0 ||
+                    posSlice->componentType != 5126 || posSlice->type != "VEC3" ||
+                    posSlice->stride < sizeof(float) * 3) {
+                    fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-POS-01",
+                        "POSITION must reference a valid FLOAT VEC3 accessor."});
+                    return fail;
+                }
 
                 uvw::asset::MeshData meshData;
                 meshData.name = m.get("name") ? m.get("name")->asString("GlbMesh") : "GlbMesh";
@@ -459,8 +616,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 }
 
                 if (const auto* nNode = attrs->get("NORMAL")) {
-                    if (const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
-                        nSlice && nSlice->count == posSlice->count) {
+                    const auto nSlice = resolveAccessor(root, binChunk, nNode->asInt(-1));
+                    if (!nSlice || nSlice->count != posSlice->count ||
+                        nSlice->componentType != 5126 || nSlice->type != "VEC3" ||
+                        nSlice->stride < sizeof(float) * 3) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-NRM-01",
+                            "NORMAL must reference a valid FLOAT VEC3 accessor matching POSITION count."});
+                        return fail;
+                    }
+                    {
                         meshData.normals.resize(nSlice->count);
                         for (std::size_t i = 0; i < nSlice->count; ++i) {
                             const auto* p = nSlice->ptr + i * nSlice->stride;
@@ -469,18 +633,43 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
                 if (const auto* uvNode = attrs->get("TEXCOORD_0")) {
-                    if (const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
-                        uvSlice && uvSlice->count == posSlice->count) {
+                    const auto uvSlice = resolveAccessor(root, binChunk, uvNode->asInt(-1));
+                    const bool validUvType = uvSlice && uvSlice->type == "VEC2" &&
+                        (uvSlice->componentType == 5126 ||
+                         ((uvSlice->componentType == 5121 || uvSlice->componentType == 5123) &&
+                          uvSlice->normalized));
+                    if (!uvSlice || uvSlice->count != posSlice->count || !validUvType ||
+                        uvSlice->stride < (uvSlice->componentType == 5121 ? 2u :
+                                           (uvSlice->componentType == 5123 ? 4u : sizeof(float) * 2))) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-UV0-01",
+                            "TEXCOORD_0 must be FLOAT VEC2 or normalized UNSIGNED_BYTE/UNSIGNED_SHORT VEC2 matching POSITION count."});
+                        return fail;
+                    }
+                    {
                         meshData.texCoords0.resize(uvSlice->count);
                         for (std::size_t i = 0; i < uvSlice->count; ++i) {
                             const auto* p = uvSlice->ptr + i * uvSlice->stride;
-                            meshData.texCoords0[i] = {readFloat(p), readFloat(p + 4)};
+                            const std::size_t componentBytes = uvSlice->componentType == 5121 ? 1u :
+                                                               (uvSlice->componentType == 5123 ? 2u : 4u);
+                            meshData.texCoords0[i] = {
+                                readFloatComponent(p, uvSlice->componentType, uvSlice->normalized),
+                                readFloatComponent(p + componentBytes, uvSlice->componentType, uvSlice->normalized)};
                         }
                     }
                 }
 
                 if (const auto* idxNode = prim.get("indices")) {
-                    if (const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1))) {
+                    const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1));
+                    if (!iSlice || iSlice->type != "SCALAR" || iSlice->normalized ||
+                        (iSlice->componentType != 5121 && iSlice->componentType != 5123 &&
+                         iSlice->componentType != 5125) ||
+                        iSlice->stride < (iSlice->componentType == 5121 ? 1u :
+                                          (iSlice->componentType == 5123 ? 2u : 4u))) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-IDX-01",
+                            "Indices must reference a valid UNSIGNED_BYTE/SHORT/INT SCALAR accessor."});
+                        return fail;
+                    }
+                    {
                         meshData.indices.resize(iSlice->count);
                         for (std::size_t i = 0; i < iSlice->count; ++i) {
                             const auto* p = iSlice->ptr + i * iSlice->stride;
@@ -490,6 +679,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                                 meshData.indices[i] = readU32LE(p);
                             } else if (iSlice->componentType == 5121) {
                                 meshData.indices[i] = p[0];
+                            }
+                            const std::uint32_t index = meshData.indices[i];
+                            const std::uint32_t reservedMaximum =
+                                iSlice->componentType == 5121 ? 0xFFu :
+                                (iSlice->componentType == 5123 ? 0xFFFFu : 0xFFFFFFFFu);
+                            if (index >= posSlice->count || index == reservedMaximum) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-IDX-02",
+                                    "Index value is outside the primitive vertex range or uses the reserved maximum component value."});
+                                return fail;
                             }
                         }
                     }
@@ -507,40 +705,66 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 if (!skinJointNodes.empty()) {
                     const auto* jNode = attrs->get("JOINTS_0");
                     const auto* wNode = attrs->get("WEIGHTS_0");
+                    if ((jNode == nullptr) != (wNode == nullptr)) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-01",
+                            "JOINTS_0 and WEIGHTS_0 must be supplied together."});
+                        return fail;
+                    }
                     if (jNode && wNode) {
                         const auto jSlice = resolveAccessor(root, binChunk, jNode->asInt(-1));
                         const auto wSlice = resolveAccessor(root, binChunk, wNode->asInt(-1));
-                        if (jSlice && wSlice && jSlice->count == posSlice->count && wSlice->count == posSlice->count) {
-                            uvw::asset::SkinningData skin;
-                            skin.meshIndex = meshCounter;
-                            for (std::size_t v = 0; v < posSlice->count; ++v) {
-                                const auto* jp = jSlice->ptr + v * jSlice->stride;
-                                const auto* wp = wSlice->ptr + v * wSlice->stride;
-                                uvw::asset::SkinInfluence infs[4]{};
-                                std::size_t count = 0;
-                                float sum = 0.0f;
-                                for (int k = 0; k < 4; ++k) {
-                                    std::uint32_t rawJ = 0;
-                                    if (jSlice->componentType == 5121) rawJ = jp[k];
-                                    else if (jSlice->componentType == 5123) rawJ = static_cast<std::uint32_t>(jp[k * 2]) | (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
-                                    const float w = readFloat(wp + k * 4);
-                                    if (w > 1e-5f && rawJ < skinJointNodes.size()) {
-                                        if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
-                                            infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
-                                            sum += w;
-                                        }
+                        if (!jSlice || !wSlice ||
+                            jSlice->count != posSlice->count || wSlice->count != posSlice->count ||
+                            jSlice->type != "VEC4" ||
+                            (jSlice->componentType != 5121 && jSlice->componentType != 5123) ||
+                            wSlice->type != "VEC4" ||
+                            !(wSlice->componentType == 5126 ||
+                              ((wSlice->componentType == 5121 || wSlice->componentType == 5123) &&
+                               wSlice->normalized)) ||
+                            jSlice->normalized ||
+                            jSlice->stride < (jSlice->componentType == 5121 ? 4u : 8u) ||
+                            wSlice->stride < (wSlice->componentType == 5121 ? 4u :
+                                              (wSlice->componentType == 5123 ? 8u : sizeof(float) * 4))) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-02",
+                                "JOINTS_0 must be unnormalized UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4 or normalized UNSIGNED_BYTE/SHORT VEC4, both matching POSITION count."});
+                            return fail;
+                        }
+                        uvw::asset::SkinningData skin;
+                        skin.meshIndex = meshCounter;
+                        for (std::size_t v = 0; v < posSlice->count; ++v) {
+                            const auto* jp = jSlice->ptr + v * jSlice->stride;
+                            const auto* wp = wSlice->ptr + v * wSlice->stride;
+                            uvw::asset::SkinInfluence infs[4]{};
+                            std::size_t count = 0;
+                            float sum = 0.0f;
+                            for (int k = 0; k < 4; ++k) {
+                                std::uint32_t rawJ = 0;
+                                if (jSlice->componentType == 5121) rawJ = jp[k];
+                                else if (jSlice->componentType == 5123) {
+                                    rawJ = static_cast<std::uint32_t>(jp[k * 2]) |
+                                           (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
+                                }
+                                const std::size_t weightComponentBytes = wSlice->componentType == 5121 ? 1u :
+                                                                          (wSlice->componentType == 5123 ? 2u : 4u);
+                                const float w = readFloatComponent(
+                                    wp + static_cast<std::size_t>(k) * weightComponentBytes,
+                                    wSlice->componentType, wSlice->normalized);
+                                if (w > 1e-5f && rawJ < skinJointNodes.size()) {
+                                    if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
+                                        infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
+                                        sum += w;
                                     }
                                 }
-                                if (count > 0 && sum > 1e-5f) {
-                                    for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
-                                    skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
-                                } else {
-                                    const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
-                                    skin.addVertexInfluences(fallback);
-                                }
                             }
-                            builder.addSkinning(std::move(skin));
+                            if (count > 0 && sum > 1e-5f) {
+                                for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
+                                skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
+                            } else {
+                                const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
+                                skin.addVertexInfluences(fallback);
+                            }
                         }
+                        builder.addSkinning(std::move(skin));
                     }
                 }
 
