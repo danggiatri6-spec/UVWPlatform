@@ -291,3 +291,116 @@ M1 is reviewable only when the following are specified and tested:
 - immutable AvatarAsset defaults versus isolated AvatarInstance mutable state.
 
 M2 remains blocked until the M1 model is approved. M3 remains blocked until M1 and M2 pass their tests. The importer must continue rejecting Node weights until M1-M3 are implemented and the real-asset acceptance gate in §11 is met.
+
+
+### 12.8 SkinBinding mathematical contract (review proposal; not approved)
+
+This section defines the transform-space contract that a future SkinBinding implementation must satisfy. It does not implement skinning or approve M1/M2.
+
+#### 12.8.1 Spaces and notation
+
+Use column vectors and the repository convention: right-handed coordinates, +Y up, +Z forward, meters, column-major GLM storage, and parent-before-child evaluation. Matrix multiplication is written right-to-left on column vectors.
+
+- `L_n`: local transform of scene node `n`.
+- `G_n(t)`: global transform of node `n) at time/pose `t`.
+- `m`: the scene node that instantiates the skinned mesh.
+- `j_k`: the scene node referenced by `skin.joints[k]`.
+- `B_k`: inverse bind matrix for skin-joint ordinal `k`.
+- `p_mesh`: a bind-space vertex position expressed in the skinned Mesh's local coordinate system.
+
+For a root node, `G_n = L_n`. For a child node `n) with parent `p`, `G_n(t) = G_p(t) * L_n(t)`. Every non-joint intermediary node participates in this product; a deform skeleton may collapse intermediary nodes only by multiplying their complete local-transform chain in order.
+
+#### 12.8.2 Per-joint palette matrix
+
+For a mesh instance bound to a Skin, the joint matrix in Mesh-local coordinates is:
+
+```text
+P_k(t) = inverse(G_m(t)) * G_jk(t) * B_k
+```
+
+The per-vertex LBS matrix is:
+
+```text
+S_v(t) = sum over k ( weight[v,k] * P_k(t) )
+p_mesh_deformed(t) = S_v(t) * vec4(p_mesh, 1)
+p_world(t) = G_m(t) * p_mesh_deformed(t)
+```
+
+This ordering is mandatory: the inverse global transform of the skinned Mesh node converts the joint transform into the Mesh-local space expected by the vertex data; the inverse bind matrix is applied before the base Mesh-node transform. Do not substitute `G_j * B_k * inverse(G_m)` or apply the Mesh-node transform twice.
+
+At bind pose, a valid binding must satisfy, within a declared numeric tolerance:
+
+```text
+B_k = inverse(G_jk_bind) * G_m_bind
+P_k(bind) = identity
+p_world(bind) = G_m_bind * p_mesh
+```
+
+This bind-pose identity is a critical invariant, not an optional visual heuristic. A mismatch indicates inconsistent source mesh space, joint global bind transforms, inverse-bind ordering, or coordinate conversion.
+
+#### 12.8.3 SkinBinding data ownership
+
+A future immutable `SkinBindingData` should represent one resolved binding, not per-vertex influences:
+
+- asset-local SkinBinding identity;
+- source skin index for provenance;
+- resolved Mesh-instance association (or an explicit reusable binding definition plus per-instance reference);
+- ordered source joint-node indices;
+- ordered source-joint-ordinal to internal deform `JointIndex` mapping;
+- resolved skeleton/common-root reference and complete hierarchy transform provenance;
+- one inverse-bind matrix per mapped joint ordinal;
+- validated matrix convention and bind-pose validation result.
+
+Existing `SkinningData` remains the per-Mesh vertex influence resource: Mesh index, CSR offsets, and `SkinInfluence` entries. Its `SkinInfluence::jointIndex` must be an internal deform-skeleton index, never a Canonical BoneID and never a raw glTF skin-joint ordinal. The importer must resolve `JOINTS_n` values through the selected Node's Skin joint-order mapping before writing this resource.
+
+Do not place inverse-bind matrices in a global SkeletonDefinition: the same deform skeleton can be referenced by different skins/bindings with different mesh bind spaces.
+
+#### 12.8.4 glTF validation requirements
+
+For each referenced Skin:
+
+- `joints` is non-empty, contains valid Node indices, and has no duplicates.
+- All joints belong to one valid common node hierarchy root; if `skin.skeleton` exists, it must identify the closest common root or a direct/indirect parent of it, and the required root must belong to the same Scene as the skinned Node.
+- `inverseBindMatrices`, when present, references an accessor with FLOAT components and MAT4 type; accessor count is **at least** the number of joints, and the first N matrices correspond in exact `skin.joints` order.
+- Every used matrix is finite and has the required affine fourth row `[0, 0, 0, 1]`; reject invalid values rather than silently replacing them.
+- When `inverseBindMatrices` is absent, construct one identity matrix per joint, as specified by glTF. Do not treat absence as an error or as an empty binding.
+- Each skinned Mesh Node resolves its own `skin` reference. Never infer the binding from `skins[0]`.
+- Each `JOINTS_n` / `WEIGHTS_n` set is VEC4; JOINTS components are unsigned byte/short, WEIGHTS are FLOAT or normalized unsigned byte/short; the number of JOINTS and WEIGHTS sets match; all joint ordinals are within the selected Skin's joint list.
+- Preserve all influence sets or explicitly reject excess sets. Do not silently discard `JOINTS_1` and later sets.
+- Weights are non-negative. A vertex must not contain more than one non-zero influence for the same joint. FLOAT weight sums should be close to 1 within a documented tolerance; normalized integer source sums must meet the glTF encoded-sum rule. Any normalization policy must be explicit and tested, not an undocumented correction.
+
+#### 12.8.5 Transform and runtime requirements
+
+- The mesh-node global transform and joint-node global transforms must be evaluated from the same scene graph and same pose snapshot.
+- Non-joint ancestors between a joint and its nearest joint ancestor must contribute to the collapsed deform-joint local transform.
+- If a Skin is reused by multiple mesh Nodes, each mesh instance computes its own mesh-node inverse transform in the palette; a shared SkeletonDefinition does not imply a shared final joint palette.
+- Singular or non-invertible mesh-node global transforms must fail validation/runtime binding explicitly; never emit NaN/Inf palette matrices.
+- Renderer-facing palette data is derived per AvatarFrameState and is immutable to consumers. AvatarAsset owns static binding data; AvatarInstance owns pose and any per-instance binding selection/state.
+
+#### 12.8.6 Required numerical tests
+
+1. Identity bind pose: every `P_k(bind)` is identity within tolerance.
+2. Mesh Node has non-identity translation/rotation/scale: verify the inverse mesh global is applied exactly once.
+3. Joint under one or more non-joint intermediary nodes: verify global transform equivalence to the full node chain.
+4. Two Mesh Nodes share one Skin and Skeleton but have different global transforms: verify their palettes differ only as mathematically required by each mesh-node inverse.
+5. Explicit inverse-bind matrices and omitted inverse-bind matrices (identity default).
+6. Inverse-bind accessor count greater than joint count: first N used in skin-joint order; extra values are not mis-indexed.
+7. Reject non-FLOAT/MAT4 accessor, non-finite matrix, invalid affine row, invalid joint node, duplicate joint node and invalid common-root/scene relationship.
+8. Multi-set influences (JOINTS_0/WEIGHTS_0 plus JOINTS_1/WEIGHTS_1), duplicate non-zero joint influence, out-of-range joint ordinal, negative weights and invalid weight sums.
+9. CPU reference LBS result compared against the runtime palette path with a declared positional error tolerance.
+
+#### 12.8.7 Normative references
+
+The formulas and input constraints above follow Khronos glTF 2.0 §3.7.3 (Skins, Joint Hierarchy and Skinned Mesh Attributes) and the Skin object definition (§5.28). In particular, glTF defines the joint matrix as `inverse(globalTransform(meshNode)) * globalJointTransform(joint) * inverseBindMatrix`; omitted inverse-bind matrices default to identity; and the inverse-bind accessor count must be greater than or equal to the number of joints.
+
+Reference: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+
+### 12.9 Repository gap confirmed against current source
+
+The current repository's `SkinningData` contains only `meshIndex`, resource identity, CSR vertex-influence offsets and `SkinInfluence` entries. It does not contain per-Skin inverse-bind matrices, source skin-joint ordering, Skin identity, mesh-node binding or common-root provenance. `AvatarAsset` has a separate `BindPose` and deform `SkeletonDefinition`, but that does not by itself represent the glTF Skin-to-mesh binding relationship described above.
+
+Therefore:
+- do not overload `SkinningData` with source Skin semantics;
+- do not assume the existing `BindPose` is equivalent to glTF `inverseBindMatrices` without a verified mapping and bind-pose identity test;
+- keep the current importer rejection for explicit inverse-bind matrices and Node skin selection until the data model and tests are approved and implemented;
+- do not claim skinning correctness based only on successful parsing of JOINTS/WEIGHTS accessors.
