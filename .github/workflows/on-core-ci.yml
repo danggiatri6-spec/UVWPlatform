@@ -63,12 +63,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
 
       - name: Configure
-        run: cmake -S source/on_core -B build/on_core -G Ninja
-        env:
-          CXX: ${{ matrix.compiler.cxx }}
-          CMAKE_TOOLCHAIN_FILE: ${{ runner.temp }}/vcpkg/scripts/buildsystems/vcpkg.cmake
-          VCPKG_MANIFEST_DIR: ${{ github.workspace }}/source
-          VCPKG_TARGET_TRIPLET: x64-linux
+        run: cmake -S source/on_core -B build/on_core -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} -DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_DIR=$GITHUB_WORKSPACE/source -DVCPKG_TARGET_TRIPLET=x64-linux
 
       - name: Build
         run: cmake --build build/on_core --target on_core_tests
