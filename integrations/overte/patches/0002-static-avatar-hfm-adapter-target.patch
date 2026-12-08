@@ -73,6 +73,8 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteRegionCoordinates.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityId.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeAdapter.cpp"
+        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeProjectionPlanner.cpp"
+        "${UVW_SOURCE_ROOT}/integrations/overte/src/OverteEntityTreeProjectionExecutor.cpp"
 +        "${UVW_SOURCE_ROOT}/integrations/overte/src/OvertePlayerSessionRegistry.cpp")
 +    add_library(uvw::overte_entity_tree_adapter ALIAS uvw_overte_entity_tree_adapter)
 +    target_compile_features(uvw_overte_entity_tree_adapter PUBLIC cxx_std_20)
