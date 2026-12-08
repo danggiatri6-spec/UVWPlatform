@@ -540,6 +540,21 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(duplicateJointRes.asset == nullptr);
     REQUIRE(hasDiagnosticCode(duplicateJointRes, "GLB-SKIN-14"));
 
+    // Skin joint node references outside the glTF nodes array must fail with
+    // the dedicated range diagnostic, not a generic skeleton/build error.
+    std::string outOfRangeSkinJointJson = json;
+    const std::string validJointList =
+        R"("joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14])";
+    const auto validJointListPos = outOfRangeSkinJointJson.find(validJointList);
+    REQUIRE(validJointListPos != std::string::npos);
+    outOfRangeSkinJointJson.replace(validJointListPos, validJointList.size(),
+        R"("joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,15])");
+    const auto outOfRangeSkinJointGlb = rebuildGlbWithJson(outOfRangeSkinJointJson);
+    const ImportResult outOfRangeSkinJointRes = importer.importFromBytes(outOfRangeSkinJointGlb);
+    REQUIRE_FALSE(outOfRangeSkinJointRes.success);
+    REQUIRE(outOfRangeSkinJointRes.asset == nullptr);
+    REQUIRE(hasDiagnosticCode(outOfRangeSkinJointRes, "GLB-SKIN-12"));
+
     // Inverse bind matrices must not be silently discarded.
     std::string inverseBindJson = json;
     const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
