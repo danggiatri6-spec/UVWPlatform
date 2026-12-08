@@ -73,9 +73,19 @@ void validateMesh(
         }
     }
 
-    if (!mesh.tangents.empty() && mesh.tangents.size() != vCount) {
-        out.valid = false;
-        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " tangents count mismatch.");
+    if (!mesh.tangents.empty()) {
+        if (mesh.tangents.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " tangents count mismatch.");
+        } else {
+            for (const auto& tangent : mesh.tangents) {
+                if (!isFiniteVec4(tangent)) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite tangent.");
+                    break;
+                }
+            }
+        }
     }
 
     auto checkUv = [&](const std::vector<glm::vec2>& uvs, const char* name) {
@@ -97,9 +107,19 @@ void validateMesh(
     checkUv(mesh.texCoords0, "texCoords0");
     checkUv(mesh.texCoords1, "texCoords1");
 
-    if (!mesh.vertexColors.empty() && mesh.vertexColors.size() != vCount) {
-        out.valid = false;
-        out.errors.push_back("Mesh " + std::to_string(meshIdx) + " vertexColors count mismatch.");
+    if (!mesh.vertexColors.empty()) {
+        if (mesh.vertexColors.size() != vCount) {
+            out.valid = false;
+            out.errors.push_back("Mesh " + std::to_string(meshIdx) + " vertexColors count mismatch.");
+        } else {
+            for (const auto& color : mesh.vertexColors) {
+                if (!isFiniteVec4(color)) {
+                    out.valid = false;
+                    out.errors.push_back("Mesh " + std::to_string(meshIdx) + " has non-finite vertex color.");
+                    break;
+                }
+            }
+        }
     }
 
     if (mesh.indices.empty() || (mesh.indices.size() % 3) != 0) {
@@ -328,13 +348,33 @@ AssetValidationResult AvatarAssetValidator::validate(const AvatarAsset& asset) {
                 break;
             }
         }
-        if (!mt.normalDeltas.empty() && mt.normalDeltas.size() != vCount) {
-            res.valid = false;
-            res.errors.push_back("MorphTarget " + mt.morphId + " normalDeltas count mismatch.");
+        if (!mt.normalDeltas.empty()) {
+            if (mt.normalDeltas.size() != vCount) {
+                res.valid = false;
+                res.errors.push_back("MorphTarget " + mt.morphId + " normalDeltas count mismatch.");
+            } else {
+                for (const auto& delta : mt.normalDeltas) {
+                    if (!isFiniteVec3(delta)) {
+                        res.valid = false;
+                        res.errors.push_back("MorphTarget " + mt.morphId + " has non-finite normal delta.");
+                        break;
+                    }
+                }
+            }
         }
-        if (!mt.tangentDeltas.empty() && mt.tangentDeltas.size() != vCount) {
-            res.valid = false;
-            res.errors.push_back("MorphTarget " + mt.morphId + " tangentDeltas count mismatch.");
+        if (!mt.tangentDeltas.empty()) {
+            if (mt.tangentDeltas.size() != vCount) {
+                res.valid = false;
+                res.errors.push_back("MorphTarget " + mt.morphId + " tangentDeltas count mismatch.");
+            } else {
+                for (const auto& delta : mt.tangentDeltas) {
+                    if (!isFiniteVec3(delta)) {
+                        res.valid = false;
+                        res.errors.push_back("MorphTarget " + mt.morphId + " has non-finite tangent delta.");
+                        break;
+                    }
+                }
+            }
         }
         if (!mt.hasValidWeightRange()) {
             res.valid = false;
