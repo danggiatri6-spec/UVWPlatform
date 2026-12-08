@@ -863,29 +863,38 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
         expectMatrixNear(decoded, expected);
     }
 
-    const std::array<std::array<double, 2>, 3> vertexWeights = {{
-        {{0.25, 0.75}},
-        {{0.60, 0.40}},
-        {{0.65, 0.35}}
-    }};
-
     for (std::size_t vertex = 0; vertex < fixture.positions.size(); ++vertex) {
+        // Decode POSITION, JOINTS_0, and WEIGHTS_0 from the actual GLB BIN
+        // chunk. Convert influence slots to Skin source-joint ordinal weights.
+        const glm::dvec3 serializedPosition = readSerializedPosition(fixture, vertex);
+        const auto serializedJoints = readSerializedJointIndices(fixture, vertex);
+        const auto serializedWeights = readSerializedWeights(fixture, vertex);
+        std::array<double, 2> sourceOrdinalWeights{0.0, 0.0};
+        double totalWeight = 0.0;
+        for (std::size_t influence = 0; influence < 4; ++influence) {
+            if (serializedWeights[influence] <= 0.0) continue;
+            REQUIRE(serializedJoints[influence] < 2);
+            sourceOrdinalWeights[serializedJoints[influence]] += serializedWeights[influence];
+            totalWeight += serializedWeights[influence];
+        }
+        REQUIRE(std::abs(totalWeight - 1.0) <= 1e-6);
+
         const glm::dvec3 worldOracle =
-            evaluateWorldSpaceLbs(fixture, oracleJointGlobals, fixture.positions[vertex], vertexWeights[vertex]);
+            evaluateWorldSpaceLbs(fixture, oracleJointGlobals, serializedPosition, sourceOrdinalWeights);
 
         // Reference-node bind pose: each joint palette collapses to the
         // reference Mesh Node global transform.
         expectPositionNear(worldOracle,
-            glm::dvec3(oracleMeshReference * glm::dvec4(fixture.positions[vertex], 1.0)));
+            glm::dvec3(oracleMeshReference * glm::dvec4(serializedPosition, 1.0)));
 
         // Mesh-local palette followed by the Mesh Node transform must produce
         // the same world result for both nodes sharing the Skin.
         const glm::dvec3 referenceNodeResult =
             evaluateMeshLocalThenWorldLbs(fixture, oracleJointGlobals, oracleMeshReference,
-                                           fixture.positions[vertex], vertexWeights[vertex]);
+                                           serializedPosition, sourceOrdinalWeights);
         const glm::dvec3 reusedNodeResult =
             evaluateMeshLocalThenWorldLbs(fixture, oracleJointGlobals, oracleMeshReuse,
-                                           fixture.positions[vertex], vertexWeights[vertex]);
+                                           serializedPosition, sourceOrdinalWeights);
         expectPositionNear(referenceNodeResult, worldOracle);
         expectPositionNear(reusedNodeResult, worldOracle);
     }
