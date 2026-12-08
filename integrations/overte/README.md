@@ -79,6 +79,7 @@ It accepts one immutable `WorldSnapshot`, host-supplied per-entity metadata (Ove
 - removals are generated only for previously applied descriptors whose IDs are absent from the desired snapshot;
 - duplicate IDs, invalid records/metadata, missing metadata, and null/duplicate ownership IDs produce diagnostics;
 - any diagnostic invalidates the entire plan and clears all operations, so callers cannot accidentally apply a partial projection;
+- entity-type changes are rejected during planning because the current adapter deliberately does not mutate an existing EntityTree item's type;
 - parented records are rejected for now because the current descriptor does not carry an EntityTree parent relationship. The planner will not silently flatten a hierarchy.
 
 The planner compares the desired descriptor (identity, type, world transform, and base dimensions) against the last successfully applied descriptor. Exact value equality is used because both values are derived from the same authoritative snapshot stream; a changed descriptor emits an upsert. The host must apply the plan on the EntityTree owning thread, call the existing adapter only for emitted upserts/removals, and update its applied-descriptor state only after successful operations. Per-operation host failures and partial application therefore remain observable and require a subsequent planning pass. The planner is not a network protocol or EntityTree transaction executor. Foreign EntityTree items remain protected by the adapter's existing ownership checks.
