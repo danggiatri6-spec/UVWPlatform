@@ -597,6 +597,19 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     REQUIRE(valid.asset->materials.size() == 1);
     REQUIRE(valid.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
 
+    // Raw JSON strings are UTF-8; reject malformed byte sequences.
+    std::string invalidUtf8Json = validJson;
+    const std::string encodedName = R"("Caf\u00e9-\uD83D\uDE00")";
+    const auto namePos = invalidUtf8Json.find(encodedName);
+    REQUIRE(namePos != std::string::npos);
+    std::string invalidName = R"("Bad)";
+    invalidName.push_back(static_cast<char>(0xFF));
+    invalidName += '"';
+    invalidUtf8Json.replace(namePos, encodedName.size(), invalidName);
+    const auto invalidUtf8 = importer.importFromBytes(makeGlb(invalidUtf8Json));
+    REQUIRE_FALSE(invalidUtf8.success);
+    REQUIRE(invalidUtf8.asset == nullptr);
+
     const std::string duplicateKeyJson = R"({
       "asset":{"version":"2.0"},
       "asset":{"version":"2.0"},
