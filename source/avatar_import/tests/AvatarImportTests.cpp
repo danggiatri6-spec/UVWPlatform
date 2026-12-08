@@ -402,6 +402,13 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(outOfRangeIndexRes.success);
     REQUIRE(outOfRangeIndexRes.asset == nullptr);
 
+    // A positive-weight JOINTS_0 entry must resolve inside the selected skin.
+    auto invalidJointIndexGlb = glb;
+    invalidJointIndexGlb[binChunkDataOffset + jntOffset] = 255;
+    const ImportResult invalidJointIndexRes = importer.importFromBytes(invalidJointIndexGlb);
+    REQUIRE_FALSE(invalidJointIndexRes.success);
+    REQUIRE(invalidJointIndexRes.asset == nullptr);
+
     // POSITION is consumed as three floats per vertex. A different component
     // type must be rejected before any typed read can cross element boundaries.
     auto invalidPositionTypeGlb = glb;
