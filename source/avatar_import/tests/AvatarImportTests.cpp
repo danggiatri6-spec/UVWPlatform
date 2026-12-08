@@ -597,18 +597,35 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     REQUIRE(valid.asset->materials.size() == 1);
     REQUIRE(valid.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
 
-    // Raw JSON strings are UTF-8; reject malformed byte sequences.
-    std::string invalidUtf8Json = validJson;
+    // Valid raw UTF-8 bytes are preserved, while malformed sequences are rejected.
+    std::string rawUtf8Json = validJson;
     const std::string encodedName = R"("Caf\u00e9-\uD83D\uDE00")";
-    const auto namePos = invalidUtf8Json.find(encodedName);
+    const auto namePos = rawUtf8Json.find(encodedName);
     REQUIRE(namePos != std::string::npos);
-    std::string invalidName = R"("Bad)";
-    invalidName.push_back(static_cast<char>(0xFF));
-    invalidName += '"';
-    invalidUtf8Json.replace(namePos, encodedName.size(), invalidName);
-    const auto invalidUtf8 = importer.importFromBytes(makeGlb(invalidUtf8Json));
-    REQUIRE_FALSE(invalidUtf8.success);
-    REQUIRE(invalidUtf8.asset == nullptr);
+    const std::string rawUtf8Name = std::string("\"Caf") + "\xC3\xA9-\xF0\x9F\x98\x80" + "\"";
+    rawUtf8Json.replace(namePos, encodedName.size(), rawUtf8Name);
+    const auto rawUtf8 = importer.importFromBytes(makeGlb(rawUtf8Json));
+    REQUIRE(rawUtf8.success);
+    REQUIRE(rawUtf8.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
+
+    for (const std::string invalidSequence : {
+             std::string(1, static_cast<char>(0xFF)),
+             std::string(1, static_cast<char>(0x80)),
+             std::string("\\xC0\\xAF", 2),
+             std::string("\\xED\\xA0\\x80", 3),
+             std::string("\\xF4\\x90\\x80\\x80", 4),
+             std::string("\\xC3(", 2)}) {
+        std::string invalidUtf8Json = validJson;
+        const auto invalidNamePos = invalidUtf8Json.find(encodedName);
+        REQUIRE(invalidNamePos != std::string::npos);
+        std::string invalidName = "\"Bad";
+        invalidName += invalidSequence;
+        invalidName += '"';
+        invalidUtf8Json.replace(invalidNamePos, encodedName.size(), invalidName);
+        const auto invalidUtf8 = importer.importFromBytes(makeGlb(invalidUtf8Json));
+        REQUIRE_FALSE(invalidUtf8.success);
+        REQUIRE(invalidUtf8.asset == nullptr);
+    }
 
     const std::string duplicateKeyJson = R"({
       "asset":{"version":"2.0"},
