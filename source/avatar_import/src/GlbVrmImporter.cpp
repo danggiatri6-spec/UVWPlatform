@@ -639,6 +639,38 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
         return fail;
     }
 
+    // This importer currently has no per-instance SkinBinding representation.
+    // Reject skinned-scene constructs it cannot preserve instead of flattening them
+    // into a plausible but incorrectly bound AvatarAsset.
+    if (const auto* skins = root.get("skins"); skins && skins->isArray()) {
+        const auto& skinArray = std::get<JsonArray>(skins->data);
+        if (skinArray.size() > 1) {
+            fail.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Error, "GLB-SKIN-09",
+                "Multiple glTF skins are not supported until per-instance SkinBinding data is available."
+            });
+            return fail;
+        }
+        if (!skinArray.empty() && skinArray.front().get("inverseBindMatrices")) {
+            fail.diagnostics.push_back(ImportDiagnostic{
+                DiagnosticSeverity::Error, "GLB-SKIN-10",
+                "skin.inverseBindMatrices is not yet imported; refusing to discard bind-pose data."
+            });
+            return fail;
+        }
+    }
+    if (const auto* nodes = root.get("nodes"); nodes && nodes->isArray()) {
+        for (const auto& node : std::get<JsonArray>(nodes->data)) {
+            if (node.get("skin")) {
+                fail.diagnostics.push_back(ImportDiagnostic{
+                    DiagnosticSeverity::Error, "GLB-SKIN-11",
+                    "Node-to-Skin instance binding is not yet represented by this importer."
+                });
+                return fail;
+            }
+        }
+    }
+
     // Node-level morph weights override mesh defaults in glTF. This importer
     // currently has no per-mesh-instance morph state, so reject rather than silently
     // flattening distinct instance weights into shared AvatarAsset defaults.
@@ -714,6 +746,28 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                     }
                 }
             }
+            // A non-joint parent contributes to the joint's global transform.
+            // Until complete node-chain transforms are represented, reject this
+            // hierarchy rather than silently attaching the joint to the skeleton root.
+            for (const auto jointNode : skinJointNodes) {
+                if (jointNode < 0 || static_cast<std::size_t>(jointNode) >= nodeArr.size()) {
+                    fail.diagnostics.push_back(ImportDiagnostic{
+                        DiagnosticSeverity::Error, "GLB-SKIN-12",
+                        "Skin joint references an out-of-range node index."
+                    });
+                    return fail;
+                }
+                const auto parentIt = parentNodeMap.find(jointNode);
+                if (parentIt != parentNodeMap.end() &&
+                    std::find(skinJointNodes.begin(), skinJointNodes.end(), parentIt->second) == skinJointNodes.end()) {
+                    fail.diagnostics.push_back(ImportDiagnostic{
+                        DiagnosticSeverity::Error, "GLB-SKIN-13",
+                        "A skin joint has a non-joint parent; intermediary node transforms are not yet preserved."
+                    });
+                    return fail;
+                }
+            }
+
             // Add joints in topological order (parents before children)
             std::vector<std::int64_t> remaining = skinJointNodes;
             while (!remaining.empty()) {
