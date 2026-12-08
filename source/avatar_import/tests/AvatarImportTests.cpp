@@ -266,85 +266,6 @@ f 1/1/1 2/2/1 3/3/1 4/4/1
     REQUIRE(res.asset->materials.size() == 1);
     REQUIRE(res.asset->materials[0].name == "BodyMat");
 
-    auto rebuildGlbWithJson = [&](std::string modifiedJson) {
-        while (modifiedJson.size() % 4 != 0) modifiedJson.push_back(' ');
-        std::vector<std::uint8_t> rebuilt;
-        const std::uint32_t rebuiltLength = 12u + 8u +
-            static_cast<std::uint32_t>(modifiedJson.size()) + 8u +
-            static_cast<std::uint32_t>(bin.size());
-        auto appendU32 = [&](std::uint32_t value) {
-            rebuilt.push_back(static_cast<std::uint8_t>(value & 0xFFu));
-            rebuilt.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
-            rebuilt.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
-            rebuilt.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
-        };
-        appendU32(0x46546C67u);
-        appendU32(2u);
-        appendU32(rebuiltLength);
-        appendU32(static_cast<std::uint32_t>(modifiedJson.size()));
-        appendU32(0x4E4F534Au);
-        rebuilt.insert(rebuilt.end(), modifiedJson.begin(), modifiedJson.end());
-        appendU32(static_cast<std::uint32_t>(bin.size()));
-        appendU32(0x004E4942u);
-        rebuilt.insert(rebuilt.end(), bin.begin(), bin.end());
-        return rebuilt;
-    };
-
-    // Unsupported multi-skin assets must fail instead of silently using skins[0].
-    std::string multipleSkinsJson = json;
-    const std::string singleSkin = R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}])";
-    const auto singleSkinPos = multipleSkinsJson.find(singleSkin);
-    REQUIRE(singleSkinPos != std::string::npos);
-    multipleSkinsJson.replace(singleSkinPos, singleSkin.size(),
-        R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {"joints": [0,1,2]}])");
-    const auto multipleSkinsGlb = rebuildGlbWithJson(multipleSkinsJson);
-    const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
-    REQUIRE_FALSE(multipleSkinsRes.success);
-    REQUIRE(multipleSkinsRes.asset == nullptr);
-
-    // Duplicate skin joint node indices must be rejected before skeleton construction.
-    std::string duplicateJointJson = json;
-    const auto jointArrayPos = duplicateJointJson.find(R"("joints": [0,1,2)");
-    REQUIRE(jointArrayPos != std::string::npos);
-    duplicateJointJson.replace(jointArrayPos, std::string(R"("joints": [0,1,2)").size(),
-        R"("joints": [0,0,2)");
-    const auto duplicateJointGlb = rebuildGlbWithJson(duplicateJointJson);
-    const ImportResult duplicateJointRes = importer.importFromBytes(duplicateJointGlb);
-    REQUIRE_FALSE(duplicateJointRes.success);
-    REQUIRE(duplicateJointRes.asset == nullptr);
-
-    // Inverse bind matrices must not be silently discarded.
-    std::string inverseBindJson = json;
-    const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
-    REQUIRE(skinJointsPos != std::string::npos);
-    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 0, )");
-    const auto inverseBindGlb = rebuildGlbWithJson(inverseBindJson);
-    const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
-    REQUIRE_FALSE(inverseBindRes.success);
-    REQUIRE(inverseBindRes.asset == nullptr);
-
-    // A node-level skin selection is valid glTF but cannot yet be represented.
-    std::string nodeSkinJson = json;
-    const auto hipsNamePos = nodeSkinJson.find(R"("name": "Hips")");
-    REQUIRE(hipsNamePos != std::string::npos);
-    nodeSkinJson.insert(hipsNamePos + std::string(R"("name": "Hips")").size(), R"(, "skin": 0)");
-    const auto nodeSkinGlb = rebuildGlbWithJson(nodeSkinJson);
-    const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
-    REQUIRE_FALSE(nodeSkinRes.success);
-    REQUIRE(nodeSkinRes.asset == nullptr);
-
-    // A non-joint intermediary parent must not be dropped from the joint hierarchy.
-    std::string intermediaryJson = json;
-    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
-    const auto lastJointPos = intermediaryJson.find(lastJointNode);
-    REQUIRE(lastJointPos != std::string::npos);
-    intermediaryJson.replace(lastJointPos, lastJointNode.size(),
-        lastJointNode + R"(, {"name": "HelperNode", "children": [0]})");
-    const auto intermediaryNodeGlb = rebuildGlbWithJson(intermediaryJson);
-    const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
-    REQUIRE_FALSE(intermediaryNodeRes.success);
-    REQUIRE(intermediaryNodeRes.asset == nullptr);
-
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
     REQUIRE_FALSE(inst.canUseAnimation());
@@ -538,6 +459,85 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const ImportResult invalidPositionTypeRes = importer.importFromBytes(invalidPositionTypeGlb);
     REQUIRE_FALSE(invalidPositionTypeRes.success);
     REQUIRE(invalidPositionTypeRes.asset == nullptr);
+
+    auto rebuildGlbWithJson = [&](std::string modifiedJson) {
+        while (modifiedJson.size() % 4 != 0) modifiedJson.push_back(' ');
+        std::vector<std::uint8_t> rebuilt;
+        const std::uint32_t rebuiltLength = 12u + 8u +
+            static_cast<std::uint32_t>(modifiedJson.size()) + 8u +
+            static_cast<std::uint32_t>(bin.size());
+        auto appendU32 = [&](std::uint32_t value) {
+            rebuilt.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+        };
+        appendU32(0x46546C67u);
+        appendU32(2u);
+        appendU32(rebuiltLength);
+        appendU32(static_cast<std::uint32_t>(modifiedJson.size()));
+        appendU32(0x4E4F534Au);
+        rebuilt.insert(rebuilt.end(), modifiedJson.begin(), modifiedJson.end());
+        appendU32(static_cast<std::uint32_t>(bin.size()));
+        appendU32(0x004E4942u);
+        rebuilt.insert(rebuilt.end(), bin.begin(), bin.end());
+        return rebuilt;
+    };
+
+    // Unsupported multi-skin assets must fail instead of silently using skins[0].
+    std::string multipleSkinsJson = json;
+    const std::string singleSkin = R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}])";
+    const auto singleSkinPos = multipleSkinsJson.find(singleSkin);
+    REQUIRE(singleSkinPos != std::string::npos);
+    multipleSkinsJson.replace(singleSkinPos, singleSkin.size(),
+        R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {"joints": [0,1,2]}])");
+    const auto multipleSkinsGlb = rebuildGlbWithJson(multipleSkinsJson);
+    const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
+    REQUIRE_FALSE(multipleSkinsRes.success);
+    REQUIRE(multipleSkinsRes.asset == nullptr);
+
+    // Duplicate skin joint node indices must be rejected before skeleton construction.
+    std::string duplicateJointJson = json;
+    const auto jointArrayPos = duplicateJointJson.find(R"("joints": [0,1,2)");
+    REQUIRE(jointArrayPos != std::string::npos);
+    duplicateJointJson.replace(jointArrayPos, std::string(R"("joints": [0,1,2)").size(),
+        R"("joints": [0,0,2)");
+    const auto duplicateJointGlb = rebuildGlbWithJson(duplicateJointJson);
+    const ImportResult duplicateJointRes = importer.importFromBytes(duplicateJointGlb);
+    REQUIRE_FALSE(duplicateJointRes.success);
+    REQUIRE(duplicateJointRes.asset == nullptr);
+
+    // Inverse bind matrices must not be silently discarded.
+    std::string inverseBindJson = json;
+    const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
+    REQUIRE(skinJointsPos != std::string::npos);
+    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 0, )");
+    const auto inverseBindGlb = rebuildGlbWithJson(inverseBindJson);
+    const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
+    REQUIRE_FALSE(inverseBindRes.success);
+    REQUIRE(inverseBindRes.asset == nullptr);
+
+    // A node-level skin selection is valid glTF but cannot yet be represented.
+    std::string nodeSkinJson = json;
+    const auto hipsNamePos = nodeSkinJson.find(R"("name": "Hips")");
+    REQUIRE(hipsNamePos != std::string::npos);
+    nodeSkinJson.insert(hipsNamePos + std::string(R"("name": "Hips")").size(), R"(, "skin": 0)");
+    const auto nodeSkinGlb = rebuildGlbWithJson(nodeSkinJson);
+    const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
+    REQUIRE_FALSE(nodeSkinRes.success);
+    REQUIRE(nodeSkinRes.asset == nullptr);
+
+    // A non-joint intermediary parent must not be dropped from the joint hierarchy.
+    std::string intermediaryJson = json;
+    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
+    const auto lastJointPos = intermediaryJson.find(lastJointNode);
+    REQUIRE(lastJointPos != std::string::npos);
+    intermediaryJson.replace(lastJointPos, lastJointNode.size(),
+        lastJointNode + R"(, {"name": "HelperNode", "children": [0]})");
+    const auto intermediaryNodeGlb = rebuildGlbWithJson(intermediaryJson);
+    const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
+    REQUIRE_FALSE(intermediaryNodeRes.success);
+    REQUIRE(intermediaryNodeRes.asset == nullptr);
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
