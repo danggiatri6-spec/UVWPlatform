@@ -611,10 +611,10 @@ TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate obj
     for (const std::string invalidSequence : {
              std::string(1, static_cast<char>(0xFF)),
              std::string(1, static_cast<char>(0x80)),
-             std::string("\\xC0\\xAF", 2),
-             std::string("\\xED\\xA0\\x80", 3),
-             std::string("\\xF4\\x90\\x80\\x80", 4),
-             std::string("\\xC3(", 2)}) {
+             std::string("\xC0\xAF", 2),
+             std::string("\xED\xA0\x80", 3),
+             std::string("\xF4\x90\x80\x80", 4),
+             std::string("\xC3(", 2)}) {
         std::string invalidUtf8Json = validJson;
         const auto invalidNamePos = invalidUtf8Json.find(encodedName);
         REQUIRE(invalidNamePos != std::string::npos);
