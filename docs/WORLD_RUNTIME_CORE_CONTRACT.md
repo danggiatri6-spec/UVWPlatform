@@ -66,10 +66,23 @@ The store is process-local and in-memory. It does not define durable identity al
 
 These decisions require the playable vertical slice and Overte host integration evidence. This slice does not create a replacement ECS or spatial tree.
 
+## Overte EntityTree projection boundary
+
+The Qt-free projection planner lives in `integrations/overte/OverteEntityTreeProjectionPlanner`. It converts one `WorldSnapshot` plus host-supplied Overte entity metadata and the adapter's current managed-ID set into a deterministic reconciliation plan tagged with the source tick.
+
+- The plan upserts snapshot entities in stable ID order and removes only previously managed IDs no longer present.
+- The planner does not mutate `WorldRuntime`, access `EntityTree`, or include Qt types.
+- Invalid records, duplicate snapshot IDs, missing/invalid metadata, and invalid ownership IDs fail the whole plan and produce diagnostics; no partial operation list is returned.
+- Parent-child projection is explicitly unsupported by this first descriptor. A parented record fails closed rather than being flattened into a root entity.
+- The planner is a full reconciliation plan, not an optimized diff, durable ownership registry, EntityTree transaction, or retry mechanism.
+- The host must apply operations on the EntityTree owning thread and update its managed-ID state only after successful adapter calls. Host-side partial failures still require a later reconciliation.
+
+Standalone planner tests validate ordering, safe stale-owned deletion selection, unsupported hierarchy rejection, metadata validation, duplicate detection, and fail-closed behavior. They do not compile the Qt-backed EntityTree adapter or prove a live Overte host integration.
+
 ## Acceptance boundary
 
 The standalone `uvw_world_core_headless` executable is built independently of the Viewer and is also registered as a CTest smoke test when tests are enabled. Its successful run proves only that this small in-process lifecycle path executes headlessly; it does not establish a deployable Region Server or server-authoritative simulation.
 
 The world-system contract test proves that a system can derive a deferred update command from a const snapshot and that the runtime remains unchanged until the host explicitly applies that command. It does not prove a scheduler or deterministic multi-system execution.
 
-Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. It does not prove EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
+Passing the world-core unit tests proves only value-type, in-memory store, tick advancement, and process-local snapshot behavior. The standalone projection-planner tests prove only deterministic Qt-free planning. Neither proves EntityTree host integration, world persistence, deterministic simulation, rendering, networking, or multiplayer convergence.
