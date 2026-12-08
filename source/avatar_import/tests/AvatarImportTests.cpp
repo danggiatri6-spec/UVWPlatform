@@ -292,7 +292,7 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     const std::size_t jntOffset = bin.size();
     appendBytes(joints, sizeof(joints));
 
-    const std::uint8_t weights[12] = {128,127,0,0, 255,0,0,0, 255,0,0,0};
+    const std::uint16_t weights[12] = {32768,32767,0,0, 65535,0,0,0, 65535,0,0,0};
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
 
@@ -308,14 +308,14 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 12},
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 24},
         {"buffer": 0, "byteOffset": )" + std::to_string(uvOffset) + R"(, "byteLength": 6}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC4"},
+        {"bufferView": 3, "componentType": 5123, "normalized": true, "count": 3, "type": "VEC4"},
         {"bufferView": 4, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
@@ -370,11 +370,11 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->meshes[0].texCoords0.size() == 3);
     REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].x, WithinAbs(0.0f, 1e-6f));
     REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].y, WithinAbs(1.0f, 1e-6f));
-    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(128.0f / 255.0f, 1e-5f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(32768.0f / 65535.0f, 1e-5f));
     const auto firstVertexWeights = res.asset->skinning[0].vertexInfluences(0);
     REQUIRE(firstVertexWeights.size() == 2);
     REQUIRE_THAT(firstVertexWeights[0].weight, WithinAbs(128.0f / 255.0f, 1e-5f));
-    REQUIRE_THAT(firstVertexWeights[1].weight, WithinAbs(127.0f / 255.0f, 1e-5f));
+    REQUIRE_THAT(firstVertexWeights[1].weight, WithinAbs(32767.0f / 65535.0f, 1e-5f));
 
     // The accessor must fit inside its own bufferView, even when the BIN chunk
     // contains enough trailing bytes to make the absolute read appear in range.
