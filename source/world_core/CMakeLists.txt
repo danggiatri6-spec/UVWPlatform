@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(uvw_world_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(UVW_WORLD_CORE_BUILD_TESTS "Build uvw_world_core unit tests" ON)
+option(UVW_WORLD_CORE_BUILD_HEADLESS "Build the standalone headless world runtime smoke executable" ON)
 
 find_package(glm CONFIG REQUIRED)
 
@@ -30,6 +31,20 @@ if(MSVC)
     target_compile_options(uvw_world_core PRIVATE /W4 /permissive-)
 else()
     target_compile_options(uvw_world_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(UVW_WORLD_CORE_BUILD_HEADLESS)
+    add_executable(uvw_world_core_headless examples/HeadlessWorldSmoke.cpp)
+    target_link_libraries(uvw_world_core_headless PRIVATE uvw::world_core)
+    target_compile_features(uvw_world_core_headless PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_world_core_headless PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_world_core_headless PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(UVW_WORLD_CORE_BUILD_TESTS)
+        add_test(NAME uvw_world_core_headless_smoke COMMAND uvw_world_core_headless)
+    endif()
 endif()
 
 if(UVW_WORLD_CORE_BUILD_TESTS)
