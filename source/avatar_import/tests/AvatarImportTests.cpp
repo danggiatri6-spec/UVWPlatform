@@ -779,6 +779,8 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
     REQUIRE(fixture.glb[2] == 0x54);
     REQUIRE(fixture.glb[3] == 0x46);
     REQUIRE(fixture.glb[4] == 2);
+    REQUIRE(readU32LE(fixture.glb, 8) == fixture.glb.size());
+    REQUIRE(readU32LE(fixture.glb, fixture.binChunkDataOffset - 4) == 0x004e4942u);
     REQUIRE(fixture.glb.size() == fixture.binChunkDataOffset +
         static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 8]) +
         (static_cast<std::size_t>(fixture.glb[fixture.binChunkDataOffset - 7]) << 8u) +
