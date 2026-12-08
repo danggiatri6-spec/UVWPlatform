@@ -59,6 +59,7 @@ add_library(uvw_overte_world_adapter STATIC
     src/OverteRegionCoordinates.cpp
     src/OverteEntityId.cpp
     src/OvertePlayerSessionRegistry.cpp
+    src/OverteEntityTreeProjectionPlanner.cpp
 )
 add_library(uvw::overte_world_adapter ALIAS uvw_overte_world_adapter)
 target_compile_features(uvw_overte_world_adapter PUBLIC cxx_std_20)
@@ -76,9 +77,15 @@ if(UVW_OVERTE_POSE_BRIDGE_BUILD_TESTS)
         tests/OverteRegionCoordinatesTests.cpp
         tests/OverteEntityIdTests.cpp
         tests/OvertePlayerSessionRegistryTests.cpp
+        tests/OverteEntityTreeProjectionPlannerTests.cpp
     )
     target_link_libraries(uvw_overte_world_adapter_tests
         PRIVATE uvw::overte_world_adapter Catch2::Catch2WithMain)
     target_compile_features(uvw_overte_world_adapter_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(uvw_overte_world_adapter_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(uvw_overte_world_adapter_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
     add_test(NAME uvw_overte_world_adapter_tests COMMAND uvw_overte_world_adapter_tests)
 endif()
