@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -217,44 +218,131 @@ std::optional<AccessorSlice> resolveAccessor(
     std::int64_t accessorIdx) {
     const auto* accessors = root.get("accessors");
     const auto* views = root.get("bufferViews");
-    if (!accessors || !accessors->isArray() || !views || !views->isArray()) return std::nullopt;
-    const auto& accArr = std::get<JsonArray>(accessors->data);
-    const auto& viewArr = std::get<JsonArray>(views->data);
-    if (accessorIdx < 0 || static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
-
-    const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
-    const auto viewIdx = acc.get("bufferView") ? acc.get("bufferView")->asInt(-1) : -1;
-    if (viewIdx < 0 || static_cast<std::size_t>(viewIdx) >= viewArr.size()) return std::nullopt;
-
-    const auto& bv = viewArr[static_cast<std::size_t>(viewIdx)];
-    const std::size_t bvOffset = static_cast<std::size_t>(bv.get("byteOffset") ? bv.get("byteOffset")->asInt(0) : 0);
-    const std::size_t accOffset = static_cast<std::size_t>(acc.get("byteOffset") ? acc.get("byteOffset")->asInt(0) : 0);
-    const std::size_t totalOffset = bvOffset + accOffset;
-    if (totalOffset >= bin.size()) return std::nullopt;
-
-    AccessorSlice slice;
-    slice.ptr = bin.data() + totalOffset;
-    slice.count = static_cast<std::size_t>(acc.get("count") ? acc.get("count")->asInt(0) : 0);
-    slice.componentType = static_cast<int>(acc.get("componentType") ? acc.get("componentType")->asInt(0) : 0);
-    slice.type = acc.get("type") ? acc.get("type")->asString() : "";
-
-    std::size_t compBytes = 4;
-    if (slice.componentType == 5121) compBytes = 1;      // UNSIGNED_BYTE
-    else if (slice.componentType == 5123) compBytes = 2; // UNSIGNED_SHORT
-    else if (slice.componentType == 5125) compBytes = 4; // UNSIGNED_INT
-    else if (slice.componentType == 5126) compBytes = 4; // FLOAT
-
-    std::size_t numComps = 1;
-    if (slice.type == "VEC2") numComps = 2;
-    else if (slice.type == "VEC3") numComps = 3;
-    else if (slice.type == "VEC4") numComps = 4;
-
-    const std::size_t elemSize = compBytes * numComps;
-    const std::size_t bvStride = static_cast<std::size_t>(bv.get("byteStride") ? bv.get("byteStride")->asInt(0) : 0);
-    slice.stride = (bvStride > 0) ? bvStride : elemSize;
-    if (slice.count > 0 && totalOffset + (slice.count - 1) * slice.stride + elemSize > bin.size()) {
+    if (!accessors || !accessors->isArray() || !views || !views->isArray() ||
+        accessorIdx < 0) {
         return std::nullopt;
     }
+
+    const auto& accArr = std::get<JsonArray>(accessors->data);
+    const auto& viewArr = std::get<JsonArray>(views->data);
+    if (static_cast<std::size_t>(accessorIdx) >= accArr.size()) return std::nullopt;
+
+    const auto& acc = accArr[static_cast<std::size_t>(accessorIdx)];
+    const auto* viewIndexNode = acc.get("bufferView");
+    const auto* countNode = acc.get("count");
+    const auto* componentTypeNode = acc.get("componentType");
+    const auto* typeNode = acc.get("type");
+    if (!viewIndexNode || !viewIndexNode->isNumber() ||
+        !countNode || !countNode->isNumber() ||
+        !componentTypeNode || !componentTypeNode->isNumber() ||
+        !typeNode || !typeNode->isString()) {
+        return std::nullopt; // Sparse-only accessors are not supported by this importer.
+    }
+
+    const double viewIndexValue = viewIndexNode->asNumber(-1.0);
+    const double countValue = countNode->asNumber(0.0);
+    const double componentTypeValue = componentTypeNode->asNumber(0.0);
+    if (viewIndexValue < 0.0 || std::floor(viewIndexValue) != viewIndexValue ||
+        countValue <= 0.0 || std::floor(countValue) != countValue ||
+        componentTypeValue < 0.0 || std::floor(componentTypeValue) != componentTypeValue ||
+        viewIndexValue >= static_cast<double>(viewArr.size()) ||
+        countValue > static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+        return std::nullopt;
+    }
+
+    const auto viewIdx = static_cast<std::size_t>(viewIndexValue);
+    const auto& bv = viewArr[viewIdx];
+    if (!bv.isObject()) return std::nullopt;
+
+    // GLB currently exposes one embedded buffer. Reject references to other buffers.
+    if (const auto* bufferNode = bv.get("buffer")) {
+        if (!bufferNode->isNumber() || bufferNode->asNumber(-1.0) != 0.0) return std::nullopt;
+    }
+
+    const auto readNonNegativeSize = [](const JsonNode* node, std::size_t defaultValue,
+                                        bool required, std::size_t& out) -> bool {
+        if (!node) {
+            if (required) return false;
+            out = defaultValue;
+            return true;
+        }
+        if (!node->isNumber()) return false;
+        const double value = node->asNumber(-1.0);
+        if (!std::isfinite(value) || value < 0.0 || std::floor(value) != value ||
+            value > static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+            return false;
+        }
+        out = static_cast<std::size_t>(value);
+        return true;
+    };
+
+    std::size_t viewOffset = 0;
+    std::size_t viewLength = 0;
+    std::size_t accessorOffset = 0;
+    std::size_t count = 0;
+    if (!readNonNegativeSize(bv.get("byteOffset"), 0, false, viewOffset) ||
+        !readNonNegativeSize(bv.get("byteLength"), 0, true, viewLength) ||
+        !readNonNegativeSize(acc.get("byteOffset"), 0, false, accessorOffset) ||
+        !readNonNegativeSize(countNode, 0, true, count) ||
+        count == 0) {
+        return std::nullopt;
+    }
+
+    const int componentType = static_cast<int>(componentTypeValue);
+    std::size_t componentBytes = 0;
+    switch (componentType) {
+    case 5120: // BYTE
+    case 5121: // UNSIGNED_BYTE
+        componentBytes = 1;
+        break;
+    case 5122: // SHORT
+    case 5123: // UNSIGNED_SHORT
+        componentBytes = 2;
+        break;
+    case 5125: // UNSIGNED_INT
+    case 5126: // FLOAT
+        componentBytes = 4;
+        break;
+    default:
+        return std::nullopt;
+    }
+
+    const std::string type = typeNode->asString();
+    std::size_t componentCount = 0;
+    if (type == "SCALAR") componentCount = 1;
+    else if (type == "VEC2") componentCount = 2;
+    else if (type == "VEC3") componentCount = 3;
+    else if (type == "VEC4") componentCount = 4;
+    else return std::nullopt; // This importer only consumes scalar and vector attributes.
+
+    const std::size_t elementSize = componentBytes * componentCount;
+    std::size_t stride = elementSize;
+    if (const auto* strideNode = bv.get("byteStride")) {
+        std::size_t declaredStride = 0;
+        if (!readNonNegativeSize(strideNode, 0, true, declaredStride) ||
+            declaredStride < elementSize || declaredStride > 252 ||
+            declaredStride % 4 != 0) {
+            return std::nullopt;
+        }
+        stride = declaredStride;
+    }
+
+    // Enforce glTF component alignment and the declared bufferView range, not merely
+    // the total BIN chunk range. Subtraction-based checks avoid integer overflow.
+    if (viewOffset % componentBytes != 0 || accessorOffset % componentBytes != 0 ||
+        viewOffset > bin.size() || viewLength > bin.size() - viewOffset ||
+        accessorOffset > viewLength || elementSize > viewLength - accessorOffset) {
+        return std::nullopt;
+    }
+    const std::size_t availableAfterFirst = viewLength - accessorOffset - elementSize;
+    if (count - 1 > availableAfterFirst / stride) return std::nullopt;
+
+    AccessorSlice slice;
+    slice.ptr = bin.data() + viewOffset + accessorOffset;
+    slice.count = count;
+    slice.stride = stride;
+    slice.componentType = componentType;
+    slice.type = type;
     return slice;
 }
 
