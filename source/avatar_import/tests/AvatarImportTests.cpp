@@ -775,6 +775,7 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
     using namespace uvw::import::test;
 
     const SkinBindingFixture fixture = buildSkinBindingFixture();
+    REQUIRE(validateSerializedAccessorMetadata(fixture));
     REQUIRE(fixture.glb.size() > fixture.binChunkDataOffset);
     REQUIRE(fixture.glb[0] == 0x67);
     REQUIRE(fixture.glb[1] == 0x6c);
