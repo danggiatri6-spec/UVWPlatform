@@ -792,6 +792,23 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
     std::copy(invalidJointOffset.begin(), invalidJointOffset.end(), jointOffsetIt);
     REQUIRE_FALSE(validateSerializedAccessorMetadata(corruptedMetadata));
 
+    // The declared glTF buffer.byteLength must exclude only legal BIN padding
+    // and must still match the actual serialized buffer payload.
+    SkinBindingFixture corruptedBufferLength = fixture;
+    const std::string validBufferLength =
+        "\"buffers\":[{\"byteLength\":" + std::to_string(fixture.bufferByteLength);
+    const std::string invalidBufferLength =
+        "\"buffers\":[{\"byteLength\":" + std::to_string(fixture.bufferByteLength + 1u);
+    const auto bufferLengthIt = std::search(
+        corruptedBufferLength.glb.begin() + 20,
+        corruptedBufferLength.glb.begin() + 20 +
+            static_cast<std::ptrdiff_t>(fixture.jsonChunkLength),
+        validBufferLength.begin(), validBufferLength.end());
+    REQUIRE(bufferLengthIt != corruptedBufferLength.glb.begin() + 20 +
+        static_cast<std::ptrdiff_t>(fixture.jsonChunkLength));
+    std::copy(invalidBufferLength.begin(), invalidBufferLength.end(), bufferLengthIt);
+    REQUIRE_FALSE(validateSerializedAccessorMetadata(corruptedBufferLength));
+
     REQUIRE(fixture.glb.size() > fixture.binChunkDataOffset);
     REQUIRE(fixture.glb[0] == 0x67);
     REQUIRE(fixture.glb[1] == 0x6c);
