@@ -402,6 +402,19 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE_FALSE(outOfRangeIndexRes.success);
     REQUIRE(outOfRangeIndexRes.asset == nullptr);
 
+    // Additional numbered influence sets are not silently discarded.
+    auto unsupportedAdditionalInfluenceGlb = glb;
+    std::string additionalInfluenceJson(
+        reinterpret_cast<const char*>(unsupportedAdditionalInfluenceGlb.data() + 20), json.size());
+    const std::string texCoordAttribute = "\"TEXCOORD_0\"";
+    const auto texCoordAttributePos = additionalInfluenceJson.find(texCoordAttribute);
+    REQUIRE(texCoordAttributePos != std::string::npos);
+    additionalInfluenceJson.replace(texCoordAttributePos, texCoordAttribute.size(), "\"JOINTS_1  \"");
+    std::memcpy(unsupportedAdditionalInfluenceGlb.data() + 20, additionalInfluenceJson.data(), additionalInfluenceJson.size());
+    const ImportResult unsupportedAdditionalInfluenceRes = importer.importFromBytes(unsupportedAdditionalInfluenceGlb);
+    REQUIRE_FALSE(unsupportedAdditionalInfluenceRes.success);
+    REQUIRE(unsupportedAdditionalInfluenceRes.asset == nullptr);
+
     // A positive-weight JOINTS_0 entry must resolve inside the selected skin.
     auto invalidJointIndexGlb = glb;
     invalidJointIndexGlb[binChunkDataOffset + jntOffset] = 255;
