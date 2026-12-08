@@ -3,6 +3,7 @@
 #include <limits>
 #include <mutex>
 #include <set>
+#include <utility>
 
 namespace uvw::world {
 
@@ -103,7 +104,7 @@ std::vector<WorldEntityRecord> WorldEntityStore::snapshot() const {
     return result;
 }
 
-std::size_t WorldEntityStore::size() const noexcept {
+std::size_t WorldEntityStore::size() const {
     std::shared_lock lock(mutex_);
     return records_.size();
 }
