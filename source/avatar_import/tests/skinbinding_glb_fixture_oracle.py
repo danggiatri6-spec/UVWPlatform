@@ -8,6 +8,8 @@ from bytes; expected deformation is not copied from in-memory authoring data.
 import json
 import math
 import struct
+import tempfile
+from pathlib import Path
 
 
 def mm(a, b):
@@ -194,7 +196,12 @@ def close_vec(a, b, eps=2e-5):
 
 def run_oracle():
     glb = make_glb()
-    doc, binary = parse_glb(glb)  # Read back the serialized GLB, not authoring objects.
+    # Materialize an actual .glb file and read it back from disk.
+    with tempfile.TemporaryDirectory(prefix="uvw-skinbinding-") as temp_dir:
+        fixture_path = Path(temp_dir) / "skinbinding_shared_mesh.glb"
+        fixture_path.write_bytes(glb)
+        serialized_glb = fixture_path.read_bytes()
+    doc, binary = parse_glb(serialized_glb)  # Read serialized bytes, not authoring objects.
     nodes = doc["nodes"]
     skins = doc["skins"]
     assert len(skins) == 1
