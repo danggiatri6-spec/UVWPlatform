@@ -1,0 +1,115 @@
+#include <uvw/overte/OverteEntityTreeProjectionPlanner.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <vector>
+
+using namespace uvw::overte;
+using namespace uvw::world;
+
+namespace {
+
+WorldEntityRecord makeRecord(std::uint64_t id, double x = 0.0) {
+    WorldEntityRecord record;
+    record.id = {0, id};
+    record.transform.position.offset = {x, 0.0, 0.0};
+    return record;
+}
+
+OverteEntityProjectionMetadata makeMetadata(std::uint64_t id, int type = 1) {
+    return {{0, id}, type, glm::vec3(1.0f)};
+}
+
+} // namespace
+
+TEST_CASE("projection planner maps a coherent snapshot to deterministic upserts") {
+    WorldSnapshot snapshot;
+    snapshot.tick = {42};
+    snapshot.entities = {makeRecord(9, 9.0), makeRecord(3, 3.0)};
+    const std::array metadata{makeMetadata(9, 2), makeMetadata(3, 1)};
+    const std::array<WorldEntityId, 0> managed{};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE(plan.valid);
+    REQUIRE(plan.sourceTick.index == 42);
+    REQUIRE(plan.upserts.size() == 2);
+    REQUIRE(plan.upserts[0].id.low == 3);
+    REQUIRE(plan.upserts[1].id.low == 9);
+    REQUIRE(plan.removals.empty());
+    REQUIRE(plan.upserts[0].entityType == 1);
+    REQUIRE(plan.upserts[0].transform.position.offset.x == 3.0);
+}
+
+TEST_CASE("projection planner removes only previously managed IDs absent from snapshot") {
+    WorldSnapshot snapshot;
+    snapshot.entities = {makeRecord(2)};
+    const std::array metadata{makeMetadata(2)};
+    const std::array managed{WorldEntityId{0, 8}, WorldEntityId{0, 2}, WorldEntityId{0, 5}};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE(plan.valid);
+    REQUIRE(plan.upserts.size() == 1);
+    REQUIRE(plan.removals.size() == 2);
+    REQUIRE(plan.removals[0].low == 5);
+    REQUIRE(plan.removals[1].low == 8);
+}
+
+TEST_CASE("projection planner rejects parented records instead of flattening hierarchy") {
+    WorldSnapshot snapshot;
+    auto child = makeRecord(2);
+    child.parent = WorldEntityId{0, 1};
+    snapshot.entities = {child};
+    const std::array metadata{makeMetadata(2)};
+    const std::array<WorldEntityId, 0> managed{};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE_FALSE(plan.valid);
+    REQUIRE(plan.upserts.empty());
+    REQUIRE(plan.removals.empty());
+    REQUIRE(plan.diagnostics.size() == 1);
+    REQUIRE(plan.diagnostics[0].code ==
+        OverteProjectionDiagnosticCode::ParentedEntityUnsupported);
+}
+
+TEST_CASE("projection planner fails closed for missing or invalid metadata") {
+    WorldSnapshot snapshot;
+    snapshot.entities = {makeRecord(1), makeRecord(2)};
+    const std::array metadata{
+        makeMetadata(1),
+        OverteEntityProjectionMetadata{{0, 2}, 0, glm::vec3(1.0f)}};
+    const std::array managed{WorldEntityId{0, 7}};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE_FALSE(plan.valid);
+    REQUIRE(plan.upserts.empty());
+    REQUIRE(plan.removals.empty());
+    REQUIRE(plan.diagnostics.size() == 2);
+}
+
+TEST_CASE("projection planner rejects duplicate snapshot and ownership IDs") {
+    WorldSnapshot snapshot;
+    snapshot.entities = {makeRecord(1), makeRecord(1)};
+    const std::array metadata{makeMetadata(1)};
+    const std::array managed{WorldEntityId{0, 4}, WorldEntityId{0, 4}};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE_FALSE(plan.valid);
+    REQUIRE(plan.upserts.empty());
+    REQUIRE(plan.removals.empty());
+    REQUIRE(plan.diagnostics.size() == 2);
+}
+
+TEST_CASE("projection planner rejects invalid records and null managed IDs") {
+    WorldSnapshot snapshot;
+    auto invalid = makeRecord(0);
+    snapshot.entities = {invalid};
+    const std::array<OverteEntityProjectionMetadata, 0> metadata{};
+    const std::array managed{WorldEntityId{}};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    REQUIRE_FALSE(plan.valid);
+    REQUIRE(plan.upserts.empty());
+    REQUIRE(plan.removals.empty());
+    REQUIRE(plan.diagnostics.size() == 2);
+}
