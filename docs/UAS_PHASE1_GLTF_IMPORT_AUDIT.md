@@ -369,3 +369,83 @@ The design now proposes three separate ownership levels:
 MeshInstanceData references the SkinBinding and carries the Mesh Node transform association. Palette generation is per Mesh Instance, even when multiple Mesh Nodes share one Skin.
 
 The existing PoseBuffer API must not be represented as a full glTF mesh-instance skinning implementation. This is a design/audit update only; no source implementation, local build, CTest, CI or real-asset validation is claimed.
+
+
+### 8.9 Latest PR #31 production-path re-audit (2026-12-08)
+
+This re-audit reads the current integration/gltf-morph-accessor-hardening source, not only the earlier audit prose. It supersedes stale wording in §1 and §8.5–§8.6 where those sections describe guards that have since been added.
+
+#### Current fail-closed behavior confirmed in source
+
+| Earlier finding | Current source behavior | Correct status |
+|---|---|---|
+| F-24: multiple Skin objects could be accepted while only skins[0] was used | Before reading skins[0], the importer rejects skins[] with more than one entry using GLB-SKIN-09 | Interim guard present; multi-Skin import unsupported |
+| F-25: Node skin association was not represented | Any Node containing a skin property is rejected using GLB-SKIN-11 | Fail-closed guard present; Node-to-Skin import unsupported |
+| F-26: non-joint intermediary parents could be dropped | A skin joint whose direct parent is not in the same Skin joint list is rejected using GLB-SKIN-13 | Fail-closed guard present; intermediary transform support absent |
+| F-27: explicit inverse bind matrices could be discarded | A Skin containing inverseBindMatrices is rejected using GLB-SKIN-10 | Fail-closed guard present; explicit IBM import unsupported |
+
+The source also rejects out-of-range and duplicate joint-node indices using GLB-SKIN-12 and GLB-SKIN-14.
+
+These guards are important data-loss protections. They do not mean that the corresponding glTF capabilities have been implemented.
+
+#### F-33 — Current importer rejects every conforming skinned Node instance
+
+**Severity: Critical for skinned-GLB feature availability**
+
+The early Node scan returns GLB-SKIN-11 whenever any Node has a skin property. In glTF, a skinned mesh instance is represented by a Node that references both mesh and skin. Consequently, a conforming skinned scene reaches this rejection before mesh primitive decoding.
+
+The later code that reads skins[0], maps source joint ordinals through nodeToJoint, and constructs per-primitive SkinningData is therefore not an end-to-end path for a conforming skinned Node instance. It can only be reached by a structurally incomplete/non-conforming fixture that supplies Skin data and vertex joint attributes without a Node skin binding.
+
+**Disposition:** Keep GLB-SKIN-11 until Node/MeshInstance/SkinBinding data is implemented. Describe PR #31 as a static-mesh/partial-importer path with conservative skin guards, not as a functioning skinned-avatar importer.
+
+#### F-34 — glTF Node matrix transforms are not decoded or rejected
+
+**Severity: Critical before enabling skinned scene nodes**
+
+The joint import path reads translation, rotation, and scale fields into a local Transform. The current importer source has no matrix property handling and no explicit diagnostic for a Node that supplies matrix.
+
+glTF Nodes may provide either matrix or TRS. If a source joint uses matrix, the current code does not preserve that transform. A later implementation must parse a valid glTF matrix, validate that it is decomposable into the supported TRS representation where required by the project contract, and reject unsupported/non-TRS cases explicitly. It must also enforce the glTF rule that matrix and TRS properties cannot be supplied together.
+
+**Disposition:** Add a dedicated Node transform decoder/validator before enabling GLB-SKIN-11 removal. Include valid matrix decomposition/recomposition tests and invalid matrix/TRS-conflict tests.
+
+#### F-35 — skin.skeleton and source scene membership are not represented
+
+**Severity: High**
+
+The current importer does not read skin.skeleton, does not preserve source Scene membership, and does not create a source Node graph. It builds a parent map from all nodes[].children and builds a joint-only skeleton from the first Skin's joint list. Mesh data is created by iterating meshes[] and primitives, not by resolving active Scene Node instances.
+
+**Impact:** The importer cannot validate Skin common-root provenance against the selected Scene, distinguish source Node identity from dense internal records, or preserve one source Mesh referenced by multiple Nodes. The absence of these records also prevents a correct per-instance SkinBinding contract.
+
+**Disposition:** Implement the approved scene graph / MeshInstance model from PR #29 before enabling arbitrary Node-to-Skin associations. Validate skin.skeleton when present and preserve enough source provenance to diagnose scene/root mismatches.
+
+#### F-36 — The current BindPose builder is not a substitute for glTF inverseBindMatrices
+
+**Severity: Critical when Skin import is enabled**
+
+AvatarAssetBuilder::build() derives one BindPose from the imported joint-only SkeletonDefinition. BindPose::buildFromSkeleton() computes inverse joint model-bind matrices in the internal skeleton coordinate space. It does not consume a source Skin's IBM accessor or source Mesh Node bind transform.
+
+glTF defines an omitted inverseBindMatrices property as identity matrices, while an explicit IBM accessor is ordered by skin.joints. Therefore, simply removing GLB-SKIN-10 and allowing the builder-generated BindPose to stand in for the source data would be incorrect in general.
+
+**Disposition:** Keep BindPose and SkinBindingData as separate concepts. Import the source IBM exactly (or synthesize the glTF-defined identity array when the property is absent), retain source joint ordinal mapping, and validate the resulting final world-space deformation against the CPU oracle before accepting skinned Nodes.
+
+#### Production data-model gap confirmed
+
+Current repository structures read in this audit:
+
+- AvatarAsset contains one deformSkeleton, one bindPose, primitive meshes, and a vector of SkinningData.
+- SkinningData contains meshIndex, resource ID, CSR influence offsets and internal JointIndex influences only.
+- SkeletonDefinition contains ordered joint definitions and a name lookup; it does not contain ordinary glTF Nodes or source Node indices.
+- MeshData contains primitive geometry but no source glTF Mesh index, Node instance identity, local/world transform, or selected Skin reference.
+- AvatarAssetValidator validates CSR influence layout and JointIndex ranges, but cannot validate source Skin identity, source joint order, IBM count/order, Node-to-Skin selection, or per-instance scene transforms.
+
+This confirms that PR #40's fixture/CPU oracle currently tests a mathematical contract external to the production import path. The next meaningful implementation milestone is not another oracle expansion; it is the approved immutable asset representation for source Nodes, MeshInstances and SkinBindings, followed by importer integration tests that feed the same GLB fixture through the production importer.
+
+#### Updated disposition
+
+1. Keep GLB-SKIN-09 through GLB-SKIN-14 fail-closed guards until the corresponding data representation and importer tests exist.
+2. Do not remove GLB-SKIN-11 as a quick patch. Its removal without MeshInstance/SkinBinding representation would turn a safe rejection into a likely silent binding error.
+3. Implement Node transform parsing (TRS and valid matrix), scene membership, skin.skeleton provenance, source Skin joint order and IBM semantics as one coherent importer milestone.
+4. Connect the deterministic PR #40 fixture to the production importer only after the importer can represent every relevant source relationship. Keep the independent CPU oracle as the expected-value authority.
+5. Keep PR #31 Draft and do not claim skinned glTF/VRM support, local build success, CTest success, CI success, or real-asset acceptance.
+
+**Verification boundary:** this section is based on GitHub source read-back of GlbVrmImporter.cpp, AvatarAssetBuilder.cpp, BindPose.cpp, SkeletonDefinition.hpp, SkinningData.hpp, MeshData.hpp, AvatarAsset.hpp and AvatarAssetValidator.cpp. No local compilation, CTest, CI, or real-asset execution was performed.
