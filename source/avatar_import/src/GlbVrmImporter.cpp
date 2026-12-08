@@ -626,56 +626,57 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                 if (!skinJointNodes.empty()) {
                     const auto* jNode = attrs->get("JOINTS_0");
                     const auto* wNode = attrs->get("WEIGHTS_0");
+                    if ((jNode == nullptr) != (wNode == nullptr)) {
+                        fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-01",
+                            "JOINTS_0 and WEIGHTS_0 must be supplied together."});
+                        return fail;
+                    }
                     if (jNode && wNode) {
                         const auto jSlice = resolveAccessor(root, binChunk, jNode->asInt(-1));
                         const auto wSlice = resolveAccessor(root, binChunk, wNode->asInt(-1));
-                        if ((jNode == nullptr) != (wNode == nullptr)) {
-                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-01",
-                                "JOINTS_0 and WEIGHTS_0 must be supplied together."});
+                        if (!jSlice || !wSlice ||
+                            jSlice->count != posSlice->count || wSlice->count != posSlice->count ||
+                            jSlice->type != "VEC4" ||
+                            (jSlice->componentType != 5121 && jSlice->componentType != 5123) ||
+                            wSlice->componentType != 5126 || wSlice->type != "VEC4" ||
+                            jSlice->stride < (jSlice->componentType == 5121 ? 4u : 8u) ||
+                            wSlice->stride < sizeof(float) * 4) {
+                            fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-02",
+                                "JOINTS_0 must be UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4, both matching POSITION count."});
                             return fail;
                         }
-                        if (jNode && wNode) {
-                            if (!jSlice || !wSlice ||
-                                jSlice->count != posSlice->count || wSlice->count != posSlice->count ||
-                                jSlice->type != "VEC4" ||
-                                (jSlice->componentType != 5121 && jSlice->componentType != 5123) ||
-                                wSlice->componentType != 5126 || wSlice->type != "VEC4" ||
-                                jSlice->stride < (jSlice->componentType == 5121 ? 4u : 8u) ||
-                                wSlice->stride < sizeof(float) * 4) {
-                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-SKIN-02",
-                                    "JOINTS_0 must be UNSIGNED_BYTE/SHORT VEC4 and WEIGHTS_0 must be FLOAT VEC4, both matching POSITION count."});
-                                return fail;
-                            }
-                            uvw::asset::SkinningData skin;
-                            skin.meshIndex = meshCounter;
-                            for (std::size_t v = 0; v < posSlice->count; ++v) {
-                                const auto* jp = jSlice->ptr + v * jSlice->stride;
-                                const auto* wp = wSlice->ptr + v * wSlice->stride;
-                                uvw::asset::SkinInfluence infs[4]{};
-                                std::size_t count = 0;
-                                float sum = 0.0f;
-                                for (int k = 0; k < 4; ++k) {
-                                    std::uint32_t rawJ = 0;
-                                    if (jSlice->componentType == 5121) rawJ = jp[k];
-                                    else if (jSlice->componentType == 5123) rawJ = static_cast<std::uint32_t>(jp[k * 2]) | (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
-                                    const float w = readFloat(wp + k * 4);
-                                    if (w > 1e-5f && rawJ < skinJointNodes.size()) {
-                                        if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
-                                            infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
-                                            sum += w;
-                                        }
+                        uvw::asset::SkinningData skin;
+                        skin.meshIndex = meshCounter;
+                        for (std::size_t v = 0; v < posSlice->count; ++v) {
+                            const auto* jp = jSlice->ptr + v * jSlice->stride;
+                            const auto* wp = wSlice->ptr + v * wSlice->stride;
+                            uvw::asset::SkinInfluence infs[4]{};
+                            std::size_t count = 0;
+                            float sum = 0.0f;
+                            for (int k = 0; k < 4; ++k) {
+                                std::uint32_t rawJ = 0;
+                                if (jSlice->componentType == 5121) rawJ = jp[k];
+                                else if (jSlice->componentType == 5123) {
+                                    rawJ = static_cast<std::uint32_t>(jp[k * 2]) |
+                                           (static_cast<std::uint32_t>(jp[k * 2 + 1]) << 8u);
+                                }
+                                const float w = readFloat(wp + k * 4);
+                                if (w > 1e-5f && rawJ < skinJointNodes.size()) {
+                                    if (auto jt = nodeToJoint.find(skinJointNodes[rawJ]); jt != nodeToJoint.end()) {
+                                        infs[count++] = uvw::asset::SkinInfluence{jt->second, w};
+                                        sum += w;
                                     }
                                 }
-                                if (count > 0 && sum > 1e-5f) {
-                                    for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
-                                    skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
-                                } else {
-                                    const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
-                                    skin.addVertexInfluences(fallback);
-                                }
                             }
-                            builder.addSkinning(std::move(skin));
+                            if (count > 0 && sum > 1e-5f) {
+                                for (std::size_t c = 0; c < count; ++c) infs[c].weight /= sum;
+                                skin.addVertexInfluences(std::span<const uvw::asset::SkinInfluence>(infs, count));
+                            } else {
+                                const uvw::asset::SkinInfluence fallback[1] = {{0, 1.0f}};
+                                skin.addVertexInfluences(fallback);
+                            }
                         }
+                        builder.addSkinning(std::move(skin));
                     }
                 }
 
