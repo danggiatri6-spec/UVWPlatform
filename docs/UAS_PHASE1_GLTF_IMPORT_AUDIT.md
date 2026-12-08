@@ -336,3 +336,36 @@ Important glTF conformance details recorded in the design:
 - non-negative weights, unique non-zero joint influence per vertex, and glTF weight-sum requirements must be validated.
 
 This is a design/audit update only. No SkinBinding implementation, local build, CTest, CI, or real-asset validation is claimed.
+
+
+### 8.8 BindPose / SkeletonDefinition / SkinBinding separation review (2026-12-08)
+
+Source files reviewed:
+- `source/avatar_core/include/uvw/avatar/BindPose.hpp` and `source/avatar_core/src/BindPose.cpp`;
+- `SkeletonDefinition.hpp/.cpp` and `SkeletonValidator.cpp`;
+- `PoseBuffer.hpp/.cpp`;
+- `source/avatar_asset/include/uvw/asset/SkinningData.hpp`;
+- `AvatarAsset.hpp` and `AvatarAssetValidator.cpp`;
+- `CanonicalReferencePose.hpp` and `CanonicalReferencePose.cpp`.
+
+Confirmed behavior:
+- BindPose derives skeleton model-bind matrices from the represented joint-only hierarchy and stores their inverses.
+- PoseBuffer computes each skin matrix as current joint model matrix multiplied by the BindPose inverse matrix; no Mesh Node global transform is an input.
+- SkeletonDefinition does not preserve ordinary source scene nodes, source node IDs, source Skin order or Mesh Node relationships.
+- AvatarAsset has one BindPose for its deformSkeleton and per-Mesh SkinningData vertex influences; no independent source Skin binding record exists.
+- Asset validation does not check source Skin identity, IBM count/order, Mesh Node-to-Skin selection or per-instance palette requirements.
+- CanonicalReferencePose is distinct and must remain so.
+
+The current BindPose inverse matrix is equivalent to a glTF inverse-bind matrix only in the special case where the source Mesh Node bind global transform is identity in the same coordinate space. General glTF requires:
+`IBM_k = inverse(G_joint_bind[k]) * G_mesh_bind`.
+The runtime palette is per Mesh Instance:
+`inverse(G_meshNode_current) * G_joint_current[k] * IBM_k`.
+
+The design now proposes three separate ownership levels:
+1. SkeletonDefinition = normalized deform-joint topology/local bind transforms;
+2. BindPose = shared skeleton-space reference pose/matrices;
+3. SkinBindingData = immutable per-source-Skin joint order, mapping and inverse-bind matrices.
+
+MeshInstanceData references the SkinBinding and carries the Mesh Node transform association. Palette generation is per Mesh Instance, even when multiple Mesh Nodes share one Skin.
+
+The existing PoseBuffer API must not be represented as a full glTF mesh-instance skinning implementation. This is a design/audit update only; no source implementation, local build, CTest, CI or real-asset validation is claimed.
