@@ -7,6 +7,7 @@ find_package(glm CONFIG REQUIRED)
 
 add_library(uvw_world_core STATIC
     src/WorldEntityStore.cpp
+    src/WorldRuntime.cpp
     src/WorldPosition.cpp
     src/WorldTransform.cpp
 )
