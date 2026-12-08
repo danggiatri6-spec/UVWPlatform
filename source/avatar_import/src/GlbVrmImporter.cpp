@@ -660,7 +660,7 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
 
                 if (const auto* idxNode = prim.get("indices")) {
                     const auto iSlice = resolveAccessor(root, binChunk, idxNode->asInt(-1));
-                    if (!iSlice || iSlice->type != "SCALAR" ||
+                    if (!iSlice || iSlice->type != "SCALAR" || iSlice->normalized ||
                         (iSlice->componentType != 5121 && iSlice->componentType != 5123 &&
                          iSlice->componentType != 5125) ||
                         iSlice->stride < (iSlice->componentType == 5121 ? 1u :
@@ -679,6 +679,15 @@ ImportResult GlbVrmImporter::importFromBytes(std::span<const std::uint8_t> glbBy
                                 meshData.indices[i] = readU32LE(p);
                             } else if (iSlice->componentType == 5121) {
                                 meshData.indices[i] = p[0];
+                            }
+                            const std::uint32_t index = meshData.indices[i];
+                            const std::uint32_t reservedMaximum =
+                                iSlice->componentType == 5121 ? 0xFFu :
+                                (iSlice->componentType == 5123 ? 0xFFFFu : 0xFFFFFFFFu);
+                            if (index >= posSlice->count || index == reservedMaximum) {
+                                fail.diagnostics.push_back(ImportDiagnostic{DiagnosticSeverity::Error, "GLB-ACC-IDX-02",
+                                    "Index value is outside the primitive vertex range or uses the reserved maximum component value."});
+                                return fail;
                             }
                         }
                     }
