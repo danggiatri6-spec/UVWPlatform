@@ -207,7 +207,45 @@ private:
             if (c == '"') return true;
             if (c < 0x20u) return false; // Unescaped control characters are invalid JSON.
             if (c != '\\') {
+                if (c < 0x80u) {
+                    out += static_cast<char>(c);
+                    continue;
+                }
+
+                // JSON exchanged as UTF-8 must contain well-formed Unicode
+                // scalar values: reject bad continuations, overlong forms,
+                // UTF-16 surrogate encodings, and values above U+10FFFF.
+                std::uint32_t codePoint = 0;
+                std::uint32_t minimum = 0;
+                std::size_t continuationCount = 0;
+                if (c >= 0xC2u && c <= 0xDFu) {
+                    codePoint = c & 0x1Fu;
+                    minimum = 0x80u;
+                    continuationCount = 1;
+                } else if (c >= 0xE0u && c <= 0xEFu) {
+                    codePoint = c & 0x0Fu;
+                    minimum = 0x800u;
+                    continuationCount = 2;
+                } else if (c >= 0xF0u && c <= 0xF4u) {
+                    codePoint = c & 0x07u;
+                    minimum = 0x10000u;
+                    continuationCount = 3;
+                } else {
+                    return false;
+                }
+
                 out += static_cast<char>(c);
+                for (std::size_t i = 0; i < continuationCount; ++i) {
+                    if (_pos >= _src.size()) return false;
+                    const auto continuation = static_cast<unsigned char>(_src[_pos++]);
+                    if ((continuation & 0xC0u) != 0x80u) return false;
+                    codePoint = (codePoint << 6u) | (continuation & 0x3Fu);
+                    out += static_cast<char>(continuation);
+                }
+                if (codePoint < minimum || codePoint > 0x10FFFFu ||
+                    (codePoint >= 0xD800u && codePoint <= 0xDFFFu)) {
+                    return false;
+                }
                 continue;
             }
 
