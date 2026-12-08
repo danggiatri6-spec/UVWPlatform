@@ -3,6 +3,8 @@
 #include <optional>
 #include <mutex>
 
+#include <uvw/world/WorldCommand.hpp>
+
 #include <uvw/world/WorldEntityStore.hpp>
 #include <uvw/world/WorldSnapshot.hpp>
 #include <uvw/world/WorldTick.hpp>
@@ -14,6 +16,8 @@ namespace uvw::world {
 class WorldRuntime {
 public:
     explicit WorldRuntime(WorldTick initialTick = {}) noexcept;
+
+    [[nodiscard]] WorldCommandResult apply(const WorldCommand& command);
 
     [[nodiscard]] WorldEntityStoreStatus createEntity(WorldEntityRecord record);
     [[nodiscard]] WorldEntityStoreStatus updateEntity(
