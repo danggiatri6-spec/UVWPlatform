@@ -277,6 +277,17 @@ std::optional<AccessorSlice> resolveAccessor(
         return true;
     };
 
+    const auto* buffers = root.get("buffers");
+    if (!buffers || !buffers->isArray() || std::get<JsonArray>(buffers->data).empty()) {
+        return std::nullopt;
+    }
+    const auto& buffer0 = std::get<JsonArray>(buffers->data).front();
+    std::size_t declaredBufferLength = 0;
+    if (!buffer0.isObject() ||
+        !readNonNegativeSize(buffer0.get("byteLength"), 0, true, declaredBufferLength)) {
+        return std::nullopt;
+    }
+
     std::size_t viewOffset = 0;
     std::size_t viewLength = 0;
     std::size_t accessorOffset = 0;
@@ -285,7 +296,9 @@ std::optional<AccessorSlice> resolveAccessor(
         !readNonNegativeSize(bv.get("byteLength"), 0, true, viewLength) ||
         !readNonNegativeSize(acc.get("byteOffset"), 0, false, accessorOffset) ||
         !readNonNegativeSize(countNode, 0, true, count) ||
-        count == 0) {
+        count == 0 || declaredBufferLength > bin.size() ||
+        viewOffset > declaredBufferLength ||
+        viewLength > declaredBufferLength - viewOffset) {
         return std::nullopt;
     }
 
