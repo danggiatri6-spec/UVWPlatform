@@ -232,7 +232,7 @@ inline bool validateSerializedAccessorMetadata(const SkinBindingFixture& fixture
         "\\"attributes\\":{\\"POSITION\\":0,\\"JOINTS_0\\":2,\\"WEIGHTS_0\\":3},\\"indices\\":1";
     const std::string expectedBufferLength =
         "\\"buffers\\":[{\\"byteLength\\":" +
-        std::to_string(readU32LE(fixture.glb, fixture.binChunkDataOffset - 8u)) + "}]";
+        std::to_string(fixture.glb.size() - fixture.binChunkDataOffset) + "}]";
 
     return compact.find(expectedBufferViews) != std::string::npos &&
         compact.find(expectedAccessors) != std::string::npos &&
