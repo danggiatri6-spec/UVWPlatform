@@ -373,10 +373,10 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->meshes[0].texCoords0.size() == 3);
     REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].x, WithinAbs(0.0f, 1e-6f));
     REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].y, WithinAbs(1.0f, 1e-6f));
-    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(32768.0f / 65535.0f, 1e-5f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(128.0f / 255.0f, 1e-5f));
     const auto firstVertexWeights = res.asset->skinning[0].vertexInfluences(0);
     REQUIRE(firstVertexWeights.size() == 2);
-    REQUIRE_THAT(firstVertexWeights[0].weight, WithinAbs(128.0f / 255.0f, 1e-5f));
+    REQUIRE_THAT(firstVertexWeights[0].weight, WithinAbs(32768.0f / 65535.0f, 1e-5f));
     REQUIRE_THAT(firstVertexWeights[1].weight, WithinAbs(32767.0f / 65535.0f, 1e-5f));
 
     // The accessor must fit inside its own bufferView, even when the BIN chunk
