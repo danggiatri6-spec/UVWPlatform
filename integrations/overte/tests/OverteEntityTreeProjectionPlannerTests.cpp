@@ -21,16 +21,21 @@ OverteEntityProjectionMetadata makeMetadata(std::uint64_t id, int type = 1) {
     return {{0, id}, type, glm::vec3(1.0f)};
 }
 
+OverteEntityDescriptor makeDescriptor(std::uint64_t id, double x = 0.0, int type = 1) {
+    auto record = makeRecord(id, x);
+    return {record.id, type, record.transform, glm::vec3(1.0f)};
+}
+
 } // namespace
 
-TEST_CASE("projection planner maps a coherent snapshot to deterministic upserts") {
+TEST_CASE("projection planner emits deterministic upserts for new snapshot entities") {
     WorldSnapshot snapshot;
     snapshot.tick = {42};
     snapshot.entities = {makeRecord(9, 9.0), makeRecord(3, 3.0)};
     const std::array metadata{makeMetadata(9, 2), makeMetadata(3, 1)};
-    const std::array<WorldEntityId, 0> managed{};
+    const std::array<OverteEntityDescriptor, 0> previous{};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE(plan.valid);
     REQUIRE(plan.sourceTick.index == 42);
     REQUIRE(plan.upserts.size() == 2);
@@ -41,15 +46,41 @@ TEST_CASE("projection planner maps a coherent snapshot to deterministic upserts"
     REQUIRE(plan.upserts[0].transform.position.offset.x == 3.0);
 }
 
-TEST_CASE("projection planner removes only previously managed IDs absent from snapshot") {
+TEST_CASE("projection planner omits unchanged descriptors from incremental upserts") {
+    WorldSnapshot snapshot;
+    snapshot.entities = {makeRecord(2, 5.0)};
+    const std::array metadata{makeMetadata(2)};
+    const std::array previous{makeDescriptor(2, 5.0)};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
+    REQUIRE(plan.valid);
+    REQUIRE(plan.upserts.empty());
+    REQUIRE(plan.removals.empty());
+}
+
+TEST_CASE("projection planner upserts only descriptors whose transform or metadata changed") {
+    WorldSnapshot snapshot;
+    snapshot.entities = {makeRecord(2, 5.0), makeRecord(3, 3.0)};
+    const std::array metadata{makeMetadata(2, 1), makeMetadata(3, 4)};
+    const std::array previous{makeDescriptor(2, 1.0), makeDescriptor(3, 3.0, 4)};
+
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
+    REQUIRE(plan.valid);
+    REQUIRE(plan.upserts.size() == 1);
+    REQUIRE(plan.upserts[0].id.low == 2);
+    REQUIRE(plan.removals.empty());
+}
+
+TEST_CASE("projection planner removes only previously applied IDs absent from snapshot") {
     WorldSnapshot snapshot;
     snapshot.entities = {makeRecord(2)};
     const std::array metadata{makeMetadata(2)};
-    const std::array managed{WorldEntityId{0, 8}, WorldEntityId{0, 2}, WorldEntityId{0, 5}};
+    const std::array previous{
+        makeDescriptor(8), makeDescriptor(2), makeDescriptor(5)};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE(plan.valid);
-    REQUIRE(plan.upserts.size() == 1);
+    REQUIRE(plan.upserts.empty());
     REQUIRE(plan.removals.size() == 2);
     REQUIRE(plan.removals[0].low == 5);
     REQUIRE(plan.removals[1].low == 8);
@@ -61,9 +92,9 @@ TEST_CASE("projection planner rejects parented records instead of flattening hie
     child.parent = WorldEntityId{0, 1};
     snapshot.entities = {child};
     const std::array metadata{makeMetadata(2)};
-    const std::array<WorldEntityId, 0> managed{};
+    const std::array<OverteEntityDescriptor, 0> previous{};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE_FALSE(plan.valid);
     REQUIRE(plan.upserts.empty());
     REQUIRE(plan.removals.empty());
@@ -78,36 +109,35 @@ TEST_CASE("projection planner fails closed for missing or invalid metadata") {
     const std::array metadata{
         makeMetadata(1),
         OverteEntityProjectionMetadata{{0, 2}, 0, glm::vec3(1.0f)}};
-    const std::array managed{WorldEntityId{0, 7}};
+    const std::array<OverteEntityDescriptor, 0> previous{};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE_FALSE(plan.valid);
     REQUIRE(plan.upserts.empty());
     REQUIRE(plan.removals.empty());
     REQUIRE(plan.diagnostics.size() == 2);
 }
 
-TEST_CASE("projection planner rejects duplicate snapshot and ownership IDs") {
+TEST_CASE("projection planner rejects duplicate snapshot and previous projection IDs") {
     WorldSnapshot snapshot;
     snapshot.entities = {makeRecord(1), makeRecord(1)};
     const std::array metadata{makeMetadata(1)};
-    const std::array managed{WorldEntityId{0, 4}, WorldEntityId{0, 4}};
+    const std::array previous{makeDescriptor(4), makeDescriptor(4)};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE_FALSE(plan.valid);
     REQUIRE(plan.upserts.empty());
     REQUIRE(plan.removals.empty());
     REQUIRE(plan.diagnostics.size() == 2);
 }
 
-TEST_CASE("projection planner rejects invalid records and null managed IDs") {
+TEST_CASE("projection planner rejects invalid records and null previous IDs") {
     WorldSnapshot snapshot;
-    auto invalid = makeRecord(0);
-    snapshot.entities = {invalid};
+    snapshot.entities = {makeRecord(0)};
     const std::array<OverteEntityProjectionMetadata, 0> metadata{};
-    const std::array managed{WorldEntityId{}};
+    const std::array previous{makeDescriptor(0)};
 
-    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, managed);
+    const auto plan = planOverteEntityTreeProjection(snapshot, metadata, previous);
     REQUIRE_FALSE(plan.valid);
     REQUIRE(plan.upserts.empty());
     REQUIRE(plan.removals.empty());
