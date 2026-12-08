@@ -186,27 +186,28 @@ inline glm::dmat4 readSerializedInverseBindMatrix(const SkinBindingFixture& fixt
 }
 
 inline glm::dvec3 evaluateWorldSpaceLbs(const SkinBindingFixture& fixture,
+                                         const std::array<glm::dmat4, 2>& oracleJointGlobals,
                                          const glm::dvec3& position,
                                          const std::array<double, 2>& weights) {
     glm::dvec4 result(0.0);
     for (std::size_t sourceOrdinal = 0; sourceOrdinal < 2; ++sourceOrdinal) {
         const glm::dmat4 inverseBind = readSerializedInverseBindMatrix(fixture, sourceOrdinal);
-        const glm::dmat4 palette = fixture.jointGlobals[sourceOrdinal] * inverseBind;
+        const glm::dmat4 palette = oracleJointGlobals[sourceOrdinal] * inverseBind;
         result += weights[sourceOrdinal] * (palette * glm::dvec4(position, 1.0));
     }
     return glm::dvec3(result);
 }
 
 inline glm::dvec3 evaluateMeshLocalThenWorldLbs(const SkinBindingFixture& fixture,
-                                                std::size_t meshNodeIndex,
+                                                const std::array<glm::dmat4, 2>& oracleJointGlobals,
+                                                const glm::dmat4& meshGlobal,
                                                 const glm::dvec3& position,
                                                 const std::array<double, 2>& weights) {
-    const glm::dmat4& meshGlobal = fixture.meshGlobals[meshNodeIndex];
     glm::dvec4 meshLocalResult(0.0);
     for (std::size_t sourceOrdinal = 0; sourceOrdinal < 2; ++sourceOrdinal) {
         const glm::dmat4 inverseBind = readSerializedInverseBindMatrix(fixture, sourceOrdinal);
         const glm::dmat4 meshLocalPalette =
-            glm::inverse(meshGlobal) * fixture.jointGlobals[sourceOrdinal] * inverseBind;
+            glm::inverse(meshGlobal) * oracleJointGlobals[sourceOrdinal] * inverseBind;
         meshLocalResult += weights[sourceOrdinal] *
             (meshLocalPalette * glm::dvec4(position, 1.0));
     }
