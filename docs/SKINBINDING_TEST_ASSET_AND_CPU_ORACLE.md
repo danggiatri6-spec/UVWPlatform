@@ -188,7 +188,7 @@ Use an independent double-precision matrix/vector implementation or a separately
    - world-space: `W_k = G_joint_k * IBM_k`.
 7. For each vertex, accumulate every supported influence:
    `p_meshSkinned = sum(weight_i * P_joint_i * vec4(p, 1))`.
-8. For mesh-local output, transform once by `G_meshNode`. For world-space output, use the weighted `W) palette directly.
+8. For mesh-local output, transform once by `G_meshNode`. For world-space output, use the weighted `W` palette directly.
 9. Compare the two final world-space positions. They must agree within the declared tolerance.
 10. Report the worst vertex, source Skin ordinal, source Node, Mesh Node, matrix error, maximum position error and RMS position error.
 
