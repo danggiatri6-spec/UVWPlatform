@@ -233,3 +233,33 @@ The predecessor PRs #28 and #30 should not be merged independently while #31 is 
 ## 7. Verification boundary
 
 This audit used source-document paragraphs and GitHub source/test read-back. It did **not** run a local C++ build, CTest, Python tests, or real-asset importer suite. Source edits on PR #31 are not test results. No Phase 1 or Architecture Gate pass is claimed.
+
+
+## 8. Follow-up audit delta (2026-12-08)
+
+This section records findings and changes made after the initial audit. It does not supersede the verification boundary in §7.
+
+### 8.1 Additional findings
+
+| ID | Finding | Severity | Action |
+|---|---|---|---|
+| F-17 | MiniJsonParser previously did not decode JSON Unicode escapes, accepted unknown escapes, and silently retained the first duplicate object key | High | Fixed on PR #31; added Unicode/surrogate-pair and duplicate-key regression test |
+| F-18 | AvatarAssetValidator checked vertex-color count but not the finiteness of its four components | Medium | Fixed on PR #33; added NaN vertex-color regression test |
+| F-19 | PR #29 initially proposed a non-TRS/shear matrix as a valid glTF Node test case | Medium | Corrected in PR #29 M0 addendum; invalid glTF matrices must be rejected |
+| F-20 | PR #29 did not distinguish original glTF node indices from dense internal node-record indices, and its uint32 MeshInstance ID had no collision-free allocation rule | High | Clarified in PR #29 M0 addendum |
+
+### 8.2 Current follow-up code state
+
+- PR #31 now decodes JSON Unicode escapes, including valid UTF-16 surrogate pairs, emits UTF-8, and rejects invalid escapes, unescaped control characters, isolated surrogate code units and duplicate object keys.
+- PR #33 now checks finiteness of base vertex colors in addition to base tangents and Morph normal/tangent deltas.
+- PR #29 now specifies source/internal node index separation, scene membership policy, collision-free asset-local identity, valid TRS matrix handling, Node-selected SkinBinding requirements, non-joint ancestor transforms, and stricter M1 acceptance criteria.
+
+All changes above were committed and GitHub-read-back verified. They have **not** been built or executed locally. The current heads of PRs #31 and #33 have no associated GitHub Actions runs.
+
+### 8.3 Updated gating decision
+
+- Keep PR #20 open until the 65-core versus 22-core-plus-extended Canonical Rig decision is explicitly approved.
+- Keep PR #29 as a proposal; M1 code must remain dependent on approval of the revised M0 model.
+- Keep PR #31 Draft; it is a hardened partial importer, not a complete glTF/VRM adapter.
+- Keep PR #33 Draft until its tests run in CI or a verified local build.
+- Do not claim Phase 1 completion or Phase 1.5 real-asset acceptance based on source read-back alone.
