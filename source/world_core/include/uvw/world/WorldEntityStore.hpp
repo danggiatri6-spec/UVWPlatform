@@ -37,7 +37,7 @@ public:
 
     [[nodiscard]] std::optional<WorldEntityRecord> find(WorldEntityId id) const;
     [[nodiscard]] std::vector<WorldEntityRecord> snapshot() const;
-    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t size() const;
 
 private:
     [[nodiscard]] bool parentExistsLocked(WorldEntityId parent) const;
