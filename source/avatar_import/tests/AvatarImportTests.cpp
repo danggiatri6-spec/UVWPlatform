@@ -776,6 +776,22 @@ TEST_CASE("SkinBinding fixture serializes source-order IBM and CPU oracle preser
 
     const SkinBindingFixture fixture = buildSkinBindingFixture();
     REQUIRE(validateSerializedAccessorMetadata(fixture));
+
+    // The metadata guard must reject a JSON accessor layout that no longer
+    // points at the serialized BIN bytes used by the oracle.
+    SkinBindingFixture corruptedMetadata = fixture;
+    const std::string validJointOffset =
+        "\"byteOffset\":" + std::to_string(fixture.jointsOffset);
+    const std::string invalidJointOffset =
+        "\"byteOffset\":" + std::to_string(fixture.jointsOffset + 1u);
+    const auto jsonBegin = corruptedMetadata.glb.begin() + 20;
+    const auto jsonEnd = jsonBegin + static_cast<std::ptrdiff_t>(fixture.jsonChunkLength);
+    const auto jointOffsetIt = std::search(
+        jsonBegin, jsonEnd, validJointOffset.begin(), validJointOffset.end());
+    REQUIRE(jointOffsetIt != jsonEnd);
+    std::copy(invalidJointOffset.begin(), invalidJointOffset.end(), jointOffsetIt);
+    REQUIRE_FALSE(validateSerializedAccessorMetadata(corruptedMetadata));
+
     REQUIRE(fixture.glb.size() > fixture.binChunkDataOffset);
     REQUIRE(fixture.glb[0] == 0x67);
     REQUIRE(fixture.glb[1] == 0x6c);
