@@ -6,7 +6,9 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <string>\n#include <span>\n#include <vector>
+#include <string>
+#include <span>
+#include <vector>
 #include <utility>
 
 #include <glm/gtc/constants.hpp>
