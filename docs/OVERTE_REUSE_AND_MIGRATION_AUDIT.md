@@ -315,9 +315,22 @@ A first binary-level inspection was performed on the graph-referenced resource:
 - Size: 406,182 bytes
 - FBX binary version: 7300 (FBX 7.3)
 - The binary contains AnimationStack, AnimationCurve and AnimationCurveNode records, plus local transform property names for translation, rotation and scaling.
-- The inspected binary contains two AnimationStack records, 41 AnimationCurve records, 24 AnimationCurveNode records, and seven Model object records whose decoded names are `Spine1`, `LeftHand`, `LeftHandIndex2`, `LeftHandRing1`, `RightHandPinky3`, `LeftUpLeg`, and `LeftFoot`.
+- A bounded marker scan found two `AnimationStack` name hits, 41 `AnimationCurve` name hits, and 24 `AnimationCurveNode` name hits. The scan also decoded seven `Model` object names: `Spine1`, `LeftHand`, `LeftHandIndex2`, `LeftHandRing1`, `RightHandPinky3`, `LeftUpLeg`, and `LeftFoot`. The curve-name marker is a substring of the curve-node name, so these marker counts are not presented as independently parsed FBX node totals.
 
 These counts and names come from a bounded binary-record/string inspection of this one FBX, not a complete FBX SDK import, Blender evaluation, or a full reconstruction of its hierarchy. In particular, the seven Model records observed here must not be treated as the complete avatar skeleton or as proof that the clip contains only seven animated channels. Clip duration, exact key counts, frame rate, tangent/interpolation modes, root-motion semantics, parent hierarchy, and bind-pose transforms have not yet been decoded and verified.
+
+
+A second pass sampled four additional graph-referenced FBX files. The following are raw binary name/property marker hits, not fully parsed FBX object or key counts:
+
+| File | Bytes | FBX version | `AnimationCurve` marker hits | `AnimationCurveNode` marker hits | `Lcl Translation` hits | `Lcl Rotation` hits | `Lcl Scaling` hits | Blob SHA |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `walk_fwd.fbx` | 219,489 | 7300 | 44 | 24 | 25 | 18 | 3 | `d128b4228e4aaa140740744dcb84d4921a87cdfc` |
+| `run_fast_fwd.fbx` | 195,770 | 7300 | 43 | 25 | 20 | 25 | 3 | `c227428985bda599646e5da8924371ca5381395b` |
+| `jump_standing_launch_all.fbx` | 303,569 | 7300 | 70 | 38 | 23 | 27 | 15 | `e75c85431b959b2963fa8d4de3b5ef485b4542df` |
+| `emote_agree_headnod.fbx` | 507,311 | 7300 | 80 | 38 | 29 | 30 | 6 | `dbb46c1c5f8670c67d4a1a4f3f713f2b93fed419` |
+
+This confirms that the selected locomotion, jump and gesture resources are binary FBX 7.3 files with different transform-property and curve-marker profiles. It does not establish frame counts, sampling rates, clip durations, or complete animated-bone coverage; those still require a real FBX parser/SDK or Blender-based inspection.
+
 
 ### 11.2 Direct comparison with the current UVW animation data model
 
