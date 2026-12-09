@@ -121,6 +121,7 @@ Conceptual fields:
 | `profile` | enum | Yes | `SL_LEGACY` or `SL_LEGACY_WITH_BENTO` |
 | `joints` | AvatarJointDefinition[] | Yes | Ordered joint list, parent before child |
 | `sourceMappings` | SourceJointMapping[] | Yes | Source joint name/path/alias to AvatarJointId |
+| `attachmentPoints` | AttachmentPointDefinition[] | Yes | Supported SL attachment sockets mapped to stable UVW AttachmentPointId values |
 | `capabilities` | SkeletonCapabilities | Yes | Present joint groups/extensions and validation flags |
 | `referencePoseId` | StableId | Yes | Identifies normalized reference/bind pose |
 | `provenance` | SourceProvenance | Yes | Source profile/version and conversion notes |
@@ -151,6 +152,25 @@ Rules:
 6. Legacy and Bento hierarchy profiles must be versioned explicitly. The 2013 legacy snapshot and current Viewer XML have the same 26 base-joint names and identical `pos`, `pivot`, `rot` and `scale` fields for those joints, but the parent of `mTorso` changes from `mPelvis` to `mSpine2`, and the parent of `mChest` changes from `mTorso` to `mSpine4` after insertion of the four spine extension joints. When normalizing a Bento hierarchy to a Legacy profile, omitted intermediate-joint transforms must be composed into the retained descendant's local bind transform so that absolute bind transforms remain unchanged. Never implement this conversion by deleting joints while leaving child-local transforms untouched.
 7. A partial SkinBinding palette is not a partial AvatarSkeleton. The former is expected per SL rigged part; the latter must follow a named, validated skeleton profile.
 8. The SkeletonDefinition dense JointIndex is generated after stable IDs and hierarchy are validated. Its array order is an implementation detail; serialized assets refer to AvatarJointId.
+AttachmentPointDefinition:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | AttachmentPointId | Stable UVW identity, distinct from AvatarJointId |
+| `sourceIds` | SourceAttachmentPointId[] | Source numeric IDs/names accepted by this mapping |
+| `sourceNames` | string[] | Source attachment-point aliases |
+| `anchorKind` | enum | SingleJoint, MultiJointRule, or FixedSkeletonTransform |
+| `anchorJointIds` | AvatarJointId[] | One or more stable joints used by the anchor rule |
+| `anchorRuleId` | StableId? | Versioned evaluator for a documented multi-joint anchor |
+| `localTransform` | Transform | Normalized attachment socket transform |
+| `availability` | enum | Base, BentoExtension, Optional |
+| `provenance` | SourceProvenance | Source and mapping evidence |
+
+Rules:
+- An attachment point is a socket definition, not a bone. A rigid attachment references AttachmentPointId; it does not directly reinterpret the source attachment number as a joint index.
+- If the official Viewer defines an attachment point through more than one joint or a special anchor rule, encode that exact rule and version it. Do not choose one joint heuristically.
+- Unsupported attachment points remain diagnosable and are not silently remapped to a nearby joint.
+
 ### 5.2 MeshPartAsset
 
 **Responsibility:** Represent one independently stored/rendered piece of an avatar, such as body, head, hair, clothing, footwear, or accessory.
