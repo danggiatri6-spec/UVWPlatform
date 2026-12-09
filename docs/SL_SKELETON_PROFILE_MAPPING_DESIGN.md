@@ -331,6 +331,88 @@ Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
 
 This is source-code and XML-structure verification only. It does not claim a real DAE fixture was imported by UVW, and it does not authorize a real importer implementation.
 
+
+### 5.8 Pinned Viewer DAE node-transform extraction and alternate-bind construction
+
+This section records the behavior of the creator-side COLLADA importer at Viewer revision `477f45be8c7d9ed129074ebdc330647bd2e613f6`. It does not define a UVW importer implementation or claim that all valid COLLADA exporters are supported.
+
+#### A. Two distinct scene traversal paths
+
+The importer has two different paths for extracting joint transforms:
+
+1. **A controller has one or more `<skeleton>` references.** For each referenced skeleton root, the importer iterates the Viewer legal-joint-name map and resolves a relative SID path `./<joint-name>`. For a found node it tries a SID-resolved `translate`, then `location`, then a child `translate`, and finally a SID-resolved `translate` fallback. The resulting `mJointList` entry is a translation-only matrix. This path does not accumulate the full COLLADA node hierarchy into a world transform in the shown extraction code.
+2. **No `<skeleton>` reference exists.** The importer breadth-first visits top-level visual-scene nodes and recursively calls `processJointNode()`. For each node recognized as a joint it extracts `translate`, `location`, child `translate`, or a SID `matrix`. A matrix node is copied as a full matrix; translation-only cases leave the other components at the matrix default. Child nodes are visited recursively. The map key is the raw COLLADA node name.
+
+These paths are not interchangeable. In particular, do not assume that the explicit-skeleton path produces the same transform data as the no-skeleton recursive path. A DAE compatibility test suite must cover both.
+
+#### B. Normalization and bind-shape matrix
+
+For each skinned model, Viewer obtains a normalized scale and translation from the model, constructs a normalization transform, and reads the COLLADA bind-shape matrix. It then composes the normalization transform with the bind-shape matrix using the Viewer matrix helper. This is a distinct operation from parsing each inverse-bind matrix.
+
+The inverse-bind array is read from the COLLADA `INV_BIND_MATRIX` source in its own array order. Each 16-float matrix is copied into the Viewer matrix representation using the COLLADA column-major element indexing used by this importer. The importer does not reorder the inverse-bind array to global avatar skeleton order; it remains paired by source palette index with `joint_names`.
+
+The current code path therefore exposes at least three independent data domains:
+- the mesh/model normalization transform;
+- the controller's bind-shape matrix;
+- the source-palette-ordered inverse-bind matrices.
+
+UVW must preserve these independently, record the source matrix convention and perform any convention conversion exactly once at the import boundary.
+
+#### C. Alternate inverse-bind and joint-position overrides
+
+After parsing joint names and inverse-bind matrices, Viewer extracts a joint-transform map from the scene and constructs an alternate-bind array in the exact order of `mSkinInfo.mJointNames`:
+
+- For each source palette entry, it looks up the canonicalized joint name.
+- If that name is legal and the inverse-bind matrix exists at the same palette index, it copies that inverse-bind matrix.
+- It replaces the copied matrix's translation with the translation from the extracted DAE joint-transform map.
+- It appends the resulting matrix to `mAlternateBindMatrix`.
+
+The importer separately applies joint-position overrides to the preview avatar when the extracted joint position exceeds the Viewer threshold. If the skin option `lock_scale_if_joint_position` is enabled, it also adds a scale override using the joint's default scale. The source contains a FIXME: preview uses a generated fake mesh UUID because the final mesh UUID is not yet known, so preview conflict priority may differ from the eventual uploaded model.
+
+Important limits of this behavior:
+- The alternate matrix is not a fresh inverse of a complete evaluated DAE node world transform. It is the original inverse-bind matrix with its translation replaced.
+- The explicit-skeleton extraction path shown above records only the selected translation component.
+- The recursive no-skeleton path can retain a full SID matrix, but the alternate-bind construction still only takes `getTranslation()` from the map.
+- The source code logs a warning if a non-empty alternate-bind list has a count different from the source joint palette count. UVW should make this a hard validation failure rather than silently accepting a partial alternate palette.
+- Do not infer that `mJointsFromNode` proves that every palette entry was found. It is a separate scene-node traversal list.
+
+#### D. Importer requirements for UVW
+
+- Preserve `meshNormalizationTransform`, `bindShapeMatrix`, `inverseBindMatrices[]`, `sourceJointNames[]`, `sceneJointNodeTransforms` and `alternateInverseBindMatrices[]` as distinct fields or clearly separated substructures.
+- Keep `inverseBindMatrices[i]`, `sourceJointNames[i]`, `alternateInverseBindMatrices[i]` and `PaletteIndex(i)` aligned. Reject count mismatches; never sort one array independently.
+- Preserve both the raw DAE node name and the alias-resolved joint identity. Scene-node lookup and controller JOINT-source lookup must use an explicitly documented resolution path; do not assume the strings are always identical.
+- Record whether the asset used explicit `<skeleton>` references or the no-skeleton visual-scene traversal. Emit a diagnostic if the two paths produce materially different data for the same fixture.
+- Do not treat the extracted per-node translation as a world-space transform unless hierarchy accumulation has been independently established. Do not silently accumulate transforms in UVW and claim Viewer parity.
+- Preserve the full original matrix when the recursive path encounters a matrix node, but keep the Viewer-derived alternate-bind translation operation separate.
+- Validate that every palette entry has exactly one resolved joint identity and one inverse-bind matrix. If joint-position override data is present, require a complete, palette-aligned alternate-bind array or mark the override data unsupported.
+- Keep source bind data immutable. Joint-position overrides belong to an explicit per-avatar/per-part override layer and must not mutate the shared `AvatarAsset`.
+- Do not reproduce the preview importer's random fake mesh UUID as a persistent conflict key. Actual Viewer arbitration uses the eventual mesh UUID; UVW's arbitration contract must remain explicit and deterministic.
+
+Required regression cases:
+- **SLP-031 — Explicit skeleton reference path:** resolve a fixture containing `<skeleton>` references and verify the exact supported SID/translate/location lookup precedence.
+- **SLP-032 — No-skeleton traversal path:** resolve a fixture without `<skeleton>` references and verify recursive scene-node traversal and name-keyed transform extraction.
+- **SLP-033 — Transform-path distinction:** a fixture with equivalent semantic skeletons represented through both paths must produce documented results; do not assume equality without measured evidence.
+- **SLP-034 — Matrix-node preservation:** the no-skeleton path preserves a SID matrix as a full matrix while the alternate-bind construction uses only its translation component.
+- **SLP-035 — Bind-shape normalization:** verify the exact Viewer composition of model normalization and source bind-shape matrix with a non-identity scale and translation fixture.
+- **SLP-036 — Palette-aligned inverse binds:** deliberately permute DAE joint palette order and verify each inverse-bind matrix remains paired with its source joint entry.
+- **SLP-037 — Alternate-bind translation replacement:** verify the alternate entry copies the matching inverse-bind matrix and replaces only its translation with the extracted joint translation.
+- **SLP-038 — Alternate-bind completeness:** a non-empty partial alternate palette is rejected with a precise diagnostic.
+- **SLP-039 — Joint-position threshold and scale lock:** test below/above threshold and the optional default-scale override separately from skin deformation.
+- **SLP-040 — Preview UUID nondeterminism guard:** preview-generated UUID is never persisted as asset identity or used as UVW's stable override arbitration key.
+
+#### E. Exact source blob inventory
+
+Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
+
+| File | Blob SHA | Audited responsibility |
+|---|---|---|
+| `indra/llprimitive/lldaeloader.cpp` | `f2660c3ac1ab51ce6e272c46e547117c960ae331` | Model normalization, bind-shape parsing, explicit-skeleton and no-skeleton node extraction, JOINT/INV_BIND_MATRIX parsing, joint-position and alternate-bind construction |
+| `indra/llprimitive/llmodelloader.cpp` | `bce5f6adce7ec05b5a45af9e8910698135b90f1b` | Unknown-joint rejection during upload applicability checks |
+| `indra/llprimitive/llmodel.cpp` | `a0353dfe587b342a4df7872cb0afadb5c2533f0f` | Serialized skin fields and source palette/inverse-bind count validation |
+| `indra/newview/llskinningutil.cpp` | `fd1c071ce48d3f72a81714b242b287f45e05d4f0` | Runtime joint-index resolution and inverse-bind/world matrix palette construction |
+
+This is a pinned source-code audit. No licensed real DAE fixture has been imported by UVW, no numerical Viewer-vs-UVW parity comparison has been run, and no UVW importer implementation is claimed.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
