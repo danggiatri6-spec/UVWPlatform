@@ -62,6 +62,7 @@ public:
     bool renderable = true;
     bool owningThread = true;
     std::size_t totalCalls = 0;
+    std::size_t totalClearCalls = 0;
 
     [[nodiscard]] bool isLoaded() const noexcept override { return loaded; }
     [[nodiscard]] bool isRenderable() const noexcept override { return renderable; }
@@ -86,6 +87,7 @@ public:
     }
 
     void clearJointState(int index) override {
+        ++totalClearCalls;
         if (index >= 0 && static_cast<std::size_t>(index) < _states.size()) {
             _states[static_cast<std::size_t>(index)] = RecordedState{};
         }
@@ -425,9 +427,10 @@ TEST_CASE("OvertePoseBridge drives play, pause, stop/BindPose restore, clip swit
     REQUIRE(bridge.stepGraphAnimation(player, 0.4f, avatar, sink, 1.0f, &error));
     REQUIRE(sink.state(1).translation.y == Catch::Approx(0.5f));
 
-    // Stop -> restores BindPose (Spine Y = 0.2)
+    // Stop -> clear Overte overrides so its AnimSkeleton default pose is restored.
     REQUIRE(bridge.stopGraphAnimation(player, avatar, sink, 1.0f, &error));
-    REQUIRE(sink.state(1).translation.y == Catch::Approx(0.2f));
+    REQUIRE(sink.totalClearCalls == overteJoints.size());
+    REQUIRE_FALSE(sink.state(1).valid);
     REQUIRE_FALSE(bridge.hasActivePose());
 
     // Switch to Clip B (animates LeftUpperArm index 3 only) -> Spine must remain at BindPose (0.2), no residual pose!
