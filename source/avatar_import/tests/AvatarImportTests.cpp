@@ -7,6 +7,8 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <span>
+#include <vector>
 #include <utility>
 
 #include <glm/gtc/constants.hpp>
@@ -2086,4 +2088,33 @@ TEST_CASE("MHW overrides expand source vertex weights to UV-split render vertice
     REQUIRE_FALSE(MhwWeightsImporter::applyOverrides(
         R"({"weights":{"Spine":[[4,0.5]]}})", 4, skeleton, canonical, skin,
         nullptr, &error, sourceVertexIndices, 4));
+}
+
+TEST_CASE("GlbVrmImporter rejects malformed containers with stable diagnostics", "[import][glb][diagnostics]") {
+    GlbVrmImporter importer;
+
+    const std::uint8_t tooSmall[] = {0x00, 0x00, 0x00, 0x00};
+    const ImportResult shortResult = importer.importFromBytes(std::span<const std::uint8_t>{tooSmall});
+    REQUIRE_FALSE(shortResult.success);
+    REQUIRE(shortResult.asset == nullptr);
+    REQUIRE(shortResult.diagnostics.size() == 1);
+    REQUIRE(shortResult.diagnostics.front().severity == DiagnosticSeverity::Error);
+    REQUIRE(shortResult.diagnostics.front().code == "GLB-HDR-01");
+
+    // GLB v2 header followed by a JSON chunk header whose declared payload exceeds totalLength.
+    std::vector<std::uint8_t> truncatedChunk(20, 0);
+    truncatedChunk[0] = 0x67; truncatedChunk[1] = 0x6C;
+    truncatedChunk[2] = 0x54; truncatedChunk[3] = 0x46; // "glTF"
+    truncatedChunk[4] = 0x02; // version 2
+    truncatedChunk[8] = 20;   // totalLength
+    truncatedChunk[12] = 4;   // chunkLength = 4, but no payload remains
+    truncatedChunk[16] = 0x4E; truncatedChunk[17] = 0x4F;
+    truncatedChunk[18] = 0x53; truncatedChunk[19] = 0x4A; // "JSON"
+
+    const ImportResult chunkResult = importer.importFromBytes(truncatedChunk);
+    REQUIRE_FALSE(chunkResult.success);
+    REQUIRE(chunkResult.asset == nullptr);
+    REQUIRE(chunkResult.diagnostics.size() == 1);
+    REQUIRE(chunkResult.diagnostics.front().severity == DiagnosticSeverity::Error);
+    REQUIRE(chunkResult.diagnostics.front().code == "GLB-CHUNK-01");
 }
