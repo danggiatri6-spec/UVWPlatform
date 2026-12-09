@@ -300,3 +300,58 @@ There is a specification alignment item to resolve explicitly: the uploaded deve
 This is a static source/resource audit only. No Overte FBX or JSON graph has been copied into UVW; no animation importer, graph runtime, or IK code has been added; no build or test result is claimed.
 
 The uploaded project plan explicitly says Phase 1 Inspector diagnostics must state that Animation Clip parsing is omitted in Phase 1, and that the Phase 1 gate precedes the next importer/adapter stage. Accordingly, the next implementation task remains completion and independent verification of the authorized Avatar Core/Import/Inspector Phase 1 deliverables. Animation graph compatibility remains a documented follow-on track, not a reason to widen Phase 1.
+
+
+## 11. Binary FBX sample inspection and UVW track compatibility
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`.
+
+### 11.1 Inspected sample and what the binary proves
+
+A first binary-level inspection was performed on the graph-referenced resource:
+
+- File: `interface/resources/avatar/animations/idle.fbx`
+- Git blob: `e5a08ec600087eaeed4c895805e43a85284a1d10`
+- Size: 406,182 bytes
+- FBX binary version: 7300 (FBX 7.3)
+- The binary contains AnimationStack, AnimationCurve and AnimationCurveNode records, plus local transform property names for translation, rotation and scaling.
+- The inspected binary contains two AnimationStack records, 41 AnimationCurve records, 24 AnimationCurveNode records, and seven Model object records whose decoded names are `Spine1`, `LeftHand`, `LeftHandIndex2`, `LeftHandRing1`, `RightHandPinky3`, `LeftUpLeg`, and `LeftFoot`.
+
+These counts and names come from a bounded binary-record/string inspection of this one FBX, not a complete FBX SDK import, Blender evaluation, or a full reconstruction of its hierarchy. In particular, the seven Model records observed here must not be treated as the complete avatar skeleton or as proof that the clip contains only seven animated channels. Clip duration, exact key counts, frame rate, tangent/interpolation modes, root-motion semantics, parent hierarchy, and bind-pose transforms have not yet been decoded and verified.
+
+### 11.2 Direct comparison with the current UVW animation data model
+
+The current UVW runtime already has a useful minimal destination representation:
+
+- `BoneTrack` targets a stable `BoneID` and stores translation (`vec3`), rotation (`quat`) and scale (`vec3`) key arrays.
+- Each key stores a `float` time value; `AnimationClip` stores `durationSeconds`.
+- The current sampler uses linear `glm::mix` for vector channels and quaternion SLERP for rotations. The implementation does not carry source curve tangents or a per-track interpolation mode.
+- `AnimationPlayer` resolves each track's `BoneID` against the target instance's pose and silently skips a track when that target bone is absent.
+
+This means the destination runtime is not the blocker for a basic sampled clip. The missing work is at the conversion boundary: decode FBX animation objects and connections, associate scalar X/Y/Z curves with transform channels, convert source time units to seconds, convert source Euler/local transform conventions to UVW transforms, resolve source joint names to stable Canonical BoneIDs, and report unsupported or unmapped channels. The present sample inspection has not validated those conversions.
+
+### 11.3 Compatibility matrix (evidence status)
+
+| Source feature | UVW destination | Current assessment |
+|---|---|---|
+| Translation curves | `BoneTrack::translations` | Structurally representable after axis/unit conversion and curve sampling |
+| Rotation curves | `BoneTrack::rotations` | Structurally representable after Euler/order/coordinate conversion and quaternion normalization |
+| Scale curves | `BoneTrack::scales` | Structurally representable; non-uniform scale and negative-scale policy still need validation |
+| Stable target joint | `BoneTrack::targetBoneId` | Requires explicit source-name-to-BoneID map; no evidence yet that all Overte source names map |
+| Source curve interpolation/tangents | Current linear/SLERP sampler | Not preserved by the current data model; either bake samples to a declared tolerance or extend immutable clip data with interpolation metadata |
+| Source timebase and duration | seconds / `durationSeconds` | Not yet decoded in this sample |
+| Root translation / locomotion | ordinary translation track today | Product semantics (in-place vs root motion, world displacement ownership) are not specified by this sample |
+| Different avatar proportions | same BoneID track | Bone identity alone does not solve retargeting; reference-pose and limb-length correction remain necessary |
+
+The mapping examples in this sample are mixed: `LeftHand` and `LeftFoot` are semantically familiar canonical targets, while `Spine1` and finger-joint names require exact registry-level mapping. Do not infer mapping from string similarity or use nearest-joint matching as a substitute for semantic retargeting.
+
+### 11.4 Decision and next proof
+
+1. Keep the current UVW `AnimationClip` / `AnimationPlayer`; do not replace the runtime or introduce Overte `AnimNode` types.
+2. Keep FBX parsing out of Avatar Phase 1, consistent with the project gate and the new Inspector deferred-capability diagnostic.
+3. After the Phase 1 gate, inspect a representative set of idle, walk, run, jump and gesture FBX files with a real FBX parser/SDK or Blender in headless mode. Record full hierarchy, animation stacks/layers, duration, key counts, interpolation/tangent modes, animated joints and root motion.
+4. Build an explicit source-joint-name to Canonical BoneID mapping report. Classify every source joint as mapped, intentionally ignored, or unsupported; fail with diagnostics rather than silently dropping unknown animated joints.
+5. Compare sampled source poses against UVW poses on at least one matching rig, then test retargeting on rigs with different proportions. Measure joint/end-effector error and inspect foot sliding and hand alignment.
+6. Do not redistribute the FBX files as a UVW motion pack until license and third-party content rights have been confirmed.
+
+This is a narrow binary inspection of one FBX plus a source-level comparison with UVW's current headers/implementation. It is not a complete FBX importer, a full compatibility result, a build/test run, or an asset-license determination.
