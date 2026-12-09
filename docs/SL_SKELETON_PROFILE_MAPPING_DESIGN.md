@@ -175,6 +175,24 @@ PRS_world_legacy(j) ~= PRS_world_bento_normalized(j)
 
 The comparison must include translation, rotation and the resulting matrix, not just accumulated position. Also compare skin-offset/pivot data and transformed test points/reference vertices. This catches errors in quaternion convention, parent-scale propagation and bind/skin-offset handling.
 
+### 5.5 Viewer Joint Position/Scale Override arbitration (source-audited)
+
+The pinned Viewer implementation has a concrete arbitration rule for attachment-provided joint overrides; “last loaded item wins” is not supported by the audited code:
+
+- `LLJoint::addAttachmentPosOverride()` and `addAttachmentScaleOverride()` store values in maps keyed by the attaching mesh's `LLUUID`.
+- `LLVector3OverrideMap::findActiveOverride()` uses `std::max_element` with a comparator that compares the map keys. The active entry is therefore the greatest mesh UUID under the map key ordering, not the most recently loaded attachment.
+- Removing the active entry exposes the next-greatest remaining key; removing the final entry restores the saved pre-override value.
+- `LLJoint::setPosition()` / `setScale()` apply the active override when their `apply_attachment_overrides` argument is enabled.
+
+This is a source-code behavior observation for the pinned Viewer revision. UVW should preserve the source mesh identity and override provenance if it later chooses to emulate this behavior. A UVW policy based on explicit priority, user ordering, or load order is a product-level alternative and must be labelled as non-Viewer-parity. The implementation should not infer that the lexicographic UUID winner is semantically “highest priority”; it is simply what this Viewer code selects.
+
+Required additional tests if Viewer override parity is selected:
+- Add two position overrides with deliberately ordered UUID keys in both insertion orders; the greatest key must win in both cases.
+- Remove the winning key; the next-greatest override must become active.
+- Remove all overrides; the pre-override position must be restored.
+- Repeat the same cases for scale overrides.
+- Verify that a no-override update preserves the base skeleton transform and that override application is gated by the same call path as the Viewer.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
