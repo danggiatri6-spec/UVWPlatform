@@ -433,3 +433,59 @@ The current UVW clip sampler is different: it stores time in seconds and samples
 6. Keep this work outside Avatar Phase 1. It becomes eligible only after the project's Phase 1 gate and after the FBX importer/licensing boundary is decided.
 
 No Overte source code was copied into UVW by this audit. This section documents behavior from a static review of the pinned host implementation; no retargeter was implemented or tested here.
+
+
+## 14. Retargeting algorithm limitations and UVW acceptance requirements
+
+A closer read of `buildJointIndexMap`, `copyAndRetargetFromNetworkAnim` and `AnimSkeleton::buildSkeletonFromJoints` narrows the reuse conclusion. Overte provides a practical baseline, not a complete general-purpose retargeting solution.
+
+### 14.1 Mapping is exact-name based, not semantic or topology aware
+
+- `buildJointIndexMap(dstSkeleton, srcSkeleton)` iterates every source joint and stores the destination index returned by exact string lookup. In the call site, the destination is the animation skeleton and the source is the avatar skeleton, so the resulting vector is indexed by avatar joint index and contains the matching animation joint index (or -1).
+- The map does not validate parent-child correspondence, chain topology, bone direction, rest orientation, or duplicate semantic aliases.
+- `AnimSkeleton` builds its name lookup by string. If names collide, it prefers an entry marked as a skeleton joint over a non-skeleton joint, but the mapping layer does not produce an ambiguity diagnostic.
+- The algorithm therefore works best when source and target rigs share compatible names and broadly compatible hierarchy conventions. It is not evidence that arbitrary VRM, MakeHuman, SL/Bento or scanned rigs can be retargeted safely by name alone.
+
+### 14.2 Rotation retargeting has a reference-pose compatibility assumption
+
+The source path combines FBX pre-rotation, sampled frame rotation and post-rotation, then converts source local rotations into source absolute rotations. For mapped joints it copies those absolute rotations directly into the target absolute-rotation array, then converts that array to target-relative rotations. For unmapped target joints it preserves the target's default relative rotation under the already evaluated target parent.
+
+This is a useful hierarchy-space transfer technique, but the inspected function does not calculate an explicit source-rest-to-target-rest rotational correction (for example, a per-joint rest-orientation delta). Therefore different local bone axes, bind orientations or authoring conventions may yield incorrect target-relative rotations even when names match. This must be tested, not assumed away. UVW should represent source and target reference poses explicitly and define a correction transform per mapped joint where needed.
+
+### 14.3 Translation scaling is a heuristic, not limb-aware retargeting
+
+The scale factor uses Hips absolute-default Y translation, geometry/model unit scales and Hips-parent scale. This is a compact global scale heuristic. It is not a direct measurement of full avatar height and does not account for per-chain proportions such as upper-arm/forearm or thigh/calf ratios. It also applies source-frame translation deltas relative to the first animation frame, rather than deriving a separate scale for every bone segment.
+
+UVW should initially compare this global scale baseline with a limb-length-aware method. The acceptance set must include avatars with different total height and different proportions, not only uniformly scaled copies.
+
+### 14.4 Hierarchy and unmapped-joint policy
+
+Overte's missing-target-joint path preserves the target default local rotation and translation, which is a sound fallback. However, the algorithm does not reject a source/target pair whose mapped joints have incompatible parent chains, and the mapping result is not surfaced as a user-facing diagnostic report.
+
+UVW's importer/retargeter should emit, at minimum:
+- exact source joint name and source parent;
+- resolved Canonical BoneID / target joint and target parent;
+- mapping method (explicit alias, exact canonical name, or rejected);
+- duplicate/ambiguous name status;
+- unmapped animated source joints;
+- missing optional target joints;
+- hierarchy mismatch and rest-pose correction status.
+
+Do not silently discard animated source joints or claim successful retargeting when critical torso/limb chains are unresolved.
+
+### 14.5 Required UVW retarget test matrix
+
+Before accepting a UVW retargeter, test:
+
+1. Same rig, same rest pose: source and target end-effector positions should agree within a declared tolerance.
+2. Same topology, different global scale: verify translation scaling and foot contact.
+3. Different proportions: independently vary upper/lower arm and upper/lower leg lengths.
+4. Different rest orientation: rotate local bone axes while preserving semantic joint identity; verify rest-pose correction.
+5. Different hierarchy: insert helper/twist bones and test explicit chain mapping behavior.
+6. Missing optional bones and extra source bones: preserve target defaults and report all omissions.
+7. Duplicate joint names: reject ambiguity or require explicit path-qualified mapping.
+8. Root motion and in-place locomotion: distinguish pose translation from world displacement ownership.
+9. Mirroring: verify left/right semantic swaps and reflection conventions; do not assume name-prefix swapping alone is sufficient.
+10. End-effectors: measure feet, hands and head positions as well as joint angular error.
+
+**Updated conclusion:** reuse Overte's source/target mapping pattern, absolute/local pose conversion, missing-joint default preservation and translation-delta baseline as reference behavior. Do not port its algorithm verbatim as UVW's final retargeter. UVW requires explicit rest-pose correction, hierarchy validation, alias/ambiguity diagnostics and proportion-aware validation. No retargeter code was added in this audit.
