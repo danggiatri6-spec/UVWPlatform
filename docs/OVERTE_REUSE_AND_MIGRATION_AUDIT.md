@@ -527,3 +527,153 @@ Prefer a pure evaluation function of the form conceptually `evaluate(basePose, c
 ### 15.4 Scope boundary
 
 Do not expand Avatar Phase 1 to fix or extend animation playback. The current Inspector must continue to report animation clip parsing as deferred. Treat this as a documented post-Phase-1 correctness requirement, not as an implementation claim.
+
+
+## 16. Retarget Profile architecture: one algorithm, pair-specific data
+
+This section is a post-Phase-1 architecture proposal derived from the uploaded technical development document and the Overte/UVW source audits above. It is not an approved implementation change, and the uploaded document does not currently define a concrete `RetargetProfile` type.
+
+### 16.1 Constraints already established by the technical document
+
+The uploaded document establishes these requirements:
+
+- Chapter 18 requires one Universal Avatar System: external formats are import/export boundary concerns and must not introduce format-specific runtime branches (paragraphs 640-647).
+- Heterogeneous rigs must be extended/fallback-handled through one shared mechanism; absent bones or expressions must not create a second legacy avatar evaluator (paragraph 646).
+- The three-layer model separates immutable shared `AvatarAsset`, mutable `AvatarInstance`, and immutable per-frame `AvatarFrameState` (paragraphs 694-729).
+- The document schedules Animation + Retargeting + IK as Stage 3, after Avatar Core + Skeleton (paragraphs 761-764).
+- Chapter 19's Phase 1 scope defines `JointDefinition`, `SkeletonDefinition`, `AvatarAsset`, and pose data, but does not define a retarget-profile schema (paragraphs 1463-1486).
+
+Therefore a Retarget Profile must not become a format-specific runtime, and this proposal must not be implemented as part of Avatar Phase 1.
+
+### 16.2 Separate import normalization from rig-to-rig retargeting
+
+Do not combine these two responsibilities into one profile.
+
+**A. Import normalization (source-boundary conversion)**
+
+The importer converts source-native data into canonical UVW units and conventions before it reaches Avatar Runtime:
+
+- coordinate handedness and axis conversion;
+- unit scale (for example, centimetres to metres);
+- transform and matrix convention conversion;
+- source joint hierarchy and stable joint identity;
+- source rest/bind transforms;
+- source animation timebase and interpolation conversion;
+- source-format aliases and source-specific parsing diagnostics.
+
+This conversion belongs to the importer/asset-building boundary. Format names and parser-specific objects may exist here; they must not leak into Runtime data or branches.
+
+**B. Retarget binding (source-rig to target-rig pair)**
+
+A retarget binding describes how one already-normalized canonical source skeleton maps onto one target skeleton. It is pair-specific data, not a format adapter and not a second algorithm.
+
+It should contain, at minimum:
+
+- source and target canonical skeleton fingerprints/IDs;
+- explicit source-joint to target-joint correspondence using stable IDs or path-qualified identities, never array indices as persistent identity;
+- mapping provenance: explicit semantic mapping, approved alias, exact canonical identity, or unmapped;
+- source and target reference-pose transforms for mapped joints;
+- per-joint orientation/basis correction where required;
+- parent-chain and semantic-chain validation results;
+- optional per-chain translation scale policy and measured segment lengths;
+- missing-target-joint fallback policy;
+- left/right semantic pairing and mirror metadata where applicable;
+- profile schema and algorithm version for deterministic cache invalidation.
+
+The binding contains data and validated decisions. It must not contain FBX/VRM/SL-specific code, parser objects, Qt types, or format-specific execution paths.
+
+### 16.3 Ownership and lifetime
+
+Recommended ownership:
+
+1. `AvatarAsset` owns its immutable `SkeletonDefinition`, canonical semantic bone assignments, and reference/bind pose. This matches the uploaded document's immutable asset model.
+2. A `RetargetBinding` belongs to a source-skeleton/target-skeleton pair. It should not be embedded as a single universal profile inside either AvatarAsset because the same source rig can target many body rigs and one target can receive many source rigs.
+3. A validated binding may be cached as an immutable derived resource, keyed by source skeleton fingerprint + target skeleton fingerprint + mapping-policy version + retarget-algorithm version.
+4. `AvatarInstance` may hold the selected binding handle as runtime configuration/state, but not mutable mapping tables or source-format parser state.
+5. Per-frame retarget evaluation consumes the binding and source pose and writes a complete target pose result/diagnostics. It must not mutate the shared binding.
+
+This keeps asset sharing, pair-specific compatibility, and per-instance playback state separate.
+
+### 16.4 Retarget evaluation model
+
+The target output must be a complete pose, not a sparse mutation of whatever pose happened to be left by the previous clip.
+
+Conceptual flow:
+
+1. Start from the target skeleton's declared reference/bind pose or an explicit base pose supplied by the animation layer.
+2. Evaluate the normalized source animation into a source pose.
+3. Resolve each mapped source joint through the validated binding.
+4. Convert source local motion relative to its source reference pose into a motion delta.
+5. Apply the binding's joint-frame correction and target reference pose to obtain target local motion.
+6. Apply the declared translation policy for root and mapped chains.
+7. Preserve target reference/base transforms for unmapped optional target joints; report unsupported or critical unmapped animated source joints.
+8. Recompute target absolute/model-space pose in parent-before-child order.
+9. Return output pose plus structured diagnostics; do not silently skip a track or leave stale values from a prior clip.
+
+For rotations, the implementation must document its multiplication convention and the coordinate frame in which each delta is defined. A candidate local-delta formulation is:
+
+- source local motion delta = inverse(source reference local rotation) × source animated local rotation;
+- convert that delta through the per-joint source-to-target local-frame correction;
+- compose the corrected delta with the target reference local rotation.
+
+The exact multiplication order and correction transform must be fixed by unit tests using known rotations; the formula above is a design sketch, not a claim that a specific implementation already exists.
+
+Translation must not be reduced to one global avatar-height multiplier for every joint. Root displacement, pelvis motion, limb-chain motion, and in-place locomotion need explicit semantics. Start by comparing a global scale baseline with per-chain segment ratios; add more complex IK/contact correction only when measured end-effector error demonstrates the need.
+
+### 16.5 Mapping and fallback rules
+
+- Prefer explicit semantic mapping to canonical joint identities.
+- Accept aliases only when they are declared, versioned, and unambiguous.
+- Exact string equality may be a fallback lookup, not proof of anatomical equivalence.
+- Use path-qualified identities when duplicate joint names occur.
+- Reject or mark ambiguous mappings; never choose the first duplicate silently.
+- Helper/twist bones require explicit chain policy (preserve, distribute, collapse, or ignore with diagnostics); do not map them to an unrelated canonical joint.
+- Missing optional target joints retain target base/reference transforms.
+- Unknown animated source joints are classified as mapped, intentionally ignored, or unsupported. Critical torso/root/limb omissions must fail validation or lower the compatibility result, not disappear silently.
+- Classic SL/Bento rigs with fewer joints must use the same target-pose fallback and extension semantics described in chapter 18; they must not route through a legacy runtime.
+
+### 16.6 Required diagnostics and compatibility result
+
+A retarget validation report should include:
+
+- source/target skeleton fingerprints and profile version;
+- each source joint name/path/parent and its target joint/path/parent;
+- mapping method and confidence/status;
+- duplicate names, alias collisions, and unresolved animated joints;
+- missing optional and missing critical target joints;
+- parent-chain/topology mismatch;
+- reference-pose correction availability and magnitude;
+- translation scale policy and per-chain ratios;
+- root-motion policy;
+- preserved, distributed, collapsed, and ignored helper/twist joints;
+- final compatibility classification and reasons.
+
+Do not report a single boolean “retarget succeeded” without the underlying mapping and fallback diagnostics.
+
+### 16.7 Post-Phase-1 acceptance tests
+
+Before the retargeter is accepted in Stage 3, add deterministic tests for:
+
+1. Same skeleton and same reference pose: source/target poses and end-effectors agree within a declared tolerance.
+2. Same topology with different global scale.
+3. Different limb proportions (upper/lower arm and thigh/calf varied independently).
+4. Different local rest orientations with identical semantic joints.
+5. Different parent hierarchies and inserted helper/twist joints.
+6. Missing optional target joints and extra source joints.
+7. Duplicate names and ambiguous aliases.
+8. Root motion versus in-place locomotion.
+9. Left/right mirroring and semantic pairing.
+10. Sparse clip A to sparse clip B transition: omitted joints/channels return to the declared base-pose semantics, not stale prior values.
+11. Non-uniform/negative scale policy.
+12. End-effector position/orientation error for feet, hands and head, plus joint angular error.
+
+Use synthetic rigs first, then licensed real VRM, glTF and SL/Bento assets. The uploaded document's Architecture Gate additionally requires the three real asset classes to run through the same animation/IK path and specifies a joint-distance threshold below 0.0005 m (paragraph 759); the synthetic suite does not replace that gate.
+
+### 16.8 Recommended decision
+
+Adopt the two-layer model conceptually:
+
+- **Importer normalization profile:** source-specific conversion at import time, producing only canonical asset/skeleton/animation data.
+- **Retarget binding:** immutable, versioned, source-rig/target-rig pair data consumed by one format-agnostic retarget algorithm.
+
+Do not create one RetargetProfile per external format, and do not put pair-specific bindings directly into the shared AvatarAsset as if they were intrinsic to that asset. Keep this as Stage 3 design work after the Phase 1 gate. No Retarget Profile code, importer changes, runtime changes, or tests were added by this documentation update.
