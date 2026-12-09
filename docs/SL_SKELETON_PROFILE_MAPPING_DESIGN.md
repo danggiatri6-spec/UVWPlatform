@@ -530,6 +530,117 @@ UVW importer boundary requirements:
 
 This is a source-reading result for the pinned Viewer blob `f2660c3ac1ab51ce6e272c46e547117c960ae331` (`lldaeloader.cpp`) and `a0353dfe587b342a4df7872cb0afadb5c2533f0f` (`llmodel.cpp`). No production importer, binary Mesh Asset decoder, real DAE test or Viewer runtime parity is claimed.
 
+
+### 5.11 Pinned COLLADA scene-path asymmetry and alternate-bind failure modes
+
+The pinned Viewer source has materially different scene-transform extraction behavior depending on whether the controller supplies one or more `<skeleton>` references.
+
+| Behavior | Explicit `<skeleton>` reference | No `<skeleton>` reference |
+|---|---|---|
+| Traversal | For each referenced skeleton root, iterate the Viewer legal-joint map and resolve `./<joint-name>` with `daeSIDResolver` | Start from visual-scene top-level nodes and recursively visit child nodes through `processJointNode()` |
+| Node key | Store under the canonical/legal joint-map value | Store under raw `pNode->getName()` |
+| Transform extraction | SID `translate`, SID `location`, child `translate`, then SID `transform` translation fallback | SID `translate`, SID `location`, child `translate`, then SID `matrix` full matrix |
+| Hierarchy accumulation | The shown extraction stores the selected node translation; it does not accumulate ancestor transforms | The shown recursive traversal stores each recognized node's local extracted transform; it does not accumulate ancestor transforms |
+| Matrix preservation | The explicit path shown stores translation-only data | A SID matrix can be retained as a full matrix in the node map |
+
+A source comment calls the no-skeleton traversal a breadth-first search, but the implementation calls `processJointNode()` recursively on each child node. The implementation is recursive depth-first traversal, not a queue-based breadth-first traversal.
+
+The two paths have an important interaction with alternate-bind construction. The alternate-bind loop iterates source palette `mJointNames`, checks that the name is present in the legal joint map and that an inverse-bind matrix exists at the same index, then obtains the extracted transform with `mJointList[lookingForJoint]`. In C++ map semantics, indexing a missing key inserts a default-constructed value. Therefore, a legal palette joint missing from the extracted scene map can still yield an alternate-bind entry built from a default transform rather than an explicit missing-transform failure. The later alternate-bind count warning only catches a non-empty partial vector; it does not prove that every source scene transform was found.
+
+Further asymmetries:
+- Explicit-skeleton lookup uses the legal-name map's canonicalized value as the key. No-skeleton traversal uses the raw COLLADA node name. Alias-named nodes can therefore fail to match the canonical source palette name in the alternate-bind lookup.
+- The explicit path can visit multiple skeleton roots. The same resolved joint key may be assigned more than once; the last traversal assignment wins in the map. No semantic priority is recorded.
+- The no-skeleton path can retain a full matrix in its scene map, but alternate-bind construction copies the matching inverse-bind matrix and replaces only its translation. It does not replace the whole matrix with the extracted scene matrix.
+- The DAE matrix node path is not a complete hierarchical world-transform evaluation. A full local matrix being preserved must not be described as a world transform.
+
+UVW requirements:
+1. Record which scene-extraction path was used, each skeleton root, each raw node name, each resolved joint identity and every missing/duplicate resolution.
+2. Normalize scene-node aliases under an explicit profile rule before matching palette entries, or reject ambiguous alias cases. Do not silently rely on path-specific Viewer key behavior.
+3. Never use map-index insertion as a missing-transform fallback. Require an explicit successful lookup before building an alternate-bind entry.
+4. Require alternate-bind completeness **and** per-entry source-transform presence. A vector length equal to palette length is not sufficient evidence.
+5. Preserve local scene transforms and any independently evaluated hierarchy/world transforms in distinct fields. Do not claim Viewer parity for accumulated transforms unless measured against the actual Viewer.
+6. For multiple skeleton roots resolving the same joint, define a deterministic UVW policy and label any divergence from Viewer last-write behavior.
+
+Required regression cases:
+- **SLP-053 — Explicit-skeleton extraction:** fixture covers all four documented lookup fallbacks and proves the selected result is translation-only.
+- **SLP-054 — Recursive no-skeleton extraction:** fixture has nested joint nodes and verifies recursive visitation, raw-name keys and local-transform storage.
+- **SLP-055 — Matrix-node distinction:** no-skeleton SID matrix is retained as a full local matrix, while alternate-bind construction uses only the extracted translation.
+- **SLP-056 — Missing extracted scene node:** legal palette name with a valid inverse bind but no matching scene node is rejected; no default-constructed map entry may satisfy it.
+- **SLP-057 — Alias-named scene node:** a raw alias node name is normalized or explicitly rejected; it must not silently miss the canonical palette entry.
+- **SLP-058 — Multiple skeleton roots:** duplicate resolved joint entries are diagnosed and resolved by a documented deterministic policy.
+- **SLP-059 — Alternate-bind completeness proof:** a full-length alternate array with one missing source transform is rejected.
+
+### 5.12 Viewer hierarchy PRS and Legacy/Bento spine-collapse reference
+
+The pinned Viewer `LLXformMatrix::update()` and `updateMatrix()` establish a specific joint hierarchy rule:
+
+```
+childWorldPosition = childLocalPosition
+if parent.scaleChildOffset:
+    childWorldPosition *= parentLocalScale
+childWorldPosition *= parentWorldRotation
+childWorldPosition += parentWorldPosition
+
+childWorldRotation = childLocalRotation * parentWorldRotation
+childWorldMatrix = matrix(childLocalScale, childWorldRotation, childWorldPosition)
+```
+
+The pinned `LLJoint` constructor enables `scaleChildOffset` by default. The child offset is scaled by the **parent's local scale**, not by an accumulated world-scale vector. The world matrix is then initialized from the child's own local scale, computed world rotation and computed world position. This is not equivalent in general to multiplying ordinary parent and child TRS matrices, particularly under non-uniform scale.
+
+A small arithmetic reference fixture for the position rule:
+
+- Parent local scale: `(2, 3, 4)`
+- Parent world rotation: +90 degrees about +Z
+- Parent world position: `(10, 20, 30)`
+- Child local position: `(1, 2, 3)`
+- Parent `scaleChildOffset`: true
+
+The parent-scaled child offset is `(2, 6, 12)`; after the +90-degree Z rotation it is `(-6, 2, 12)`; after adding parent world position, child world position is `(4, 22, 42)`. With `scaleChildOffset=false`, the same fixture yields `(8, 21, 33)`. These are direct arithmetic consequences of the pinned source formula, not captured Viewer runtime outputs.
+
+#### Legacy/Bento spine chain observation
+
+The pinned 2013 Legacy source has the chain:
+
+```
+mPelvis
+  └─ mTorso       local pos (0, 0, 0.084)
+       └─ mChest  local pos (-0.015, 0, 0.205)
+```
+
+The pinned current Viewer source has:
+
+```
+mPelvis
+  └─ mSpine1      local pos (0, 0, 0.084), extended
+       └─ mSpine2 local pos (0, 0, -0.084), extended
+            └─ mTorso local pos (0, 0, 0.084), base
+                 └─ mSpine3 local pos (-0.015, 0, 0.205), extended
+                      └─ mSpine4 local pos (0.015, 0, -0.205), extended
+                           └─ mChest local pos (-0.015, 0, 0.205), base
+```
+
+At the pinned default bind/rest transforms, all listed rotations are identity and scales are unit. The inserted spine translation pairs cancel:
+- Before `mTorso`: `(0,0,0.084) + (0,0,-0.084) + (0,0,0.084) = (0,0,0.084)`, matching the Legacy `mTorso` local offset from `mPelvis`.
+- Between `mTorso` and `mChest`: `(-0.015,0,0.205) + (0.015,0,-0.205) + (-0.015,0,0.205) = (-0.015,0,0.205)`, matching the Legacy `mChest` local offset from `mTorso`.
+
+This is a source-value bind/rest-position check. It is **not** proof that arbitrary animated Bento poses, non-identity intermediate rotations/scales, joint overrides or deformations can be collapsed into the Legacy profile without loss. The four intermediate joints are actual extended joints in the current Viewer skeleton. A mesh that weights them cannot be made Legacy-compatible by simply deleting their palette entries.
+
+UVW profile-conversion requirements:
+1. Evaluate hierarchy using the pinned Viewer PRS rule, not a generic matrix-chain assumption.
+2. For a bind/rest-profile projection, derive the retained base-joint local transform from the complete source ancestor chain and compare its absolute bind transform against the pinned Legacy profile.
+3. Keep bind/rest compatibility separate from animation/pose compatibility. If a source mesh uses or animates an omitted extension joint, report that unsupported feature unless a separately designed and tested retargeting rule exists.
+4. Do not infer that a pair of extension translations cancel under arbitrary rotations or scales. The cancellation shown above is valid for the pinned default transforms only.
+5. Test both `scaleChildOffset=true` and false, non-uniform parent scales, non-identity parent/child rotations and nested chains.
+
+Required regression cases:
+- **SLP-060 — Parent-scale child offset:** reproduce `(4,22,42)` and the false-flag control `(8,21,33)` from the arithmetic fixture.
+- **SLP-061 — Non-uniform scale and rotation:** compare the Viewer PRS implementation against a fixture where parent local scale and parent world rotation are both non-identity.
+- **SLP-062 — World matrix construction:** verify that the child's world matrix uses its own local scale with computed world rotation and world position; reject an implementation that blindly multiplies parent world scale into child scale.
+- **SLP-063 — Legacy torso bind collapse:** current Bento `mSpine1 -> mSpine2 -> mTorso` yields the Legacy `mTorso` bind offset under the pinned rest transforms.
+- **SLP-064 — Legacy chest bind collapse:** current Bento `mSpine3 -> mSpine4 -> mChest` yields the Legacy `mChest` bind offset under the pinned rest transforms.
+- **SLP-065 — Omitted extension influence:** a Mesh Part that weights `mSpine1`, `mSpine2`, `mSpine3` or `mSpine4` is not silently accepted as Legacy-only.
+- **SLP-066 — Animated extension incompatibility:** non-identity animated extension transforms are reported as unsupported unless a separately validated retargeting path is selected.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
