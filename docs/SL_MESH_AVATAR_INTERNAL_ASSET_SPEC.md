@@ -564,6 +564,7 @@ The following items remain open and must be approved/frozen before implementatio
 8. **Fixture licensing:** redistributable test asset list and provenance.
 9. **Schema ownership:** confirm whether MeshPartAsset and SkinBinding are first-class fields inside AvatarAsset or referenced sub-assets, consistent with the immutable asset/resource lifecycle.
 10. **CanonicalRigBinding relationship:** confirm it remains an optional semantic/animation mapping layer and does not become the identity source for SL deformation joints.
+11. **SL input artifact scope:** decide whether the supported user workflow is creator-supplied COLLADA (.dae) only, or also import of simulator-produced SL Mesh Asset binary blocks. The second option requires a distinct decoder and explicit access/licensing/provenance review; it is not provided by a DAE importer and does not automatically imply implementing SL Inventory or Viewer login protocols.
 
 ## 14. Explicit implementation boundary
 
