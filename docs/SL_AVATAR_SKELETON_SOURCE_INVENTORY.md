@@ -247,18 +247,19 @@ The guide also documents that rigged content may omit unused/missing bones from 
 ## 6. Reconciliation findings and cautions
 
 1. The pinned Viewer XML declares 133 bones, of which 26 carry `support="base"` and 107 carry `support="extended"`; it separately declares 26 collision volumes.
-2. The official Bento guide states “106 new bones”. The count 107 in the XML's `extended` attribute must not be reported as “107 Bento bones” without historical/source reconciliation.
+2. The 26 historical base names also retain identical `pos`, `pivot`, `rot` and `scale` attribute strings between the 2013 and 2026 snapshots. However, the parent of `mTorso` changed from `mPelvis` to `mSpine2`, and the parent of `mChest` changed from `mTorso` to `mSpine4`, reflecting the inserted `mSpine1`–`mSpine4` joints. A Legacy-profile conversion must collapse those intermediate local transforms into the retained child transforms; deleting the four joints without transform composition changes the hierarchy's absolute bind result.
+3. The official Bento guide states “106 new bones”. The count 107 in the XML's `extended` attribute must not be reported as “107 Bento bones” without historical/source reconciliation.
 3. The SL Mesh Asset Format page documents a legacy skin joint-name subset and 0–31 joint indices in its encoded mesh format. That page may not fully enumerate later Bento extensions. It must not be used as the sole complete skeleton inventory.
-4. Attachment-point numbers and joint names belong to separate identity domains.
-5. Collision-volume names (for example `PELVIS`, `CHEST`, `HEAD`) are not AvatarJointId values.
-6. XML source order, source names and aliases are not UVW stable IDs.
-7. This inventory does not define a final SL Legacy subset, Bento-only subset, required-joint policy, or stable UVW numeric IDs. Those remain architecture decisions.
+5. Attachment-point numbers and joint names belong to separate identity domains.
+6. Collision-volume names (for example `PELVIS`, `CHEST`, `HEAD`) are not AvatarJointId values.
+7. XML source order, source names and aliases are not UVW stable IDs.
+8. This inventory does not define a final SL Legacy subset, Bento-only subset, required-joint policy, or stable UVW numeric IDs. Those remain architecture decisions.
 
 ## 7. Required next verification
 
 Before generating a committed UVW joint-ID registry:
 
-- Compare this pinned XML with the official Bento guide and a known pre-Bento `avatar_skeleton.xml` revision to identify which extended entries predate Bento.
+- Use the 2013 snapshot as the historical 26-name base candidate; compare the pinned XML with Bento release/history and viewer source to distinguish Bento additions from later extended joints.
 - Confirm the currently supported Viewer skeleton parsing rules for `support`, aliases, parent links, and collision volumes.
 - Verify attachment point numeric IDs and their actual anchor resolution in Viewer source.
 - Compare representative SL DAE and simulator-produced mesh skin blocks, especially partial `joint_names`, inverse-bind matrices, alternate inverse-bind matrices and pelvis offset.
