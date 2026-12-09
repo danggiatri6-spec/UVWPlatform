@@ -62,8 +62,8 @@ public:
         world::WorldEntityId id,
         std::string* errorOut = nullptr) override;
 
-    // The managed-ID set is thread-affine too. Returns false without reading it
-    // when called from a non-owner thread.
+    // The managed-object ownership map is thread-affine too. Returns false
+    // without reading it when called from a non-owner thread.
     [[nodiscard]] bool tryGetManagedEntityCount(std::size_t& countOut) const noexcept;
 
 private:
