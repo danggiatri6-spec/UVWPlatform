@@ -932,3 +932,73 @@ UVW should define its own typed input frame (for example movement intent/state, 
 ### 19.6 Validation boundary
 
 This is a source/configuration read-back and recursive JSON structure analysis. No graph loader, animation runtime, importer, asset, or test code was changed. No FBX clip was fully decoded, no graph was executed, and no build, CTest, runtime comparison or real-avatar acceptance was performed. No animation compatibility milestone is marked passed.
+
+
+## 20. Animation graph input producer trace
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`. This section follows the §19 animation-variable contract upstream from `Rig` into the avatar host's controller-pose, locomotion and reaction producers. It is a source-level trace only.
+
+### 20.1 Runtime update chain
+
+The inspected host update path is:
+
+1. `MyAvatar::update` refreshes the sensor-to-world transform before rig evaluation, then calls `_skeletonModel->simulate(deltaTime)` (MyAvatar.cpp lines 944–955).
+2. `MySkeletonModel::updateRig` creates a `Rig::ControllerParameters` frame, converts controller action poses from avatar space into rig space, and fills primary/secondary controller pose arrays and enabled/estimated flags (MySkeletonModel.cpp lines 139–323).
+3. The same method supplies drive input axes and reaction state, then calls `Rig::updateFromControllerParameters` (lines 324–334).
+4. It separately supplies local position, local velocity, local orientation and the CharacterController state to `Rig::computeMotionAnimationState` (lines 335–343).
+5. `Rig::updateFromControllerParameters` maps controller targets to head, hand and foot IK variables; `computeMotionAnimationState` maps actual movement and controller state to locomotion state variables. The animation graph is evaluated after these producers.
+
+Read-back identities:
+| File | Blob SHA | Relevant regions |
+|---|---|---|
+| `interface/src/avatar/MyAvatar.cpp` | `1c775517808ecc00c08bf36103a4d3e399e36c45` | 944–955; 1032–1053; 5934–5953; 2314–2406 |
+| `interface/src/avatar/MySkeletonModel.cpp` | `4984c1d335634d21ac9de3ba2c22b9feb4cdf25b` | 139–323; 327–354; 358–470 |
+| `libraries/animation/src/Rig.cpp` | `9e0d5ed1324a97d26ee45e9506262453b83f6d4f` | 1070–1590; 1813–2378 |
+| `libraries/animation/src/Rig.h` | `fetched from the same pinned revision` | 45–100; 250–270 |
+
+### 20.2 Typed producer categories and their actual upstream values
+
+| Input category | Host-side producer | What is actually supplied to Rig | UVW interpretation |
+|---|---|---|---|
+| Locomotion intent | `MySkeletonModel::updateRig` reads `MyAvatar::getDriveKey(TRANSLATE_X/Z)` | `ControllerParameters::inputX/inputZ`; Rig later derives forward/back/left/right intent and momentum flags | Keep intent separate from measured velocity |
+| Actual movement | `MySkeletonModel::updateRig` reads local velocity, position and orientation from `MyAvatar` | `computeMotionAnimationState` projects velocity into avatar-local forward/lateral speeds, filters them with moving averages and updates movement blend values | Feed physical/local velocity separately from input intent; don't synthesize one from the other |
+| Flight/jump/air/seated | `MySkeletonModel::updateRig` converts `CharacterController::State` | Rig receives Ground, Takeoff, InAir, Hover or Seated; its state machine updates takeoff/air/fly/seated booleans and transition alpha | Use an explicit locomotion-state enum plus transition data, not a loose collection of booleans |
+| Head target | Controller action `HEAD`, falling back to avatar Head orientation when no valid head action exists | Primary head pose and enabled flag; Rig chooses HMD-head vs spline IK based on whether hips are enabled | Preserve target validity and source/tracking mode; desktop head orientation is not equivalent to tracked head position |
+| Hand targets | `LEFT_HAND` / `RIGHT_HAND` controller actions | Rig-space primary hand poses; IK enabled flags, target position/rotation, target type and pole-vector controls | Model each hand target with validity, transform, source and optional pole-vector metadata |
+| Foot targets | `LEFT_FOOT` / `RIGHT_FOOT` controller actions | Rig-space primary foot poses; foot IK enable, position/rotation and knee pole vectors | Keep tracked feet distinct from animation-derived/default feet |
+| Hips and torso | Direct HIPS/SPINE2 actions when available; otherwise `computeHipsInSensorFrame` estimates hips from pinned joint, HMD body transform or center-of-gravity model | Hips pose may be marked `Enabled | Estimated`; when both hands are tracked, Spine2 can also be estimated | Preserve whether a target is directly tracked or inferred; don't flatten provenance |
+| Secondary body tracking | Shoulder, arm, forearm, upper-leg, leg and toe-base controller actions | Secondary controller pose arrays and enabled flags | Support optional body-tracking targets without making every tracker mandatory |
+| Finger tracking | `MySkeletonModel::updateFingers` walks thumb/index/middle/ring/pinky chains and samples each controller action in sensor space | Relative finger rotations are written through `Rig::setJointRotation` at controller priority; invalid samples clear the previous override | Finger tracking is a per-joint override stream, not the same data path as hand IK targets |
+| Look/gaze and eyes | Head look-at target and saccade feed `EyeParameters`; eye action validity affects crossed-eye correction; script look-at can update directional graph blending | Eye joint update is separate from primary head IK; camera/script look-at uses directional blend controls | Separate gaze intent, eye tracking and head pose |
+| Reactions | `MyAvatar::updateRigControllerParameters` copies trigger and enabled flags under a reaction lock | `reactionTriggers[]` and `reactionEnabledFlags[]` drive graph reactions | Use typed event/active-state channels; don't merge reactions with locomotion input |
+| Script/recording overrides | `MyAvatar::setJointData/Rotation/Translation`, recording joint arrays and Rig user/hand/network animation override APIs | Priority-based joint overrides or independent animation clip slots/state machines | Keep external overrides as a distinct, priority-aware control layer |
+
+### 20.3 Important behavioral distinctions
+
+- **Intent is not velocity.** The host passes drive-key X/Z axes separately from local physical velocity. Rig uses the axes to choose input-direction flags, but actual velocity and moving averages determine speed blends and momentum. An avatar can therefore have no current input while still moving.
+- **Tracking is not one undifferentiated pose.** Primary head/hand/hips/feet/Spine2 targets, secondary body trackers and per-finger rotations travel through different arrays and update paths. Some targets are estimated, and the estimated bit is explicit.
+- **Hips estimation has product behavior.** It considers pinned hips, flying, walking, HMD crouch/lean preferences and center-of-gravity settings. It is not simply “put hips below head.” If UVW later supports comparable full-body tracking, this logic needs a separate behavior port and test fixtures.
+- **Head/eye/look-at are separate channels.** A valid tracked head action can drive head IK; eye tracking influences look-at handling; script/camera look-at drives directional blending; eye joints are updated separately.
+- **Finger rotations are direct joint overrides.** They are sampled along five finger chains per hand and cleared when tracker samples become invalid. They are not just a scalar hand-grasp animation variable.
+- **The animation graph does not own all final pose inputs.** Script and recording joint overrides have priority-based paths outside the graph's ordinary locomotion/IK input variables.
+
+### 20.4 UVW implementation guidance (no code authorized by this audit)
+
+Before implementing a graph runtime, define an immutable typed input snapshot with at least:
+- `LocomotionIntent` (2D input axes and source);
+- `LocomotionMeasurement` (local linear/angular velocity or the exact measured quantities required by the graph);
+- `CharacterMotionState` (ground/takeoff/air/hover/seated and transition state);
+- `TrackedPoseTarget` (validity, transform, source, tracked/estimated provenance and optional confidence);
+- separate head, hands, hips, feet, Spine2 and secondary body targets;
+- per-hand/per-finger rotations and validity;
+- gaze target, eye tracking and head-look intent as distinct inputs;
+- reaction events/active states;
+- priority-aware script, recording and user-animation overrides.
+
+The snapshot should be built at the avatar update boundary and consumed deterministically by the animation runtime. Mutable smoothing, momentum, state-machine history, override arbitration and transition timers belong to per-instance runtime state, not the immutable AvatarAsset. UVW should not reproduce Overte's `AnimVariantMap` string-key contract as its internal API.
+
+### 20.5 Validation boundary and remaining trace work
+
+This trace follows the host from `MyAvatar` and `MySkeletonModel` into `Rig`. It does **not** yet trace every `controller::Action` to each hardware backend (OpenXR/SteamVR/desktop input), nor does it validate the host's pose output at runtime. It does not change source code, execute animation graphs, build Overte, or run CTest. No animation compatibility gate is passed.
+
+The next source-level follow-up should inspect the controller action mapping/backend and the full-body tracking provider, then compare the typed source set against UVW's existing runtime state types before any implementation proposal.
