@@ -169,3 +169,77 @@ This document is an initial source-backed static audit. It does **not** claim th
 - the pinned host patches have passed a real Qt-backed host build or live EntityTree test.
 
 The existing UVW PR #42 remains separate from this audit and is not merged by this work.
+
+## 9. File-level animation / IK extraction audit
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`.
+The UVW transform/FK source comments cite `306d7a9f1aeb2877fec531227adaaa9d0f828dd2`. For the files checked in both revisions, Git blob SHAs match exactly: `AnimPose.cpp` (`8649db8233035b0a10cc365ee64a9779705e89eb`), `AnimSkeleton.cpp` (`bd338aae4a7cb60a084a46ef0815724273764435`), `AnimTwoBoneIK.cpp` (`005e69d70a745be6df491f2e59bd88193813ce55`), and `AnimPoleVectorConstraint.cpp` (`c0600ee2539c7cb96efa79fd4b6725fca62580f2`). This narrows the discrepancy for these files only; it does not resolve the repository-wide baseline discrepancy.
+
+### 9.1 Existing UVW implementation: do not duplicate
+
+The current `source/avatar_core/CMakeLists.txt` builds a standalone C++20 `uvw_avatar_core` with GLM as its only declared public library dependency. Its compiled sources include `Transform.cpp`, `SkeletonDefinition.cpp`, `BindPose.cpp`, `PoseBuffer.cpp`, `SkeletonValidator.cpp`, `CanonicalBoneRegistry.cpp`, and `CanonicalReferencePose.cpp`.
+
+| UVW file | Existing responsibility | Overte relationship | Audit result |
+|---|---|---|---|
+| `source/avatar_core/src/Transform.cpp` | TRS matrix conversion, composition, inverse, mirror-X, blend, finite/scale/rotation validation | Header comment attributes selected inverse/mirror/blend operations to Overte `AnimPose.cpp` | Already adapted; do not add a second AnimPose class. |
+| `source/avatar_core/src/PoseBuffer.cpp` | Local transforms, parent-before-child FK, absolute-pose query, skin matrices | Header comment attributes absolute-pose evaluation to Overte `AnimSkeleton::getAbsolutePose` | Already adapted to UVW types; do not duplicate FK. |
+| `source/avatar_core/src/SkeletonDefinition.cpp` | Ordered joint topology and name-to-index lookup | Replaces the relevant topology/index role of AnimSkeleton | Existing UVW-owned representation. |
+| `source/avatar_core/src/BindPose.cpp` | Reference local transforms, model bind matrices, inverse bind matrices | Replaces HFM/cluster-bound portions of AnimSkeleton | Existing UVW-owned bind-pose layer. |
+| `source/avatar_core/tests/AvatarCoreTests.cpp` | TRS, bind/inverse-bind consistency, FK, skin-matrix identity and skeleton validation | Existing golden-test foundation | Extend this test target for extracted IK math. |
+
+The inspected `avatar_core` CMake target has no Qt, QObject, HFM, ScriptEngine, renderer, or Overte target dependency. The inspected source list contains no IK solver or animation graph implementation. Therefore UVW already owns the minimal transform/skeleton/FK foundation, but does not yet have a demonstrated IK extraction.
+
+### 9.2 Overte source file matrix
+
+| Overte file | Responsibility observed | Coupling / extraction assessment | Recommendation |
+|---|---|---|---|
+| `libraries/animation/src/AnimPose.h/.cpp` | TRS pose, point/vector transform, composition, inverse, mirror, blend | Header exposes `QtGlobal` and `QDebug`; implementation includes `GLMHelpers.h` and `AnimUtil.h`. The UVW Transform already contains the selected math without those dependencies. | **Already extracted in part; no wholesale copy.** Only add missing behavior if a test demonstrates a semantic gap. |
+| `AnimSkeleton.h/.cpp` | Joint topology, name lookup, relative/absolute pose conversion, mirroring, FBX pre/post rotations and cluster bind-matrix handling | Constructor/API consumes `HFMModel`, `HFMJoint`, `QMap`, `QHash`, `QString`, and HFM cluster types. | **Do not copy.** Keep UVW SkeletonDefinition/BindPose/PoseBuffer as canonical internal types. Revisit only isolated algorithms with golden tests. |
+| `AnimNode.h/.cpp` | Shared animation graph node, child hierarchy, skeleton propagation, frame/active propagation, triggers | Public API uses `QString`, `AnimVariantMap`, `AnimContext`; implementation includes Qt. | **Do not copy as-is.** UVW needs its own graph/runtime only when an actual animation-graph milestone is authorized. |
+| `AnimChain.h` | Bounded ancestor chain, cached absolute poses, dirty propagation and relative-pose blending | Template math is relatively small, but it is coupled to `AnimSkeleton`, `AnimPose`, and `DebugDraw.h`. | **Best near-term algorithm candidate.** Re-express on UVW SkeletonDefinition/Transform/PoseBuffer; remove debug drawing; test chain ordering, invalid indices, dirty propagation and blend. |
+| `AnimTwoBoneIK.h/.cpp` | Two-segment end-effector IK, target rotation/position, hinge axis, enable/alpha and transition interpolation | Node implementation depends on AnimNode, AnimChain, AnimVariantMap, AnimContext, QString, DebugDraw and AnimUtil. Its math is separable from the graph/configuration shell. | **First IK candidate.** Extract a pure solver function operating on joint indices, local transforms, target, hinge axis and solver options; keep animation-variable lookup and interpolation out of the solver. |
+| `AnimPoleVectorConstraint.h/.cpp` | Selects limb bend plane by projecting reference and pole vectors around the base-tip axis | Core vector projection/angle math is separable; node shell depends on AnimNode/AnimChain/AnimContext/AnimVariantMap and debug utilities. | **Second IK candidate.** Extract after two-bone solver, with explicit degeneracy and zero-length guards. |
+| `AnimSplineIK.h/.cpp` | Spine/chain spline fitting and pose distribution | Depends on AnimNode, AnimChain, IKTarget, CubicHermiteSpline, AnimContext and debug drawing. More extensive than two-bone IK. | **Defer until core limb IK is validated.** Consider spline math independently later. |
+| `AnimInverseKinematics.h/.cpp` | Multi-target IK, joint chains, rotation/translation accumulation, constraints, secondary targets, convergence and blending | Large orchestration layer; uses AnimNode, IKTarget, accumulators, skeleton names, context transforms, logging and debug drawing. | **Do not port wholesale.** Decompose requirements after simple IK is working and real avatar targets are defined. |
+| `RotationAccumulator.h`, `TranslationAccumulator.h` | Weighted rotation/translation accumulation | Small GLM-only public headers; implementation and numerical semantics still need review. | **Low-cost candidate**, but port only alongside a specific multi-target IK requirement and tests. |
+| `AnimContext.h`, `AnimVariant.h` | Per-frame transforms, animation variables and typed values | Qt strings/lists, ScriptValue and script-engine semantics enter the runtime boundary. | **Do not import into avatar_core.** Define a transport-/engine-neutral frame input later if needed. |
+
+### 9.3 What the actual two-bone and pole-vector nodes do
+
+The inspected two-bone node is not just a closed-form solver. It:
+- evaluates one child node to obtain under-poses;
+- resolves base/mid/tip joint names when a skeleton is attached;
+- obtains absolute chain poses through `AnimChain`;
+- resolves target rotation/position from animation variables or prior node triggers and converts them between rig and geometry spaces;
+- supports enable/disable transitions and alpha blending;
+- retains snapshots and interpolation state;
+- can draw debug targets.
+
+The pole-vector node similarly evaluates a child pose graph, resolves joint indices, transforms pole/reference vectors into geometry space, projects them onto the plane perpendicular to the base-tip axis, computes a signed angle, then updates the base rotation. Its vector math is portable, but the surrounding node lifecycle is not.
+
+Consequently, the UVW extraction boundary should be a deterministic solver API, not an Overte-compatible `AnimNode` class. Solver inputs and outputs should use UVW `JointIndex`, `Transform`, and `PoseBuffer` conventions; no `QString`, `AnimVariantMap`, `AnimContext`, `HFMModel`, or renderer debug types should cross that boundary.
+
+### 9.4 Recommended extraction order and acceptance tests
+
+1. **Do not reimplement Transform/FK.** Add tests only where comparison with Overte reveals a missing or intentionally different semantic.
+2. **Extract a minimal chain view** over UVW SkeletonDefinition/PoseBuffer. Verify parent traversal, base-to-tip ordering, cached absolute transforms and invalid chain handling.
+3. **Extract pure two-bone IK** as a separate, testable algorithm. Test reachable and unreachable targets, straight and folded limbs, zero-length segments, hinge orientation, mirrored left/right limbs, and deterministic output.
+4. **Extract pole-vector plane selection**. Test parallel/near-parallel vectors, zero vectors, sign stability and mirrored limbs.
+5. **Add temporal blending at the AvatarInstance/animation-runtime layer**, not inside the mathematical solver. Keep immutable AvatarAsset data untouched.
+6. **Only then evaluate spline IK and multi-target IK**, driven by actual product requirements and real avatar rigs.
+
+Minimum golden tests for the first IK extraction:
+- preserve the original under-pose when IK weight is zero or target is invalid;
+- end-effector positional error within a declared tolerance for reachable targets;
+- no NaN/Inf for unreachable, degenerate or zero-length chains;
+- stable bend direction under pole-vector changes;
+- left/right mirrored cases produce mirrored solutions;
+- repeated identical input produces identical output;
+- solver does not mutate SkeletonDefinition, BindPose or shared AvatarAsset data;
+- compile/link without Qt, HFM, ScriptEngine, DebugDraw, Viewer or renderer targets.
+
+### 9.5 Decision
+
+**Proceed with a small, isolated UVW IK proof-of-concept only after confirming the current Avatar Core milestone permits it.** The highest-value first slice is `AnimChain`-style chain evaluation plus pure two-bone IK, not the complete Overte animation graph. No production animation runtime, retargeting system, spline solver or full-body IK is claimed by this audit.
+
+This is a static file/dependency review. No Overte source was copied in this audit update, no UVW runtime code or CMake target was changed, and no build/test result is claimed.
