@@ -104,9 +104,8 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 --- a/interface/CMakeLists.txt
 +++ b/interface/CMakeLists.txt
-@@ -231,5 +231,15 @@ include_hifi_library_headers(render-utils)
+@@ -231,4 +231,14 @@ include_hifi_library_headers(render-utils)
  include_hifi_library_headers(render-utils)
- 
 +# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
 +# local/remote Avatar lifecycles; UVW contributes only identity lookup glue.
 +if(DEFINED UVW_SOURCE_ROOT AND NOT UVW_SOURCE_ROOT STREQUAL "")
