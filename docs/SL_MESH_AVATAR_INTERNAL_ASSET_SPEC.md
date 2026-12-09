@@ -296,7 +296,7 @@ This is a UVW determinism proposal, not a statement that it reproduces Second Li
 
 **Responsibility:** Attach a rigid object to a named attachment point/socket or identify a rigged Mesh Part as part of the same avatar composition. Attachment-point identity is separate from skeleton joint identity.
 
-The official Bento guide documents new SL attachment points numbered 41–55: Left/Right Ring Finger, Tail Base/Tip, Left/Right Wing, Jaw, Alt Left/Right Ear, Alt Left/Right Eye, Tongue, Groin, and Left/Right Hind Foot. These source numeric IDs must be preserved as SourceAttachmentPointId and mapped to stable UVW AttachmentPointId values. The documented associations can involve more than one joint; do not reduce every source point to a guessed single-joint name. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).
+The official Bento guide documents new SL attachment points numbered 41–55: Left/Right Ring Finger, Tail Base/Tip, Left/Right Wing, Jaw, Alt Left/Right Ear, Alt Left/Right Eye, Tongue, Groin, and Left/Right Hind Foot. These source numeric IDs must be preserved as SourceAttachmentPointId and mapped to stable UVW AttachmentPointId values. For the pinned Viewer compatibility profile, use the actual per-point `joint`, local `position`, and `rotation` records in `indra/newview/character/avatar_lad.xml`; that file resolves each of 41–55 to one joint (including separate left/right ring-finger and ear sockets). The guide's descriptive paired-joint wording must not override this Viewer mapping. A future source profile may model a multi-joint anchor only when its authoritative runtime configuration explicitly defines one. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide) and [pinned Viewer avatar_lad.xml](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_lad.xml).
 
 Conceptual fields:
 
@@ -315,7 +315,7 @@ Conceptual fields:
 
 Rules:
 
-- Rigid attachment transform is computed from the resolved attachment-point definition and current shared skeleton pose, plus its local offset. An attachment point may resolve to a joint or a documented multi-joint anchor rule.
+- Rigid attachment transform is computed from the resolved attachment-point definition and current shared skeleton pose, plus its local offset. For the pinned Bento profile, the attachment-point registry resolves to the single Viewer-declared joint plus its source local transform; a multi-joint anchor rule is allowed only for another explicitly verified source profile.
 - A rigged attachment is a MeshPartAsset with a SkinBinding to the same AvatarSkeleton; it is not an independent AvatarInstance or independent skeleton.
 - A binding cannot be both rigid and rigged.
 - Missing required target joints/points fail validation; optional attachment points can be unavailable with a capability diagnostic.
