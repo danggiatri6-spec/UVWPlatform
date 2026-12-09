@@ -480,7 +480,7 @@ result_row = p_row * bindShape_row * weighted_row
 Expected transformed position (full-precision calculation, rounded for display):
 
 ```
-result_row.xyz = [1.244544, 0.986362, 2.070000]
+result_row.xyz = [1.244544, 0.986361, 2.070000]
 result_row.w   = 1.000000
 ```
 
@@ -499,7 +499,7 @@ result_col = weighted_col * bindShape_col * p_col
 ```
 
 Expected column-vector result is the same position:
-`[1.244544, 0.986362, 2.070000, 1.000000]`, with maximum row/column equivalence error below `3e-16` in the full-precision reference calculation.
+`[1.244544, 0.986361, 2.070000, 1.000000]`, with maximum row/column equivalence error below `3e-16` in the full-precision reference calculation.
 
 This fixture discriminates the palette multiplication order: reversing each column-side product to `inverseBind_col * jointWorld_col` produces approximately `[1.100036, 0.773641, 2.070000]`, differing from the expected result by Euclidean distance `0.257163`. It also uses non-identity bind shape, translations, rotations and non-uniform scales, so identity-only tests would not catch the order error.
 
