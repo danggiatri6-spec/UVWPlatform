@@ -838,3 +838,97 @@ The current main branch contains GLB/VRM and static OBJ importer code. The narro
 - No local configure/build, CTest, Python tests, GitHub Actions run, real SL DAE import, renderer validation, or visual comparison was performed for this audit update.
 - No Avatar compatibility tier is claimed as passed.
 - No source code, schemas, stable IDs, or runtime behavior were changed by this audit section.
+
+
+## 19. Animation graph runtime inputs and configuration compatibility audit
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`. This section extends §§10–12 with a direct read-back of the graph-selection path, the three JSON resources, the loader implementation, and the Rig-side animation-variable/user-animation integration.
+
+### 19.1 Exact graph selection and runtime ownership
+
+The inspected `MyAvatar::initAnimGraph()` selects the graph in this order:
+
+1. User preference override URL (`_prefOverrideAnimGraphUrl`), when non-empty.
+2. Avatar FST-provided graph override URL (`_fstAnimGraphOverrideUrl`), when non-empty.
+3. Bundled default `avatar/avatar-animation.json`.
+4. The default is replaced by `avatar/avatar-animation-optimized-ik.json` when `Q_OS_ANDROID` or `HIFI_USE_OPTIMIZED_IK` is defined.
+
+The selected graph is passed to `_skeletonModel->getRig().initAnimGraph(graphUrl)`. Separately, `Rig.cpp` creates a second loader for `avatar/network-animation.json`. This means there are at least two distinct graph responsibilities: local locomotion/gesture/IK behavior and network/user-animation transitions. They must not be flattened into one presumed graph.
+
+Read-back source identities:
+
+| File | Blob SHA |
+|---|---|
+| `interface/src/avatar/MyAvatar.cpp` | `1c775517808ecc00c08bf36103a4d3e399e36c45` |
+| `libraries/animation/src/Rig.cpp` | `9e0d5ed1324a97d26ee45e9506262453b83f6d4f` |
+| `libraries/animation/src/AnimNodeLoader.cpp` | `066ccec056b76abe5591a555d9268a0611d228ac` |
+| `libraries/animation/src/AnimNodeLoader.h` | `ac27402cf71a80c2176f1df76d6de690c453b0e9` |
+| `interface/resources/avatar/avatar-animation.json` | `3ee0f6f9c4c91fe2da15b37b6238cb7b1980ffcc` |
+| `interface/resources/avatar/avatar-animation-optimized-ik.json` | `2aad89228af6cabea458929222cfbe7233fa1d77` |
+| `interface/resources/avatar/network-animation.json` | `d1046d2c6b5458a437d625392d9f72ac3d83f577` |
+
+### 19.2 The optimized graph is a different IK configuration, not simply a smaller graph
+
+A fresh recursive traversal of the three pinned JSON files gives:
+
+| Node type | Default graph | Optimized graph | Network graph |
+|---|---:|---:|---:|
+| State machine | 7 | 6 | 2 |
+| Random-switch state machine | 27 | 27 | 0 |
+| Clip | 201 | 197 | 6 |
+| Linear blend | 15 | 15 | 0 |
+| Linear movement blend | 6 | 6 | 0 |
+| Directional blend | 4 | 4 | 0 |
+| Overlay | 6 | 5 | 0 |
+| Default pose | 1 | 1 | 0 |
+| General inverse kinematics | 1 | 1 | 0 |
+| Two-bone IK | 2 | 4 | 0 |
+| Pole-vector constraint | 2 | 4 | 0 |
+| Spline IK | 0 | 1 | 0 |
+| **Total** | **272** | **270** | **8** |
+| Unique clip URLs | 125 | 121 | 2 |
+
+The optimized graph has two fewer total nodes and four fewer clips, but it has more explicit two-bone and pole-vector nodes (four each instead of two each) and includes one spline-IK node. Therefore “optimized” must not be interpreted as “same graph with all IK removed” or as a simple low-cost graph. It is a separately authored IK topology/configuration. Any UVW compatibility fixture must identify which graph was used.
+
+### 19.3 The graph's real contract is larger than its JSON node tree
+
+The loader recognizes node types for Clip, BlendLinear, BlendLinearMove, Overlay, StateMachine, RandomSwitchStateMachine, Manipulator, InverseKinematics, DefaultPose, TwoBoneIK, SplineIK, PoleVectorConstraint and BlendDirectional.
+
+The loader does more than deserialize generic node objects:
+
+- It resolves animation clip URLs relative to the containing graph URL.
+- It parses type-specific parameters, including blend alpha/variables, movement characteristic speeds, overlay bone sets, IK targets/flex coefficients and state-machine transitions.
+- It constructs child nodes and then processes state-machine/directional-blend relationships.
+- Its public loader class is a QObject and its header exposes QNetworkReply, QSharedPointer, QString, QUrl and Qt signal/slot behavior. The implementation uses QJsonDocument/QJsonObject/QJsonArray and QFile.
+
+Consequently, a future UVW graph importer should not just retain arbitrary JSON blobs. It needs a versioned, typed schema with validation for node types, node IDs, child references, transitions, clip resource references, variable types and per-node parameter constraints. Unknown node types and unsupported properties must produce diagnostics rather than silent fallback.
+
+### 19.4 Animation variables are a runtime API, not incidental JSON strings
+
+The default graph references movement/input state (forward/back/strafe/turn/fly/takeoff/air/seat), random idle and seated behavior, hand-pose state, overlay weights, foot IK enable/target/pole variables and whole-body IK targets. The optimized graph adds explicit hand IK and spine-related IK inputs.
+
+The inspected `Rig.cpp` contains 357 `_animVars.set(...)` call sites and a large set of named variables. It also owns user animation override behavior:
+
+- It alternates between graph clip nodes `userAnimA` and `userAnimB`, so a new clip can be loaded while the other slot is active.
+- It sets loop, start/end frame and time scale on the selected clip.
+- It converts supplied FPS to the graph's 30-FPS reference using `timeScale = fps / 30.0f`.
+- It changes `userAnimNone`, `userAnimA` and `userAnimB` variables to drive graph transitions.
+- Hand overrides use corresponding left/right A/B clip slots and state variables.
+
+This is an important architectural finding: the graph configuration, Rig animation-variable producer, user animation override API and network animation graph form one behavioral contract. Porting only the JSON or only the node evaluator would not reproduce Overte behavior.
+
+UVW should define its own typed input frame (for example movement intent/state, hand pose, look/gaze, foot/hand IK targets, overlay controls and user-clip selection) and a deterministic mapping layer. Do not copy the string-keyed `AnimVariantMap` contract into AvatarAsset or the pure solver layer. Keep mutable input values and transition state on AvatarInstance or a dedicated animation-runtime state object.
+
+### 19.5 Migration recommendation
+
+1. Preserve the current Overte host graph and resources as the behavior oracle; do not copy the 127 FBX files into UVW.
+2. Keep UVW `AnimationClip` and `AnimationPlayer` as the canonical clip sampling foundation.
+3. Before a graph runtime is authorized, document a typed animation-input schema and trace each supported graph variable to its actual producer, including input/movement, IK tracking and user-animation overrides.
+4. If a first graph subset is later approved, start with Clip, BlendLinear, StateMachine and Overlay. Add BlendLinearMove and RandomSwitch only when locomotion/idle behavior is in scope. Treat BlendDirectional and IK node families as separate compatibility gates.
+5. Define graph versioning and unsupported-node diagnostics. The two bundled local graphs are distinct fixtures; do not silently substitute the optimized graph for the default graph.
+6. Validate graph outputs against the same Overte host and pinned source baseline, with sampled joint transforms and state-transition traces. Binary marker scans of FBX files do not replace a real parser/SDK evaluation.
+7. Keep the existing asset licensing checkpoint (§12). No bundled FBX or graph asset is copied or approved for standalone redistribution by this audit.
+
+### 19.6 Validation boundary
+
+This is a source/configuration read-back and recursive JSON structure analysis. No graph loader, animation runtime, importer, asset, or test code was changed. No FBX clip was fully decoded, no graph was executed, and no build, CTest, runtime comparison or real-avatar acceptance was performed. No animation compatibility milestone is marked passed.
