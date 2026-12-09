@@ -193,39 +193,83 @@ Required additional tests if Viewer override parity is selected:
 - Repeat the same cases for scale overrides.
 - Verify that a no-override update preserves the base skeleton transform and that override application is gated by the same call path as the Viewer.
 
-### 5.6 Separate the classic avatar-joint skin path from rigged Mesh Parts
+### 5.6 Pinned Viewer skinning paths and matrix operation order
 
-The word “pivot” is overloaded in avatar discussions. The Viewer has distinct deformation paths, and they must not be collapsed into one UVW formula:
+This section is now checked against exact file blobs from the pinned official Viewer revision `477f45be8c7d9ed129074ebdc330647bd2e613f6`. The blob SHA values below are the Git object identities returned by GitHub for that revision.
 
-**Classic avatar joint-mesh path**
-- The legacy `LLSkinJoint::setupSkinJoint()` path computes cumulative skin offsets (with the Bento helper filtering to `SUPPORT_BASE` joints), stores root-to-joint / root-to-parent skin offsets, and the classic joint-mesh renderer uploads joint pivot data.
-- This path consumes the skeleton's `skinOffset` / XML `pivot` data through its own pivot-based deformation procedure.
-- It is not the same representation as a rigged Mesh Part's per-joint inverse-bind palette.
+#### A. Rigged Mesh Part path
 
-**Rigged Mesh Part path**
-- The mesh skin record carries a source-local `joint_names` palette, one inverse-bind matrix per palette entry, a bind-shape matrix, and optional alternate bind matrices / pelvis offset.
-- The Viewer rigged-mesh palette path constructs each joint matrix from the corresponding inverse-bind matrix and the resolved joint world matrix (Viewer operation order: `inverseBind * jointWorld`).
-- The per-vertex path blends the palette matrices by the vertex's local palette influences, transforms the source position by the bind-shape matrix, then applies the blended skin matrix. In Viewer operation notation:
+The pinned Viewer path is:
+
+1. `LLSkinningUtil::initSkinningMatrixPalette()` resolves each entry in the source-local `mJointNames` palette to an avatar joint number, reads that joint's `getWorldMatrix4a()`, and combines the corresponding `mInvBindMatrix[j]` with the joint world matrix using `matMulUnsafe(invBind, world, out)`.
+2. `LLVOVolume::updateRiggedVolume()` obtains the palette and the separate `mBindShapeMatrix`.
+3. For each vertex, `LLSkinningUtil::getPerVertexSkinMatrix()` decodes four packed influences, normalizes their weights, and forms the weighted sum of the selected palette matrices.
+4. The vertex is transformed by `bind_shape_matrix.affineTransform(v, t)` first, then by `final_mat.affineTransform(t, dst)`.
+
+Viewer operation sequence (not yet rewritten as a GLM column-vector equation):
 
 ```
-jointPalette[i] = inverseBind[i] * jointWorld[resolve(jointName[i])]
-weightedSkin = weightedBlend(jointPalette[influences])
-resultPosition = weightedSkin * (bindShape * sourcePosition)
+palette[j] = matMulUnsafe(inverseBind[j], jointWorld[j])
+weighted = sum(normalizedWeight[k] * palette[influenceIndex[k]])
+t = bindShapeMatrix.affineTransform(sourcePosition)
+result = weighted.affineTransform(t)
 ```
 
-The expression above documents the observed operation order; it is not yet a UVW GLM expression. UVW must first lock down the exact Viewer matrix storage, vector convention and multiplication semantics against the pinned source revision before translating it to column-vector GLM notation.
+**Do not silently translate this into a conventional GLM multiplication expression yet.** The Viewer code establishes operand order at the `matMulUnsafe` call site and vertex-transform order at the `affineTransform` call sites. The precise row/column storage and vector-side convention must still be proven with a numeric fixture before writing the corresponding GLM expression.
 
-**Critical consequence for UVW:** do not automatically inject XML `pivot` / `skinOffset` as an extra translation into every rigged Mesh Part's inverse-bind matrix. The classic avatar-joint path uses skin offsets; the rigged Mesh Part path described above is driven by bind-shape, inverse-bind and joint world matrices. Keep the source pivot value as provenance / skeleton metadata, but only apply it in a deformation path whose Viewer parity is demonstrated by a fixture.
+The Viewer also precomputes `mBindPoseMatrix[i]` as `matMul(mBindShapeMatrix, mInvBindMatrix[i])` in `LLMeshSkinInfo::fromLLSD()`. That cached bind-pose product is not the same thing as the runtime palette builder above, which uses `mInvBindMatrix` and joint world matrices. Keep the original bind-shape and inverse-bind inputs separately in UVW so the source representation and operation order remain recoverable.
 
-The code-path cross-check for this distinction was made against Viewer source-tree implementations of `LLAvatarJointMesh::LLSkinJoint`, `LLSkinningUtil`, and the rigged-volume skinning call site. **The exact file blobs at this document's pinned Viewer commit still need to be re-read and hash-recorded before this distinction is marked pinned-baseline verified.** Therefore this is an implementation finding to validate, not a claim that the pinned-source audit is complete.
+#### B. Classic avatar-joint mesh path
+
+This is a separate renderer path and does use skeleton skin offsets:
+
+- `LLAvatarAppearance::setupBone()` assigns XML `pos`, `rot`, `scale` to the joint PRS and assigns XML `pivot` to `setSkinOffset()`. Pivot is not assigned as the joint's ordinary position.
+- `LLSkinJoint::setupSkinJoint()` calculates cumulative offsets from the joint to the root, but `totalSkinOffset()` adds offsets only for joints whose support is `SUPPORT_BASE`. It stores the negative cumulative offset for both the joint and its base-skeleton ancestor.
+- `LLViewerJointMesh::uploadJointMatrices()` takes the parent/child pivot offsets, rotates them by the corresponding joint render rotation, and translates them into the joint matrices used by the classic weighted mesh shader path.
+
+Thus, classic avatar-joint skinning and rigged Mesh Part skinning must remain distinct in UVW. Do not add the classic skeleton `skinOffset` to a rigged Mesh Part's inverse-bind palette unless a separate Viewer-compatible path explicitly requires it.
+
+#### C. Pinned hierarchy PRS behavior
+
+`LLXformMatrix::update()` computes a child's world position by optionally scaling the child's local position by the **parent's local scale** when `scaleChildOffset` is enabled, then rotating by the parent's world rotation and adding the parent's world position. World rotation is computed as `localRotation * parentWorldRotation`. `updateMatrix()` then builds the world matrix from the joint's own scale, computed world rotation and computed world position.
+
+This is not equivalent to blindly multiplying ordinary local TRS matrices down the hierarchy when non-uniform scales and `scaleChildOffset` are involved. UVW's SL compatibility evaluator must model this PRS rule or prove an equivalent implementation with reference fixtures.
+
+#### D. Exact source blob inventory
+
+Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
+
+| File | Blob SHA | Audited responsibility |
+|---|---|---|
+| `indra/newview/llskinningutil.cpp` | `fd1c071ce48d3f72a81714b242b287f45e05d4f0` | Source palette resolution, inverse-bind/world combination, four-influence weighted matrix |
+| `indra/newview/llvovolume.cpp` | `cfdd820aa4ebb14b61ca9779393cc29fef1af41a` | Runtime rigged vertex operation order: bind shape, then weighted skin matrix |
+| `indra/llprimitive/llmodel.cpp` | `a0353dfe587b342a4df7872cb0afadb5c2533f0f` | Mesh skin metadata parsing, bind-pose cache construction, alternate-bind and pelvis-offset persistence |
+| `indra/llprimitive/lldaeloader.cpp` | `f2660c3ac1ab51ce6e272c46e547117c960ae331` | COLLADA bind-shape normalization and source joint-name mapping |
+| `indra/llappearance/llavatarjointmesh.cpp` | `69a9023994624eac5263d80e8e198e216c278da2` | Classic skin-offset accumulation and base-skeleton ancestor handling |
+| `indra/newview/llviewerjointmesh.cpp` | `a910d8ec2af5fccb139eb22c3d7ee8d592ae111a` | Classic mesh pivot upload and application to joint matrices |
+| `indra/llappearance/llavatarappearance.cpp` | `c8fd2cba70c66b96b08f2375122182dbbbefab02` | Skeleton XML PRS and pivot assignment |
+| `indra/llcharacter/lljoint.cpp` | `405e62a38b75996e6950af8956c40cd3c4fe106b` | World-matrix update path and skin-offset storage |
+| `indra/llmath/xform.cpp` | `39bbb94c9f57cd3f1de53bd905fcced33874ffeb` | Parent-scale child-offset and world PRS propagation |
+
+#### E. UVW consequences and remaining proof
+
+- Persist `joint_names` source palette order, per-entry inverse-bind matrices, bind-shape matrix, optional alternate inverse-bind matrices, pelvis offset and joint-position scale-lock metadata as distinct source fields.
+- Do not merge or discard bind-shape and inverse-bind matrices during import, even if a derived cache is also produced.
+- Keep skeleton XML pivot/skinOffset separate from each Mesh Part's bind data.
+- Keep the classic avatar-joint renderer compatibility path separate from the modern rigged Mesh Part path.
+- Implement the Viewer parent-scale child-offset PRS rule in the SL skeleton profile; generic matrix-chain collapse is insufficient without equivalence proof.
+- The source files are now pinned and blob-hash recorded. **Not yet completed:** numerical parity fixture for matrix storage/multiplication convention; real licensed DAE asset comparison; actual UVW importer/runtime implementation.
 
 Required regression cases:
-- **SLP-015 — Rigged mesh bind-pose identity:** with the mesh's reference joint world transforms and its inverse-bind matrices, verify the expected bind-pose result using the Viewer operation order.
-- **SLP-016 — Bind-shape placement:** a non-identity bind-shape matrix is applied to the source vertex before the blended joint palette, matching the Viewer deformation path.
-- **SLP-017 — Pivot-path isolation:** changing only skeleton `skinOffset` / XML `pivot` must not silently add a second pivot translation to the rigged Mesh Part palette path; separately test the classic avatar-joint path where skin offsets are consumed.
-- **SLP-018 — Per-part matrix independence:** two Mesh Parts sharing the same avatar skeleton but carrying different inverse-bind / bind-shape data produce independently correct results.
-- **SLP-019 — Alternate bind / joint override:** validate the optional alternate-bind data and joint position/scale override path separately from ordinary inverse-bind deformation; do not substitute alternate-bind matrices into the normal palette without reproducing the Viewer call path.
-- **SLP-020 — Matrix convention fixture:** compare palette matrices and transformed reference vertices against a pinned Viewer-generated fixture, including non-identity rotation and translation.
+- **SLP-015 — Rigged mesh bind-pose identity:** reproduce the pinned Viewer result from reference joint worlds, inverse-bind matrices and bind-shape matrix.
+- **SLP-016 — Bind-shape placement:** verify the source vertex is transformed by bind-shape before the weighted palette matrix.
+- **SLP-017 — Pivot-path isolation:** changing only skeleton `skinOffset` / XML `pivot` must not add a second pivot translation to the rigged Mesh Part path; separately verify classic avatar-joint pivot handling.
+- **SLP-018 — Per-part matrix independence:** two Mesh Parts sharing one skeleton but carrying different bind-shape/inverse-bind data deform independently.
+- **SLP-019 — Alternate bind and joint overrides:** preserve and test alternate-bind / pelvis-offset / scale-lock metadata through the exact Viewer path; do not silently substitute alternate matrices into the ordinary palette builder.
+- **SLP-020 — Matrix convention fixture:** compare palette matrices and transformed reference vertices against pinned Viewer outputs, including non-identity rotation, translation and non-uniform scale.
+- **SLP-021 — Viewer hierarchy PRS:** verify parent-scale child-offset, world rotation composition and world matrix against pinned Viewer values, including non-uniform parent scale.
+- **SLP-022 — Classic pivot renderer:** verify base-only skin-offset accumulation, negative joint/ancestor offsets and pivot rotation/application independently from rigged Mesh Part skinning.
+
 
 ## 6. Attachment-point mapping
 
@@ -317,7 +361,7 @@ Passing synthetic headless tests is not proof of real SL DAE compatibility. Real
 2. Approve the source Viewer revision that defines the first supported Bento profile.
 3. Reconcile the Project Bento guide's “106 new bones” statement with historical Viewer source; do not force a 106/107 count match without evidence.
 4. Approve stable ID representation, reserved ranges, migration and no-reuse policy.
-5. Verify complete Viewer transform semantics (pivot, rotation order, scale, parent transform and matrix convention), and separately verify the classic avatar-joint and rigged Mesh Part skinning paths against exact pinned file blobs.
+5. Complete numeric parity fixtures for the now blob-pinned Viewer skinning paths, including matrix storage/multiplication convention, classic pivot rendering and parent-scale PRS.
 6. Approve how unsupported or deprecated source joints are handled.
 7. Approve the supported attachment-point subset and stable ID allocation.
 8. Decide whether input support is creator-side DAE only or also simulator-produced SL Mesh Asset binary blocks. These are separate import boundaries.
