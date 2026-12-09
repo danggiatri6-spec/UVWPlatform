@@ -677,3 +677,80 @@ Adopt the two-layer model conceptually:
 - **Retarget binding:** immutable, versioned, source-rig/target-rig pair data consumed by one format-agnostic retarget algorithm.
 
 Do not create one RetargetProfile per external format, and do not put pair-specific bindings directly into the shared AvatarAsset as if they were intrinsic to that asset. Keep this as Stage 3 design work after the Phase 1 gate. No Retarget Profile code, importer changes, runtime changes, or tests were added by this documentation update.
+
+
+## 17. Product scope correction: Second Life Mesh Avatar compatibility first
+
+This section records the narrowed product direction discussed after section 16. It is a scope recommendation for architecture review, not an implementation claim and not yet a revision to the uploaded master technical specification.
+
+### 17.1 Supported target
+
+UVW should not commit to broad, first-class support for every external avatar format. The first external compatibility target should be the Second Life (SL) avatar content ecosystem, with emphasis on rigged Mesh Avatars and Project Bento compatibility.
+
+VRM, generic glTF avatar conventions, MakeHuman, arbitrary FBX rigs, and scanned-human rigs should not be treated as equal product requirements or mandatory release gates. They may remain internal authoring/test inputs or optional future importers, but they should not drive the core data model or multiply runtime branches.
+
+This is a deliberate reduction in product scope, not a reduction in the quality of the unified internal Avatar Runtime.
+
+### 17.2 What SL compatibility actually means
+
+SL mesh avatars are commonly assembled from multiple worn mesh objects rather than one monolithic body mesh. A practical compatibility target must therefore account for:
+
+- multiple independently stored mesh parts (for example body, head, hair, clothing and footwear);
+- shared rig/skeleton evaluation across those parts;
+- per-part skin weights and bind data;
+- legacy SL skeleton joints plus optional Project Bento extensions;
+- attachment points and rigid/rigged attachments;
+- joint-position overrides, including conflict resolution when more than one worn item supplies an override;
+- per-part material/texture assignments and appearance layering;
+- alpha masking / hiding the classic system body where required by the appearance composition;
+- partial skeleton usage: a mesh part need only reference the joints it actually uses;
+- SL-specific import constraints and diagnostics.
+
+The product should distinguish a mesh-part asset from the assembled avatar appearance. An assembled avatar is a composition of body/head/clothing/accessory mesh parts, skeleton configuration, material/texture layers, alpha masks, and attachment bindings. It is not necessarily a single geometry or a single texture atlas.
+
+### 17.3 SL boundary and format policy
+
+The documented SL mesh upload path uses COLLADA (.dae) with rigging information. Treat SL COLLADA parsing and SL-specific skeleton/weight/joint-override interpretation as an importer-boundary concern. Convert the result into UVW's canonical mesh-part, skeleton-binding, material and appearance data.
+
+Do not carry COLLADA types, SL inventory concepts, viewer-specific parser objects, or SL-specific conditionals into the shared Avatar Runtime.
+
+The importer should preserve enough source provenance to explain unsupported data and conversion loss. It must not silently discard joint overrides, weights, materials, or attachment semantics.
+
+A future importer for another format is justified only by a concrete product requirement and must map into the same internal asset and appearance model.
+
+### 17.4 Consequences for the internal architecture
+
+Prioritize the following reusable primitives:
+
+1. **AvatarSkeleton:** the stable SL-compatible base joint set, with Bento joints represented as supported extensions rather than forcing every asset to contain every joint.
+2. **MeshPartAsset:** independent geometry, skin weights, bind data, material slots and source diagnostics.
+3. **SkinBinding:** per-mesh-part mapping from its local skin joint palette to the shared avatar skeleton. This is not the same as an animation RetargetBinding.
+4. **JointOverrideSet:** per-wearable candidate joint-position overrides plus deterministic composition/conflict policy. Do not silently apply whichever mesh happens to load last.
+5. **AttachmentBinding:** rigid attachment point or rigged mesh-part relationship.
+6. **AvatarAppearanceComposition:** ordered set of worn parts, material/texture layers, alpha masks, and visibility rules.
+7. **AnimationPose:** one shared skeleton pose evaluated once and consumed by all rigged mesh parts.
+
+This is narrower than a universal cross-format Retarget Profile system. For SL-compatible mesh parts already rigged to the SL skeleton, the first requirement is correct shared-skeleton skinning and joint override handling, not arbitrary source-to-target retargeting. General retargeting remains a later capability for animation/rig interoperability when a real product case requires it.
+
+### 17.5 Compatibility tiers
+
+Use explicit acceptance tiers so that “SL compatible” is testable:
+
+- **Tier 1 — Renderable mesh part:** load geometry, materials, UVs, skin weights and bind transforms; render a single rigged part on the SL-compatible skeleton.
+- **Tier 2 — Assembled Mesh Avatar:** compose multiple body/head/clothing/accessory parts; share one pose; support attachment points, alpha masks and per-part materials.
+- **Tier 3 — Bento and appearance behavior:** support Bento joint extensions, partial joint palettes, joint-position overrides and deterministic conflict diagnostics/resolution.
+- **Tier 4 — SL appearance fidelity:** reproduce the agreed subset of SL wearable/texture layering, shape-driven appearance and animation behavior using licensed fixtures and documented tolerances.
+
+Do not claim full SL compatibility merely because a DAE file parses or a skinned mesh deforms.
+
+### 17.6 Required decision against the current master specification
+
+The uploaded master technical document currently names real VRM, SL Bento and glTF assets as the Architecture Gate fixture set (paragraph 758) and asks for the same animation/IK path across those three classes (paragraph 759). That requirement conflicts with the narrowed product scope proposed here.
+
+Before changing release gates or deleting importer work, the architecture owner must explicitly revise the master specification: replace the three-format gate with representative SL mesh-avatar fixtures covering legacy skeleton, Bento extensions, multi-part assembly, joint overrides, materials/alpha masks and animation. Until that revision is approved, this audit records a proposed scope change only; it does not silently reinterpret the existing gate.
+
+### 17.7 Evidence basis and limitations
+
+Second Life's official Knowledge Base describes mesh avatars as custom rigged mesh attachments worn over the classic avatar skeleton, often with the classic body hidden by alpha masks; it also describes layered worn appearance items. Project Bento extends the existing skeleton and attachment points while preserving compatibility with existing content. SL mesh upload documentation describes skin weights and optional joint-position overrides, and the Bento documentation specifies a per-mesh joint limit.
+
+These facts establish the shape of the compatibility problem. They do not establish that UVW currently imports SL COLLADA, implements the SL wearable system, or reproduces every commercial mesh-body vendor's proprietary material/UV conventions. Vendor-specific body UV layouts, skin appliers and proprietary products require separate licensing and compatibility review.
