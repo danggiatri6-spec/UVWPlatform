@@ -67,6 +67,49 @@ These observations come from the pinned source files inspected in this audit:
 8. `libraries/physics/CMakeLists.txt` links entities and a wide set of engine modules and invokes Bullet integration. `PhysicsEngine.h` directly exposes Bullet types and QUuid.
 9. `libraries/render-utils/CMakeLists.txt` builds with Qt Gui/Network/Qml/Quick and links a broad rendering/model/animation stack. This argues for retaining the existing Viewer/render host first rather than attempting an isolated renderer extraction as the first migration task.
 
+
+## 4A. “Use in host” versus “extract into UVW”
+
+These are different migration operations and must not be conflated:
+
+| Component | Use inside the existing Overte host | Extract as an independent UVW library/service |
+|---|---|---|
+| Desktop Viewer + renderer | **Yes, preferred first step** | Not required initially; a replacement client is a separate product decision. |
+| EntityTree + Octree | **Yes, preserve existing runtime behavior** | Not yet; Qt, packet, persistence and world-coordinate boundaries must be separated and tested. |
+| Model loading/cache | **Yes, preserve compatibility** | Not yet; resource/network/cache ownership and HFM conversion need an explicit boundary. |
+| Audio Mixer | **Yes, retain as an existing assignment** | Not yet; DSP, codec, plugin, device and network responsibilities need separation. |
+| Avatar Mixer | **Yes, retain as an existing assignment** | Not yet; identity/session, packet transport, worker scheduling and regional placement need separation. |
+| Animation/IK | **Yes, within current avatar stack** | Selected math only, after dependency isolation and golden tests. |
+| Bullet Physics | **Yes, retain current integration** | Prefer reusing the upstream Bullet dependency and adapter boundary rather than copying Overte's PhysicsEngine wholesale. |
+| GLTF/HFM import | **Yes, as current compatibility path** | No direct UAS adoption; create/validate a new importer adapter that emits canonical UVW data. |
+
+**Current conclusion:** the strongest “direct reuse” is retaining Overte as the running host and using its existing integrated libraries and assignment services. This audit has not yet proven any large Overte CMake target can be copied into a standalone UVW process without its legacy dependency closure.
+
+## 4B. Build dependency closure observed at the target level
+
+The following is a target-level dependency sketch, not a complete compiler-generated transitive graph:
+
+| Overte target | Declared dependencies observed | Consequence for extraction |
+|---|---|---|
+| `octree` | `shared`, `networking` | Small declared CMake edge list, but source-level Qt JSON/file/network and QObject use prevents calling it a pure spatial library. |
+| `entities` | `audio`, `shared`, `shaders`, `networking`, `octree`, `avatars`, `graphics`, `model-networking`, `script-engine`; HFM/model serializers/GPU/image/KTX/material/procedural headers | EntityTree extraction has a broad runtime and data-format closure. Keep it in-host first. |
+| `animation` | `shared`, `graphics`, `model-serializers`, `script-engine`; networking/GPU/HFM/image headers | Do not copy the whole target for pose math. Identify the smallest algorithm subset and its true include/link closure. |
+| `avatars-renderer` | shared/shaders/GPU/graphics/animation/material+model networking/render/render-utils/image/entities-renderer/physics/recording; additional avatar/network/HFM/serializer/audio/entity/octree/task/workload/script headers; Bullet | This is a renderer integration layer, not the portable Avatar Core. |
+| `audio` | `networking`, `shared`, `plugins`, `script-engine` | Separate reusable DSP/stream code from plugin, device and service dependencies. |
+| `model-serializers` | `shared`, `graphics`, `networking`, `image`, `hfm`, `procedural`, `material-networking`, `ktx`, `shaders`; Draco and cgltf | The serializer target is not a lightweight canonical asset importer. |
+| `model-networking` | `shared`, `shaders`, `networking`, `graphics`, `model-serializers`, `procedural`, `model-baker`; HFM/task/GPU/image/KTX/material headers | Model cache and network loading are deeply tied to the legacy resource pipeline. |
+| `render-utils` | Qt Gui/Network/Qml/Quick; shared/task/KTX/GPU/shaders/graphics/graphics-scripting/material+model networking/render/animation/model-serializers/image/procedural/audio/networking/octree/script-engine/HFM | Retain with Viewer first; do not use as the starting point for a new standalone renderer library. |
+| `physics` | shared/workload/entities; audio/networking/GPU/avatar/octree/material/model networking/procedural/image/KTX/HFM/model serializers/graphics/script/entities headers; Bullet | Retain Bullet integration; extract a stable adapter, not this entire target. |
+| `assignment-client` | Qt Core/Gui/Network/Quick/WebSockets; audio/avatar/octree/GPU/graphics/shaders/model serializers/HFM/entities/networking/animation/recording/shared/script-engine/webserver/controllers/physics/plugins/MIDI/image/material+model networking/KTX | AudioMixer and AvatarMixer are deployed within this broad assignment executable and inherit its service dependencies. |
+
+## 4C. Initial extraction candidates ranked by practical value
+
+1. **High value, lower risk:** selected animation math (AnimPose/AnimNode primitives) and spatial query algorithms, provided each is isolated with tests and without changing existing host behavior.
+2. **High value, medium risk:** audio DSP/positional stream primitives and avatar replication prioritization/LOD logic. Keep the existing service as a behavior oracle while extracting.
+3. **High value, high integration risk:** EntityTree/Octree. Preserve the in-host implementation while separating global coordinate conversion, persistence and authorization around it.
+4. **High value, high validation cost:** model import and renderer skinning/material pipeline. Preserve Overte loading compatibility, but validate canonical UAS import and visual quality against actual VRM/glTF/SL assets before replacing any path.
+5. **Do not wholesale-copy:** `Rig`, `SkeletonModel`, `GLTFSerializer`, `ModelBaker`, `AudioMixer`, `AvatarMixer`, or `EntityTree` as if each were a self-contained portable library. The inspected interfaces and CMake dependencies show substantial framework coupling.
+
 ## 5. Migration order
 
 ### Track A — Keep Overte running as the host
