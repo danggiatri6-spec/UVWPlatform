@@ -368,3 +368,12 @@ The mapping examples in this sample are mixed: `LeftHand` and `LeftFoot` are sem
 6. Do not redistribute the FBX files as a UVW motion pack until license and third-party content rights have been confirmed.
 
 This is a narrow binary inspection of one FBX plus a source-level comparison with UVW's current headers/implementation. It is not a complete FBX importer, a full compatibility result, a build/test run, or an asset-license determination.
+
+
+## 12. FBX asset licensing and redistribution checkpoint
+
+At the pinned Overte source baseline, the repository-root `LICENSE` states that the software is licensed under Apache License 2.0 and separately warns that the software includes third-party and other platform software whose individual licenses must be consulted. The root license alone is therefore not sufficient evidence that every bundled avatar animation FBX may be extracted and redistributed as a standalone UVW motion pack.
+
+A targeted path check did not find an `interface/resources/avatar/animations/README.md` or `interface/resources/avatar/README.md` at this commit. This is not proof that no separate attribution or upstream content terms exist elsewhere; it only means those two obvious per-directory documentation paths did not provide an asset-specific grant in this check.
+
+**Decision:** retain Overte's FBX files as read-only audit fixtures and behavior references. Before copying any file into UVW, trace its provenance and applicable license/third-party terms, preserve notices, and record the permission basis for redistribution. If the rights cannot be established, use the files only within the permitted Overte-host workflow and create or license a separate UVW motion set.
