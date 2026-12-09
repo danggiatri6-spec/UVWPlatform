@@ -954,7 +954,7 @@ Read-back identities:
 | `interface/src/avatar/MyAvatar.cpp` | `1c775517808ecc00c08bf36103a4d3e399e36c45` | 944–955; 1032–1053; 5934–5953; 2314–2406 |
 | `interface/src/avatar/MySkeletonModel.cpp` | `4984c1d335634d21ac9de3ba2c22b9feb4cdf25b` | 139–323; 327–354; 358–470 |
 | `libraries/animation/src/Rig.cpp` | `9e0d5ed1324a97d26ee45e9506262453b83f6d4f` | 1070–1590; 1813–2378 |
-| `libraries/animation/src/Rig.h` | `fetched from the same pinned revision` | 45–100; 250–270 |
+| `libraries/animation/src/Rig.h` | `6c0ab3870b0cffcf6aed80c75707a02cc08d26d1` | 45–100; 250–270 |
 
 ### 20.2 Typed producer categories and their actual upstream values
 
@@ -966,7 +966,7 @@ Read-back identities:
 | Head target | Controller action `HEAD`, falling back to avatar Head orientation when no valid head action exists | Primary head pose and enabled flag; Rig chooses HMD-head vs spline IK based on whether hips are enabled | Preserve target validity and source/tracking mode; desktop head orientation is not equivalent to tracked head position |
 | Hand targets | `LEFT_HAND` / `RIGHT_HAND` controller actions | Rig-space primary hand poses; IK enabled flags, target position/rotation, target type and pole-vector controls | Model each hand target with validity, transform, source and optional pole-vector metadata |
 | Foot targets | `LEFT_FOOT` / `RIGHT_FOOT` controller actions | Rig-space primary foot poses; foot IK enable, position/rotation and knee pole vectors | Keep tracked feet distinct from animation-derived/default feet |
-| Hips and torso | Direct HIPS/SPINE2 actions when available; otherwise `computeHipsInSensorFrame` estimates hips from pinned joint, HMD body transform or center-of-gravity model | Hips pose may be marked `Enabled | Estimated`; when both hands are tracked, Spine2 can also be estimated | Preserve whether a target is directly tracked or inferred; don't flatten provenance |
+| Hips and torso | Direct HIPS/SPINE2 actions when available; otherwise `computeHipsInSensorFrame` estimates hips from pinned joint, HMD body transform or center-of-gravity model | Hips pose may be marked `Enabled \| Estimated`; when both hands are tracked, Spine2 can also be estimated | Preserve whether a target is directly tracked or inferred; don't flatten provenance |
 | Secondary body tracking | Shoulder, arm, forearm, upper-leg, leg and toe-base controller actions | Secondary controller pose arrays and enabled flags | Support optional body-tracking targets without making every tracker mandatory |
 | Finger tracking | `MySkeletonModel::updateFingers` walks thumb/index/middle/ring/pinky chains and samples each controller action in sensor space | Relative finger rotations are written through `Rig::setJointRotation` at controller priority; invalid samples clear the previous override | Finger tracking is a per-joint override stream, not the same data path as hand IK targets |
 | Look/gaze and eyes | Head look-at target and saccade feed `EyeParameters`; eye action validity affects crossed-eye correction; script look-at can update directional graph blending | Eye joint update is separate from primary head IK; camera/script look-at uses directional blend controls | Separate gaze intent, eye tracking and head pose |
