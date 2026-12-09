@@ -21,7 +21,28 @@
 
 The file order shown below is the source document order. It is included for traceability only; it is not a stable joint ID and must not be serialized as one.
 
-## 2. Bone inventory
+## 2. Historical source-snapshot comparison
+
+The following three exact source snapshots were fetched from the same official Viewer repository. This comparison demonstrates why a raw node count must not be treated as the Bento-added-joint count.
+
+| Snapshot | Commit | Root bone count | support=base | support=extended | Notes |
+|---|---|---:|---:|---:|---|
+| 2015-12-15 | `99f4b27020c101591de5c1cbe53185c610e48caa` | 106 | 26 | 80 | Commit message: support for avatar skeleton/avatar definition version 2.0 |
+| 2016-03-01 | `789aa5e742c4f4d322576dda91d281a4487884a8` | 123 | 26 | 97 | Commit message: final Bento skeleton candidate |
+| 2026-12-08 | `477f45be8c7d9ed129074ebdc330647bd2e613f6` | 133 | 26 | 107 | Current pinned source used for the inventory below |
+
+The 2015 snapshot is not asserted to be a pristine pre-Bento skeleton. It already contains many joints that appear in later Bento-era files. The 2016 snapshot is explicitly described by its commit message as a final Bento candidate. The 2026 snapshot contains further changes and renames relative to that candidate. Therefore:
+- Do not infer “Bento added 106 bones” by subtracting these snapshots' total counts.
+- Do not infer that every `support="extended"` entry was introduced by Bento.
+- Preserve the exact source snapshot and source attributes in the inventory.
+- The definitive Legacy/Bento classification requires comparison against an independently verified pre-Bento baseline and viewer source history.
+
+Pinned references:
+- [2015 snapshot](https://github.com/secondlife/viewer/blob/99f4b27020c101591de5c1cbe53185c610e48caa/indra/newview/character/avatar_skeleton.xml)
+- [2016 Bento candidate](https://github.com/secondlife/viewer/blob/789aa5e742c4f4d322576dda91d281a4487884a8/indra/newview/character/avatar_skeleton.xml)
+- [2026 pinned source](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_skeleton.xml)
+
+## 3. Bone inventory
 
 Columns include source name, source support attribute, group, parent, aliases, pivot and position. Rotation/scale remain in the pinned source XML and should be imported from that source directly when building the full reference fixture.
 
@@ -161,7 +182,7 @@ Columns include source name, source support attribute, group, parent, aliases, p
 | 132 | `mHindLimb3Right` | extended | Limb | mHindLimb2Right | avatar_mHindLimb3Right | `-0.030 0.003 -0.468` | `-0.030 0.003 -0.468` |
 | 133 | `mHindLimb4Right` | extended | Limb | mHindLimb3Right | avatar_mHindLimb4Right | `0.112 0.000 -0.061` | `0.112 0.000 -0.061` |
 
-## 3. Collision-volume inventory (separate from joints)
+## 4. Collision-volume inventory (separate from joints)
 
 The 26 collision volumes are not deform skeleton joints. They must not be inserted into AvatarSkeleton or assigned AvatarJointId values. They may later be represented in a separate collision/physics profile if the product scope requires fitted-mesh collision behavior.
 
@@ -194,7 +215,7 @@ The 26 collision volumes are not deform skeleton joints. They must not be insert
 | 25 | `L_LOWER_LEG` | mKneeLeft | Collision | `-0.02 0.0 -0.2` | `0.000000 0.00000 0.000000` | `0.06 0.06 0.25` |
 | 26 | `L_FOOT` | mAnkleLeft | Collision | `0.077 0.0 -0.041` | `0.000000 10.00000 0.000000` | `0.13 0.05 0.05` |
 
-## 4. Bento attachment points documented by the official guide
+## 5. Bento attachment points documented by the official guide
 
 The following are the additional attachment points numbered 41–55 in the Project Bento guide. These are source attachment-point identities, not joint IDs. The guide text sometimes describes one point as linked to more than one joint; preserve the source association and verify exact anchor behavior against Viewer implementation before defining UVW socket transforms.
 
@@ -220,7 +241,7 @@ Source: [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_
 
 The guide also documents that rigged content may omit unused/missing bones from its skinning data. A per-Mesh-Part partial joint palette is therefore a normal case, not an invalid incomplete skeleton.
 
-## 5. Reconciliation findings and cautions
+## 6. Reconciliation findings and cautions
 
 1. The pinned Viewer XML declares 133 bones, of which 26 carry `support="base"` and 107 carry `support="extended"`; it separately declares 26 collision volumes.
 2. The official Bento guide states “106 new bones”. The count 107 in the XML's `extended` attribute must not be reported as “107 Bento bones” without historical/source reconciliation.
@@ -230,7 +251,7 @@ The guide also documents that rigged content may omit unused/missing bones from 
 6. XML source order, source names and aliases are not UVW stable IDs.
 7. This inventory does not define a final SL Legacy subset, Bento-only subset, required-joint policy, or stable UVW numeric IDs. Those remain architecture decisions.
 
-## 6. Required next verification
+## 7. Required next verification
 
 Before generating a committed UVW joint-ID registry:
 
@@ -240,7 +261,7 @@ Before generating a committed UVW joint-ID registry:
 - Compare representative SL DAE and simulator-produced mesh skin blocks, especially partial `joint_names`, inverse-bind matrices, alternate inverse-bind matrices and pelvis offset.
 - Only then freeze `AvatarJointId`, `AttachmentPointId`, required/optional capabilities and migration rules.
 
-## 7. Source references
+## 8. Source references
 
 - [Pinned Viewer skeleton XML](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_skeleton.xml)
 - [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide)
