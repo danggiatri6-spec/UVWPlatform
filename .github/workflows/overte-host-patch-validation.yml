@@ -38,17 +38,19 @@ jobs:
           ref: 3b8f0feff1ef95a14d8d18030dee7601826138ba
           path: overte
 
-      - name: Preflight both host patches
+      - name: Preflight all host patches
         working-directory: overte
         run: |
           git apply --check ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
           git apply --check ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply --check ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
 
       - name: Apply host patches
         working-directory: overte
         run: |
           git apply ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
           git apply ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
           git diff --check
 
       - name: Verify all expected host integration files changed
@@ -58,6 +60,7 @@ jobs:
           set -euo pipefail
           git diff --name-only | sort > /tmp/changed.txt
           cat > /tmp/expected.txt <<'EOF'
+          conanfile.py
           interface/CMakeLists.txt
           libraries/entities/CMakeLists.txt
           libraries/model-networking/CMakeLists.txt
