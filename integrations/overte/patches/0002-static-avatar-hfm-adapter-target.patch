@@ -104,7 +104,7 @@ diff --git a/libraries/entities/CMakeLists.txt b/libraries/entities/CMakeLists.t
 diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 --- a/interface/CMakeLists.txt
 +++ b/interface/CMakeLists.txt
-@@ -231,3 +231,13 @@ include_hifi_library_headers(render-utils)
+@@ -231,4 +231,14 @@ include_hifi_library_headers(render-utils)
  include_hifi_library_headers(render-utils)
  
 +# Optional UVW Player-to-Avatar resolver. AvatarManager remains the owner of
@@ -119,3 +119,4 @@ diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 +endif()
  
  # include the binary directory of render-utils for shader includes
+ target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_BINARY_DIR}/libraries/render-utils")
