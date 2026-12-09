@@ -243,3 +243,60 @@ Minimum golden tests for the first IK extraction:
 **Proceed with a small, isolated UVW IK proof-of-concept only after confirming the current Avatar Core milestone permits it.** The highest-value first slice is `AnimChain`-style chain evaluation plus pure two-bone IK, not the complete Overte animation graph. No production animation runtime, retargeting system, spline solver or full-body IK is claimed by this audit.
 
 This is a static file/dependency review. No Overte source was copied in this audit update, no UVW runtime code or CMake target was changed, and no build/test result is claimed.
+
+
+## 10. Animation graph and bundled motion-asset audit
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`.
+
+### 10.1 Which graph is actually used
+
+The inspected `interface/src/avatar/MyAvatar.cpp` selects `avatar/avatar-animation.json` as the normal graph and selects `avatar/avatar-animation-optimized-ik.json` when `Q_OS_ANDROID` or `HIFI_USE_OPTIMIZED_IK` is defined. `Rig.cpp` separately loads `network-animation.json` for network/user animation handling. `old-avatar-animation.json` is present in the same resource directory, but should not be mistaken for the normal default graph.
+
+Static JSON traversal produced these counts:
+
+| Resource | State machine | Clip | Blend / overlay / directional / move | IK / constraints | Random switch | Total nodes | Unique bundled FBX references |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `avatar-animation.json` | 7 | 201 | 40 | 5 | 27 | 272 | 125 |
+| `avatar-animation-optimized-ik.json` | 6 | 197 | 36 | 9 | 27 | 270 | 121 |
+| `network-animation.json` | 2 | 6 | 0 | 0 | 0 | 8 | 2 |
+| `old-avatar-animation.json` | 5 | 92 | 15 | 5 | 6 | 130 | 72 |
+
+The combined `interface/resources/avatar/animations/` directory contains 127 FBX files (68,994,336 bytes in the inspected Git tree). Every unique local FBX reference found in the two main graphs exists in that directory. The old graph has one unresolved reference, `emote_disagree_defeated.fbx`, which is not present in that directory; this is a legacy-graph/resource consistency issue, not evidence that the main graph is broken.
+
+The normal graph is substantially more than a locomotion state machine. It includes idle variation, forward/backward/lateral locomotion, walk/jog/run blends, turns, jump/takeoff/apex/landing, seated actions, emotes, hand poses, random-switch states and IK overlays. These graph counts describe JSON nodes and references, not unique animation quality or runtime performance.
+
+### 10.2 Loader and runtime dependency boundary
+
+The graph loader is `libraries/animation/src/AnimNodeLoader.cpp`. It parses `QJsonDocument/QJsonObject/QJsonArray`, resolves clip URLs relative to the graph URL, and constructs nodes including Clip, BlendLinear, BlendLinearMove, Overlay, StateMachine, RandomSwitchStateMachine, Manipulator, InverseKinematics, DefaultPose, TwoBoneIK, SplineIK, PoleVectorConstraint and BlendDirectional. The loader class is a `QObject`; asynchronous resource loading and URL handling remain part of the Qt/resource framework.
+
+The graph is therefore a real reusable behavior/configuration asset, but its current loader and runtime are not a portable JSON-to-UVW graph implementation. Keep it running in the Overte host for now. Do not copy the JSON and claim it is executable in UVW until node semantics, animation variables, coordinate spaces, graph timing, transition/easing rules, resource loading and network animation inputs have been mapped.
+
+### 10.3 Existing UVW animation implementation: partial capability already exists
+
+The current UVW branch contains:
+- `source/avatar_runtime/include/uvw/runtime/avatar/AnimationClip.hpp` and `src/AnimationClip.cpp`: in-memory keyframe tracks for translation, rotation and scale, keyed by stable canonical `BoneID`; vector interpolation and quaternion SLERP are implemented.
+- `source/avatar_runtime/include/uvw/runtime/avatar/AnimationPlayer.hpp` and `src/AnimationPlayer.cpp`: single-clip play/pause/stop, looping, playback speed, time wrapping and pose evaluation on an `AvatarInstance`.
+- `source/avatar_runtime/tests/AvatarRuntimeTests.cpp`: test case 16 constructs a clip in memory and verifies 45-degree interpolation, playback on both NativeMakeHuman and ImportedExternal rigs, loop wrapping, and rejection by a static OBJ avatar.
+- `source/avatar_runtime/CMakeLists.txt`: the runtime target is C++20 and links `uvw::avatar_asset`; the inspected target does not declare Qt, Overte animation, Viewer or renderer dependencies.
+- `source/avatar_asset/include/uvw/asset/AvatarAsset.hpp`: explicitly describes AvatarAsset as static and contains no animation-clip collection or mutable animation state.
+- `source/avatar_import/src/GlbVrmImporter.cpp` and its public header: the inspected implementation contains no animation/track/keyframe parsing references.
+
+Therefore UVW is **not starting from zero**: it already has a basic canonical-BoneID clip sampler and player. It does **not** yet have an importer that extracts animation tracks from glTF/VRM, an animation graph/state machine, blend-space evaluation, random-switch behavior, animation-variable schema, or Overte graph compatibility.
+
+There is a specification alignment item to resolve explicitly: the uploaded development document's chapter 19 AvatarAsset example includes `std::vector<AnimationClip> animations`, while the current UVW AvatarAsset header explicitly excludes runtime animation state and stores no clips. Do not silently change either side. Decide whether immutable clip assets belong in AvatarAsset (with player state remaining in AvatarInstance) or in a separately referenced animation-asset collection.
+
+### 10.4 Recommended reuse path
+
+1. **Keep Overte's existing graph and bundled FBX resources working in the host.** They are a ready-made behavior oracle and motion library; do not port 127 binary files into UVW yet.
+2. **Keep the current UVW AnimationClip/AnimationPlayer.** Extend only where a test demonstrates a missing semantic; do not replace them with AnimNode classes.
+3. **Audit glTF/VRM animation import separately.** Define how source skeleton nodes map to stable UVW BoneIDs, preserve animation channels/interpolation/timestamps, report unsupported channels, and validate bind/reference-pose compatibility. The current importer has no demonstrated animation parsing.
+4. **Specify a small graph subset before implementing a graph runtime.** Start with Clip, BlendLinear, StateMachine and Overlay only if a product behavior requires them. Treat RandomSwitch, BlendDirectional, IK nodes and network/user animation as separately gated features.
+5. **Use the normal and optimized Overte graphs as behavior fixtures.** Compare selected inputs/animation variables and sampled joint transforms against the Overte host before claiming compatibility. The Android/optimized graph is a separate fixture, not an alias for the normal graph.
+6. **Check licensing and redistribution rights for every FBX and graph file.** Their presence in the Overte repository does not, by itself, establish that UVW may redistribute them as a standalone motion pack. Preserve provenance and notices; do not copy assets until the applicable license and third-party content terms are confirmed.
+
+### 10.5 Phase gate and decision
+
+This is a static source/resource audit only. No Overte FBX or JSON graph has been copied into UVW; no animation importer, graph runtime, or IK code has been added; no build or test result is claimed.
+
+The uploaded project plan explicitly says Phase 1 Inspector diagnostics must state that Animation Clip parsing is omitted in Phase 1, and that the Phase 1 gate precedes the next importer/adapter stage. Accordingly, the next implementation task remains completion and independent verification of the authorized Avatar Core/Import/Inspector Phase 1 deliverables. Animation graph compatibility remains a documented follow-on track, not a reason to widen Phase 1.
