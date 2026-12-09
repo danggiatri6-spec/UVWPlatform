@@ -424,6 +424,112 @@ Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
 
 This is a pinned source-code audit. No licensed real DAE fixture has been imported by UVW, no numerical Viewer-vs-UVW parity comparison has been run, and no UVW importer implementation is claimed.
 
+
+### 5.9 Numerical row/column matrix-convention fixture (independent reference arithmetic)
+
+A deterministic two-joint fixture was evaluated independently with double-precision matrix arithmetic. It is a mathematical reference fixture authored for UVW; it is **not** output captured from a running Second Life Viewer and does not establish Viewer-vs-UVW runtime parity.
+
+All matrices below use the pinned Viewer row-vector convention: points are row vectors, translation occupies the final row, and a point is transformed as `p_row * M`.
+
+Fixture inputs (values rounded to 6 decimal places for publication):
+
+```
+p_row = [0.7, -0.4, 1.2, 1.0]
+weights = [0.35, 0.65]
+
+bindShape_row =
+[ 1.147566,  0.233897, 0, 0 ]
+[-0.350846,  0.765044, 0, 0 ]
+[ 0,         0,        1.1, 0 ]
+[ 0.414439, -0.082840, 0.55, 1 ]
+
+inverseBind0_row =
+[ 0.828454, -0.429804, 0, 0 ]
+[ 0.351658,  1.012555, 0, 0 ]
+[ 0,         0,        1, 0 ]
+[-0.296216,  0.273177,-0.2, 1 ]
+
+inverseBind1_row =
+[ 0.900026,  0.489286, 0, 0 ]
+[-0.540790,  0.814309, 0, 0 ]
+[ 0,         0,        1, 0 ]
+[ 0.342242, -0.146435, 0.15, 1 ]
+
+jointWorld0_row =
+[ 0.817459,  0.602218, 0, 0 ]
+[-0.736044,  0.668830, 0, 0 ]
+[ 0,         0,        1, 0 ]
+[ 0.449437,  0.936633,-0.25, 1 ]
+
+jointWorld1_row =
+[ 0.824751, -0.278210, 0, 0 ]
+[ 0.205634,  1.115840, 0, 0 ]
+[ 0,         0,        1, 0 ]
+[-0.330344,  1.059598, 0.4, 1 ]
+```
+
+The Viewer-side expected calculation is:
+
+```
+palette0_row = inverseBind0_row * jointWorld0_row
+palette1_row = inverseBind1_row * jointWorld1_row
+weighted_row = 0.35 * palette0_row + 0.65 * palette1_row
+result_row = p_row * bindShape_row * weighted_row
+```
+
+Expected transformed position (full-precision calculation, rounded for display):
+
+```
+result_row.xyz = [1.244544, 0.986362, 2.070000]
+result_row.w   = 1.000000
+```
+
+For a column-vector GLM representation, transpose **each source matrix once**:
+
+```
+bindShape_col = transpose(bindShape_row)
+inverseBindN_col = transpose(inverseBindN_row)
+jointWorldN_col = transpose(jointWorldN_row)
+
+weighted_col =
+    0.35 * (jointWorld0_col * inverseBind0_col)
+  + 0.65 * (jointWorld1_col * inverseBind1_col)
+
+result_col = weighted_col * bindShape_col * p_col
+```
+
+Expected column-vector result is the same position:
+`[1.244544, 0.986362, 2.070000, 1.000000]`, with maximum row/column equivalence error below `3e-16` in the full-precision reference calculation.
+
+This fixture discriminates the palette multiplication order: reversing each column-side product to `inverseBind_col * jointWorld_col` produces approximately `[1.100036, 0.773641, 2.070000]`, differing from the expected result by Euclidean distance `0.257163`. It also uses non-identity bind shape, translations, rotations and non-uniform scales, so identity-only tests would not catch the order error.
+
+**Evidence boundary:** this proves the stated row/column algebra is internally equivalent for this synthetic fixture. It does not prove COLLADA float-array decoding, Viewer matrix construction, hierarchy PRS, alternate-bind behavior or actual UVW code. The next runtime proof must feed the same source values through a pinned Viewer test harness and UVW's eventual importer/math implementation, then compare intermediate palettes and final vertices.
+
+Required regression cases:
+- **SLP-049 — Row/column algebra equivalence:** the exact fixture above produces the same transformed point in Viewer row-vector and UVW column-vector representations within a declared floating-point tolerance.
+- **SLP-050 — Multiplication-order discriminator:** reversing inverse-bind/world order fails the fixture by the recorded non-trivial error; a test must not pass solely because matrices are identity or commute.
+- **SLP-051 — Bind-shape placement:** the expected result is computed with bind shape applied before the weighted palette in row-vector convention, and with the exactly transposed equivalent order in column-vector convention.
+- **SLP-052 — Intermediate palette comparison:** compare both per-joint palette matrices and the weighted matrix, not only the final vertex, so compensating errors cannot hide.
+
+### 5.10 COLLADA matrix-array decoding boundary
+
+The pinned `LLDAELoader::processDomModel()` reads COLLADA controller matrices separately from the serialized in-world skin block:
+
+- For the COLLADA `bind_shape_matrix`, it assigns `mat.mMatrix[i][j] = dom_value[i + j*4]`.
+- For each 16-float `INV_BIND_MATRIX` entry at source palette position `k`, it assigns `mat.mMatrix[i][j] = transform[k*16 + i + j*4]`.
+- The inverse-bind matrices are appended in source array order. The adjacent `JOINT` source is also appended in its original order after name/alias canonicalization. The importer therefore relies on positional pairing; it does not sort the palette by global skeleton order.
+- The model normalization transform is composed with the parsed bind-shape matrix through the Viewer matrix helper. It is not folded into the source inverse-bind array by the shown code.
+- In contrast, `LLMeshSkinInfo::fromLLSD()` reads the serialized skin-block matrix entries as `skin[field][j*4+k]` into `mat.mMatrix[j][k]`; `asLLSD()` writes that same internal matrix layout back. Do not assume the COLLADA float-array indexing and the LLSD skin-block array layout are interchangeable byte-for-byte.
+
+UVW importer boundary requirements:
+1. Parse COLLADA's declared matrix array convention explicitly; map each element to a named row/column coordinate before converting to the internal math type.
+2. Convert Viewer row-vector matrices to GLM column-vector matrices by one documented transpose at a single boundary. Do not add an independent transpose merely because the source array is column-major serialized; serialization indexing and mathematical vector convention are separate concerns.
+3. Keep model normalization, bind-shape and every source-palette inverse-bind matrix as separately inspectable values. Record the composed normalized bind-shape as a derived value, not a replacement for source data.
+4. Preserve the exact `JOINT[i]` ↔ `INV_BIND_MATRIX[i]` association. Validate equal counts and reject malformed or ambiguous controller arrays.
+5. Add round-trip tests for the internal representation and separate import tests for COLLADA arrays and SL LLSD skin blocks. Passing one encoding's test must not imply the other encoding is supported.
+
+This is a source-reading result for the pinned Viewer blob `f2660c3ac1ab51ce6e272c46e547117c960ae331` (`lldaeloader.cpp`) and `a0353dfe587b342a4df7872cb0afadb5c2533f0f` (`llmodel.cpp`). No production importer, binary Mesh Asset decoder, real DAE test or Viewer runtime parity is claimed.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
