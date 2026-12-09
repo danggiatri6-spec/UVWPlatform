@@ -58,8 +58,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "3b8f0feff1ef95a14d8d18030dee7601826138ba"
           git apply --check ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
           git apply --check ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply --check ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
           git apply ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
           git apply ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          # The host build explicitly disables Sentry in CMake; omit its unused
+          # Conan dependency too, avoiding an unrelated system-OpenSSL package failure.
+          git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
           git diff --check
 
       - name: Configure Conan remotes and install Overte dependencies
