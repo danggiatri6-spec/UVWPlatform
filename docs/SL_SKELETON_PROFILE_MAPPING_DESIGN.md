@@ -224,8 +224,10 @@ The Viewer also precomputes `mBindPoseMatrix[i]` as `matMul(mBindShapeMatrix, mI
 This is a separate renderer path and does use skeleton skin offsets:
 
 - `LLAvatarAppearance::setupBone()` assigns XML `pos`, `rot`, `scale` to the joint PRS and assigns XML `pivot` to `setSkinOffset()`. Pivot is not assigned as the joint's ordinary position.
-- `LLSkinJoint::setupSkinJoint()` calculates cumulative offsets from the joint to the root, but `totalSkinOffset()` adds offsets only for joints whose support is `SUPPORT_BASE`. It stores the negative cumulative offset for both the joint and its base-skeleton ancestor.
-- `LLViewerJointMesh::uploadJointMatrices()` takes the parent/child pivot offsets, rotates them by the corresponding joint render rotation, and translates them into the joint matrices used by the classic weighted mesh shader path.
+- `LLSkinJoint::setupSkinJoint()` calls `totalSkinOffset()` for the deform joint and for `getBaseSkeletonAncestor(joint)`. `totalSkinOffset()` walks from the supplied joint through its ancestors, summing `getSkinOffset()` only where `getSupport() == SUPPORT_BASE`; the resulting vectors are negated and stored as `mRootToJointSkinOffset` and `mRootToParentJointSkinOffset`. This means an extended/Bento joint's own pivot is not automatically accumulated by this legacy path, while base-support pivots along its ancestor chain are.
+- `LLAvatarJointMesh::setupJoint()` builds a render-data sequence from the skin-joint list. When the preceding render-data entry is the current joint's base-skeleton ancestor, it appends only the deform joint; otherwise it appends an ancestor entry with no skin-joint followed by the deform-joint entry. This sequence is significant: pivot upload is not a generic per-joint loop over the full skeleton.
+- `LLViewerJointMesh::uploadJointMatrices()` first copies each render-data world matrix and its rotation basis. It then emits the stored parent/root and child/joint offsets in the same render-data traversal pattern, rotates each emitted offset by the corresponding render rotation, and translates the matching joint matrix. The shader path consumes these adjusted matrices for classic weighted system-avatar geometry. Preserve this as a distinct compatibility algorithm; do not reinterpret the pivot vectors as ordinary local translations or merge them into the skeleton PRS values.
+- This legacy pivot algorithm is separate from the rigged Mesh Part path in subsection A. The latter uses each Mesh Part's source-palette-aligned inverse-bind matrices and the avatar joint world matrices; the classic `skinOffset` accumulation above must not be injected into that palette.
 
 Thus, classic avatar-joint skinning and rigged Mesh Part skinning must remain distinct in UVW. Do not add the classic skeleton `skinOffset` to a rigged Mesh Part's inverse-bind palette unless a separate Viewer-compatible path explicitly requires it.
 
@@ -403,6 +405,11 @@ Required regression cases:
 - **SLP-041 — Alias-named scene node:** use a scene node named by an explicit SL alias and verify resolution under both explicit-skeleton and no-skeleton traversal paths.
 - **SLP-042 — Missing extracted transform:** include a legal palette joint with no matching scene node; detect the Viewer map-index default insertion behavior and ensure UVW rejects the missing transform with a stable diagnostic.
 - **SLP-043 — Alternate-bind completeness is not presence proof:** verify that a full-length alternate-bind array cannot conceal a missing source scene transform.
+- **SLP-044 — Classic skin-offset accumulation:** construct a small skeleton with base- and extended-support joints carrying non-zero pivots; verify that the classic `totalSkinOffset()` reference sums only base-support pivots along the supplied ancestor chain.
+- **SLP-045 — Classic parent/child render-data sequence:** cover both `setupJoint()` branches (ancestor already last in render data versus ancestor insertion) and verify the exact pivot-entry sequence.
+- **SLP-046 — Classic pivot matrix adjustment:** compare each emitted pivot vector, its corresponding render rotation, and the resulting adjusted joint matrix against the pinned Viewer implementation; test a non-identity rotation and non-zero pivot.
+- **SLP-047 — Mesh Part pivot isolation:** use a rigged Mesh Part with non-identity inverse-bind and bind-shape matrices while skeleton XML pivots are non-zero; verify its runtime palette remains `inverseBind * jointWorld` in Viewer row-vector convention and receives no classic `totalSkinOffset()` compensation.
+- **SLP-048 — Extended-joint pivot behavior:** include an extended joint with a non-zero `skinOffset` and a base ancestor with a non-zero `skinOffset`; verify the classic accumulation includes the base ancestor but does not include the extended joint's own offset.
 
 #### E. Exact source blob inventory
 
