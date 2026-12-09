@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <variant>
 
 #include <uvw/asset/AvatarAsset.hpp>
 #include <uvw/avatar/CanonicalBoneRegistry.hpp>
@@ -15,6 +16,7 @@ struct AvatarCapabilities {
     bool nativeSkeleton = false;
     bool animationRetargeting = false;
     bool expressionControls = false;
+    bool genericMorphControls = false;
 };
 
 struct AvatarRuntimeCapabilities {
@@ -35,6 +37,7 @@ struct AvatarRuntimeCapabilities {
     [[nodiscard]] bool canShowFaceMorphUI() const noexcept { return avatar.faceMorphSliders; }
     [[nodiscard]] bool canShowMuscleMorphUI() const noexcept { return avatar.muscleMorphSliders; }
     [[nodiscard]] bool canShowExpressionUI() const noexcept { return avatar.expressionControls; }
+    [[nodiscard]] bool canShowGenericMorphUI() const noexcept { return avatar.genericMorphControls; }
     [[nodiscard]] bool canUseAnimation() const noexcept { return avatar.animationRetargeting; }
 
     [[nodiscard]] static AvatarRuntimeCapabilities compute(const uvw::asset::AvatarAsset& asset) noexcept {
@@ -57,12 +60,40 @@ struct AvatarRuntimeCapabilities {
             caps.avatar.animationRetargeting = caps.rig.hasCoreComplete && caps.hasSkinning;
             caps.avatar.expressionControls = caps.hasLogicalExpressions || caps.hasMorphTargets;
         } else {
-            caps.avatar.bodyMorphSliders = false;
-            caps.avatar.faceMorphSliders = false;
-            caps.avatar.muscleMorphSliders = false;
             caps.avatar.nativeSkeleton = false;
             caps.avatar.animationRetargeting = caps.rig.hasCoreComplete && caps.hasSkinning;
             caps.avatar.expressionControls = caps.hasLogicalExpressions;
+            bool hasGenericMorphs = false;
+            for (const auto& morph : asset.morphTargets) {
+                const auto semanticIt = morph.extensions.find("uvw.semanticMapping");
+                const auto* semantic = semanticIt == morph.extensions.end()
+                    ? nullptr : std::get_if<bool>(&semanticIt->second.data);
+                const bool hasUvwSemanticMapping = semantic && *semantic;
+                if (!hasUvwSemanticMapping) {
+                    hasGenericMorphs = true;
+                    continue;
+                }
+                switch (morph.category) {
+                case uvw::asset::MorphCategory::Body:
+                    caps.avatar.bodyMorphSliders = true;
+                    break;
+                case uvw::asset::MorphCategory::Face:
+                    caps.avatar.faceMorphSliders = true;
+                    break;
+                case uvw::asset::MorphCategory::Muscle:
+                    caps.avatar.muscleMorphSliders = true;
+                    break;
+                case uvw::asset::MorphCategory::Expression:
+                    caps.avatar.expressionControls = true;
+                    break;
+                case uvw::asset::MorphCategory::Custom:
+                    hasGenericMorphs = true;
+                    break;
+                }
+            }
+            // Legacy third-party morphs remain generic; MPFB2 morphs with explicit UVW
+            // semantic metadata can use the corresponding body/face/muscle slider groups.
+            caps.avatar.genericMorphControls = hasGenericMorphs;
         }
 
         bool appValid = true;

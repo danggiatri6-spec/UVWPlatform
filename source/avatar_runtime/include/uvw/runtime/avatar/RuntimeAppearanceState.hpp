@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -24,6 +25,7 @@ enum class SkinZone : std::uint8_t {
 struct RuntimeSkinOverride {
     std::uint32_t targetMaterialIndex = 0;
     SkinZone zone = SkinZone::Custom;
+    std::optional<std::uint32_t> texCoordSet;
 
     std::optional<uvw::asset::ResourceRef> baseColorTexture;
     std::optional<uvw::asset::ResourceRef> normalTexture;
@@ -44,6 +46,8 @@ public:
         uvw::asset::AppearanceSlot slot = uvw::asset::AppearanceSlot::Clothing;
         bool visible = true;
         std::vector<uvw::asset::MaterialOverride> materialOverrides;
+        std::vector<std::uint32_t> meshIndices;
+        std::vector<uvw::asset::HiddenFaceGroup> hiddenFaceGroups;
     };
 
     void initialize(const uvw::asset::AvatarAsset& asset);
@@ -67,11 +71,15 @@ public:
         return _skinOverrides;
     }
 
+    [[nodiscard]] const std::vector<std::uint8_t>& bodyTriangleMask(std::size_t meshIndex) const noexcept;
+    [[nodiscard]] bool isMeshVisible(std::size_t meshIndex) const noexcept;
     [[nodiscard]] const std::vector<RuntimeItemState>& items() const noexcept { return _items; }
     [[nodiscard]] const RuntimeItemState* findItem(std::string_view itemId) const noexcept;
 
 private:
+    void rebuildBodyTriangleMasks();
     std::vector<RuntimeItemState> _items;
+    std::vector<std::vector<std::uint8_t>> _bodyTriangleMasks;
     std::unordered_map<std::string, std::size_t> _itemIndexById;
     std::unordered_map<std::uint32_t, RuntimeSkinOverride> _skinOverrides;
 };

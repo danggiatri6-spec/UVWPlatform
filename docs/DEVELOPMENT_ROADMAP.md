@@ -2,6 +2,21 @@
 
 **开发纪律**：每个阶段/里程碑必须以**最小可运行原型 + 自动化测试 + 明确验收标准 + 文档更新与代码一致性核对**收尾；没有文档交付与一致性检查，不算里程碑完成。
 
+## 当前执行优先级修正（2026-12-06）
+
+**产品目标始终是全球虚拟世界与 UGC 游戏平台，不是 Avatar/服装制作工具。** Avatar 子系统已经形成可复用基础能力，但不得继续无限扩张为独立主线。当前代码分布、缺口与产品级纵向切片要求统一以 [PLATFORM_ENGINEERING_DIRECTION.md](PLATFORM_ENGINEERING_DIRECTION.md) 为准。
+
+后续主线调整为：
+
+1. **Playable World Runtime**：先冻结 Entity / Transform / 64-bit WorldPosition / Chunk / Tick / Serialization 的最小契约，建立可测试的无渲染世界运行时。
+2. **Desktop Viewer**：把现有 Windows/OpenGL V0 Avatar 诊断程序与正式 Viewer 区分；正式 Viewer 目标为 SDL3 + 经最小原型验证后锁定的 RHI，提供相机、输入、角色控制和世界加载。
+3. **Authoritative Region + Multiplayer**：同一 World Runtime 同时服务本地 Viewer 与 headless Region Host；实现服务器权威状态、客户端预测/插值、空间兴趣管理和两客户端验收。
+4. **Persistent World + Platform Services**：再接入世界目录、持久化、身份/权限、社交语音、区域切换和资产分发。
+5. **UGC Game Runtime + Studio**：最后打通 Luau 沙箱、游戏实例调度与共享运行时的 Game Studio 工作流。
+
+Avatar 当前只做阻塞纵向切片的必要工作：实际 GPU 渲染、基础 locomotion/animation、玩家外观加载。服装拟合算法、皮肤编辑器和额外 Avatar 功能不再作为当前最高优先级。
+
+
 ---
 
 ## 阶段一 / 1.5：项目规划、源码审计与架构决策（已完成）
@@ -202,3 +217,105 @@
 - 已正式确立 [2030_DESKTOP_FIRST_XR_READY_SPEC.md](file:///K:/UVW/docs/architecture/2030_DESKTOP_FIRST_XR_READY_SPEC.md) 作为后续所有研发的上位架构约束：
   - 2026–2028 年以 **Windows PC 桌面体验（SDL3 + Vulkan 1.3 + 第三/第一人称 + 社交生活）** 为第一优先级，OpenXR 作为可选扩展，确保无 VR 头显的普通 PC 用户可完整运行平台。
   - 后续 Phase 2/3 将严格按照“统一 Viewer + Platform Runtime、Renderer/Camera/Input/Interaction 解耦、主世界与游戏实例隔离”推进。
+
+
+---
+
+## Milestone 2A-2：集成 `AvatarRenderBridge`（`feature/avatar-render-bridge-core`）（已完成）
+- 修复 `source/avatar_render_bridge/tests/AvatarRenderBridgeTests.cpp:178` 多余 `} // namespace` 编译错误。
+- Debug（`0.59 sec`）与 Release（`0.09 sec`）全量 `ctest` `5/5` 全部通过（含 `uvw_avatar_render_bridge_tests`）。
+- 完成 Overte `IAvatarRenderBackend` 接口映射设计（详见 [OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md](file:///K:/UVW/docs/OVERTE_AVATAR_RENDER_BACKEND_DESIGN.md)）。
+
+
+---
+
+## Milestone 2A-3：Overte Renderer API 核验与后端实现准备（源码核验完成，真实后端未开始）
+
+- **源码基线**：Overte 官方仓库 `overte-org/overte` commit `3b8f0feff1ef95a14d8d18030dee7601826138ba`。
+- **核验报告**：[OVERTE_RENDERER_API_VERIFICATION.md](OVERTE_RENDERER_API_VERIFICATION.md)。
+- **重要发现**：
+  - 当前 UVW 分支没有 `reference/overte/` 目录，也没有 `.gitmodules`；此前文档将该路径称为本地源码实测依据的说法已纠正。
+  - `graphics::Mesh` 依赖 GPU BufferView / Vertex Format / Vertex Stream，不能直接从 UVW CPU vectors 创建。
+  - `ModelMeshPartPayload` 依赖已加载的 Overte `ModelPointer` 和内部 Geometry/HFMModel/MeshState，不能直接由 AvatarAsset 构造。
+  - Overte per-mesh cluster palette 与 UVW 全局 deform-skeleton 矩阵顺序不同，必须实现显式 remap。
+  - Overte blendshape 上传需要 GPU BlendshapeOffset buffers，不是简单传入 Morph 权重数组。
+- **当前结论**：源码 API 核验完成；尚未把 Overte 源码接入 UVW 构建，尚未实现或编译真实后端，尚未在真实场景显示 Avatar。
+- **下一步**：固定 Overte 源码版本并接入可复现构建环境；审计 HFMModel/HFMMesh/Geometry/Model 内存初始化链；再实现 UVW AvatarAsset → Overte HFM/Geometry 转换及静态三角形场景验证。
+- **验收门槛**：必须分别提供 Overte 宿主编译证据、真实 Scene 注册/销毁证据、场景画面证据；后续再单独验收骨骼蒙皮和 Morph。
+
+
+### Milestone 2A-3 补充发现：HFM 内存注入入口
+
+- Overte 的 `HFMModel/HFMMesh` 结构具备 mesh、cluster、blendshape、material、joint 等数据字段，可作为 UVW 转换目标。
+- 但现有 `GeometryResource::setGeometryDefinition` 是 protected，`ModelCache` 为 friend；Model 的 GeometryResourceWatcher 管理其资源生命周期。当前没有核验到公开的内存 HFMModel → Model Geometry 注入 API。
+- 因此下一个代码里程碑必须先在 Overte 宿主侧建立受控的 in-memory Geometry 初始化入口，或扩展正式 ModelLoader/Serializer 路径。此问题未解决前，不编写假设 Model 可直接接收 HFMModel 的后端实现。
+
+---
+
+## Milestone 2A-4：Overte In-Memory Avatar Integration（进行中）
+
+### Spike 1：受控内存 Geometry 入口（远程补丁已准备，宿主验证待完成）
+- **Overte 固定基线**：`overte-org/overte` commit `3b8f0feff1ef95a14d8d18030dee7601826138ba`。
+- **版本化 host overlay**：`integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch`；应用脚本：`integrations/overte/scripts/apply-inmemory-geometry-patch.ps1`。
+- **新增宿主接口**：`ModelCache::createGeometryFromProcessedHFMModel`（通过 `ModelCache` 的 friend 权限复用 `GeometryResource::setGeometryDefinition`，并返回独立 Geometry 所有权）与 `Model::setGeometryFromMemory`（在 Model 所属线程、Scene 注册前安装 Geometry，断开 URL watcher 并复制资源状态）。
+- **当前状态**：补丁已提交到 UVW GitHub；尚未在本地 Overte 工作树应用、编译或运行。它只解决 Geometry/Model 内存注入入口，不包含 UVW-to-HFM 转换器，不代表 Avatar 已显示。
+- **下一步**：本地宿主验证按用户决定暂缓；远程代码已继续完成 AvatarAsset-to-HFM、Model/Scene 生命周期与 skeleton/LBS cluster remap。后续集中验证时再应用补丁、编译 `uvw_overte_avatar_adapter` / `model-networking` / `render-utils`，并验证真实 Scene 显示与资源释放。
+
+### Spike 1 验收状态
+- [ ] Overte 补丁可在指定 commit 上 `git apply --check` 并成功应用。
+- [ ] 受影响 Overte 目标编译通过。
+- [ ] 空 HFM、无 Mesh、无 Joint、跨线程调用均被安全拒绝。
+- [ ] 有效已处理 HFM 可创建 Geometry，并在 Model 销毁后正确释放。
+- [ ] Model 可加入并移出真实 Scene，未出现崩溃或资源泄漏。
+- [ ] 提供真实运行日志；只有完成后才进入 AvatarAsset-to-HFM 转换。
+
+
+---
+
+## Milestone 2A-4 增量记录（2026-12-04）：AvatarAsset → Overte HFM 静态转换器
+
+- **远程新增代码**：
+  - `integrations/overte/include/uvw/overte/AvatarAssetToHFM.hpp`
+  - `integrations/overte/src/AvatarAssetToHFM.cpp`
+  - `integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch`
+- **实现范围**：从 UVW AvatarAsset 检查顶点/索引/属性及 Submesh 完整覆盖，建立 HFM Mesh parts、PBR 标量材质；映射 deformSkeleton、BindPose、每 Mesh joint-to-cluster remap 与四权重 LBS，调用 Overte `baker::Baker` 输出已处理 HFMModel / MaterialMapping。
+- **宿主接线**：Overte CMake 可选目标 `uvw::overte_avatar_adapter`；通过 `-DUVW_SOURCE_ROOT=<UVW仓库路径>` 启用。该目标包含 AvatarAsset 转换器和 Model/Scene 生命周期封装，并链接 `model-baker`、`model-networking`、`render-utils`。应用脚本按顺序预检并应用两个 host patch。
+- **明确未完成**：运行时 Pose 更新、Morph GPU buffers、纹理上传、服装/Appearance 与真实场景显示。
+- **验证状态**：远程源码与文档已提交；按当前开发决定，暂不进行本地 Overte 应用、编译或运行验证。不得将代码提交描述为已显示 Avatar。
+- **下一步**：补齐宿主自动化测试，接入运行时 Pose 更新，再实现 Morph / 贴图；等闭环达到阶段验收条件后再集中本地验证。
+
+
+### Milestone 2A-4 增量记录（续）：静态 Avatar Model / Scene 生命周期封装
+
+- **新增**：`integrations/overte/include/uvw/overte/AvatarModelInstance.hpp` 与 `integrations/overte/src/AvatarModelInstance.cpp`。
+- **闭环代码路径**：`AvatarAsset` → HFM joints / per-mesh LBS clusters / materials / Mesh parts → Overte Baker → ModelCache 内存 Geometry 工厂 → 新 Model 内存安装 → Scene add/remove 与事务提交。新 Model 当前以 bind pose 初始化。
+- **线程约束**：创建过程要求在 ModelCache 所属线程；Model 的 add/remove 要求在 Model 所属线程；跨线程调用明确失败，不隐式切换线程。
+- **资源约束**：实例析构不隐式修改 Scene；调用方必须先显式 removeFromScene，再释放实例。
+- **CMake**：`uvw::overte_avatar_adapter` 目标现在包含转换器与 Model/Scene 封装两个源文件，并显式链接 Overte `model-baker`、`model-networking`、`render-utils`。
+- **状态**：远程代码已提交；仍未在本地 Overte 构建、未加入真实 Scene 运行、未取得 Avatar 截图。下一步是宿主自动化测试，再开发 per-mesh cluster LBS 蒙皮。
+
+
+### Milestone 2A-4 增量记录（续）：真实 deformSkeleton 与 LBS cluster remap
+
+- **Skeleton 映射**：从 UVW `deformSkeleton` 生成 Overte HFMJoint 层级、local TRS、bind model matrices、jointIndices 与 bind extents；缺失/过期 BindPose 时，在不修改源 AvatarAsset 的前提下由 SkeletonDefinition 重建局部副本。
+- **Skinning 映射**：按 Mesh 收集实际使用的非 root joints，生成局部 cluster 列表；每顶点 CSR influences 聚合重复 JointIndex，排序并保留最强 4 个，归一化后量化为 Overte 的 4×uint16 cluster index/weight。
+- **Mesh 展开一致性**：按 SubmeshRange 展开共享顶点时同步复制对应 skinning 数据；无 SkinningData 的 Mesh 在有 skeleton 的模型中绑定到 root joint。
+- **静态兼容**：没有 deformSkeleton / SkinningData 的外部静态 Mesh 仍使用 synthetic root + identity cluster，且 `hasSkeletonJoints=false`，匹配 Overte OBJ 静态路径。
+- **尚未完成**：运行时 Pose 更新、Morph GPU buffers、纹理资源上传、服装/Appearance。当前新 Model 初始显示仍是 bind pose。
+- **验证状态**：仅远程源码与文档提交；按用户决定，暂不执行本地 Overte 应用、编译或 Scene 运行。下一步先补宿主自动化测试与 runtime pose bridge，之后再集中验证。
+
+
+---
+
+## Milestone 1D-3G：Canonical Animation Graph 与 AvatarInstance 统一姿态入口（P1 进行中）
+
+- **唯一生产动画数据**：沿用 `uvw::runtime::avatar::AnimationClip` / `BoneTrack`，以稳定 Canonical `BoneID` 标识骨骼；不再让生产动画图使用独立的 JointIndex/Vec3/Quat/Transform/Pose 数据模型。
+- **图求值**：新增 `AnimationGraph`（Clip / Blend / Output），通过目标 AvatarAsset 的 `CanonicalRigBinding` 将 BoneID 映射到实际 JointIndex；混合使用 `uvw::avatar::Transform::blend`。
+- **播放入口**：新增 `AnimationGraphPlayer`，直接驱动 `AvatarInstance`；所有图节点从 BindPose 采样，避免上一帧/上一动作的未动画化通道残留。
+- **统一姿态写入**：新增 `RuntimePoseState::applyLocalPose`，作为单 Clip Player 与 Graph Player 共用的完整局部姿态写入、FK、Skin Matrices 与失败回滚边界。
+- **数据校验**：新增 `validateAnimationClip`，拒绝非法 BoneID、重复骨骼轨道、非有限/乱序/越界关键帧和无效四元数。
+- **测试**：新增 AvatarInstance 图播放、BoneID 映射、Blend 结果、BindPose 通道复位、非法图拒绝和 Clip 数据校验用例。
+- **原独立模块状态**：`modules/avatar-animation` 降级为实验原型/算法测试，不作为生产 AvatarInstance 姿态所有者；后续改为 canonical runtime 的工具层或退役。
+- **当前验证状态**：完整 Avatar Workspace CI 已在 Ubuntu 与 Windows Server 2025/MSVC 双平台通过（run `47366357665`，5/5 CTest targets；新增 GraphPlayer 时间推进、播放速度与非循环终点测试）。Windows 测试首次运行发现旧测试写死 `K:/UVW/temp`，已改用系统临时目录，随后双平台通过。未声称真实 MakeHuman/VRM 动作或 Overte Scene 已验证。
+- **Overte 接口现状**：`integrations/overte/AvatarModelInstance::applyPose(RuntimePoseState&)` 已有源代码入口，通过 `Model::setJointState` 提交本地旋转/平移；不支持运行时 Scale 变化。该可选宿主目标尚未编译/运行，不能视为已完成 Overte 动画显示。
+- **下一出口**：用真实 MakeHuman 动画资产完成 BoneID 映射、动作播放、PoseBuffer/skin matrix 结果验证；随后在固定 Overte 宿主中编译适配器并验证 `AnimationGraphPlayer → AvatarInstance → AvatarModelInstance::applyPose → Scene` 的真实逐帧动作。

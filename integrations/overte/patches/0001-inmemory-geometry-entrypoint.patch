@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/src/model-networking/ModelCache.h b/libraries/model-networking/src/model-networking/ModelCache.h
 --- a/libraries/model-networking/src/model-networking/ModelCache.h
 +++ b/libraries/model-networking/src/model-networking/ModelCache.h
-@@ -170,6 +170,15 @@ public:
+@@ -170,6 +170,14 @@ public:
                                                             const GeometryMappingPair& mapping =
                                                                   GeometryMappingPair(QUrl(), QVariantHash()),
                                                             const QUrl& textureBaseUrl = QUrl());
@@ -50,7 +50,7 @@ diff --git a/libraries/model-networking/src/model-networking/ModelCache.cpp b/li
 diff --git a/libraries/render-utils/src/Model.h b/libraries/render-utils/src/Model.h
 --- a/libraries/render-utils/src/Model.h
 +++ b/libraries/render-utils/src/Model.h
-@@ -101,7 +101,13 @@ public:
+@@ -101,6 +101,12 @@ public:
      /// Sets the URL of the model to render.
      // Should only be called from the model's rendering thread to avoid access violations of changed geometry.
      Q_INVOKABLE virtual void setURL(const QUrl& url);
@@ -66,12 +66,13 @@ diff --git a/libraries/render-utils/src/Model.h b/libraries/render-utils/src/Mod
 diff --git a/libraries/render-utils/src/Model.cpp b/libraries/render-utils/src/Model.cpp
 --- a/libraries/render-utils/src/Model.cpp
 +++ b/libraries/render-utils/src/Model.cpp
-@@ -1348,6 +1348,42 @@ void Model::setURL(const QUrl& url) {
+@@ -1348,6 +1348,41 @@ void Model::setURL(const QUrl& url) {
      onInvalidate();
  }
  
 +bool Model::setGeometryFromMemory(const Geometry::Pointer& geometry) {
-+    if (QThread::currentThread() != thread() || _addedToScene ||
++    if (QThread::currentThread() != thread() || _addedToScene || _renderGeometry ||
++        !_rig.jointStatesEmpty() || !_meshStates.empty() ||
 +        !_modelMeshRenderItems.empty() || !_modelMeshRenderItemsMap.empty()) {
 +        return false;
 +    }

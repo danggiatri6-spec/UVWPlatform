@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <limits>
 
 #include <uvw/avatar/CanonicalReferencePose.hpp>
@@ -131,6 +132,7 @@ TEST_CASE("3. Different meshes use different VertexAttributeLayout", "[asset][la
     MeshData usuvHead = makeTriangleMesh("USUVHead", 0);
     usuvHead.tangents = {{1, 0, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 1}};
     usuvHead.texCoords1 = {{0.1f, 0.2f}, {0.3f, 0.4f}, {0.5f, 0.6f}};
+    usuvHead.texCoords2 = {{0.2f, 0.3f}, {0.4f, 0.5f}, {0.6f, 0.7f}};
     usuvHead.vertexColors = {{1, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}};
 
     MeshData simpleCol = makeTriangleMesh("SimpleProxy", 0);
@@ -139,8 +141,11 @@ TEST_CASE("3. Different meshes use different VertexAttributeLayout", "[asset][la
 
     const auto headLayout = usuvHead.computeAttributeLayout();
     const auto proxyLayout = simpleCol.computeAttributeLayout();
-    REQUIRE(headLayout.layoutVersion == 1);
-    REQUIRE(headLayout.attributes.size() == 6);
+    REQUIRE(headLayout.layoutVersion == 2);
+    REQUIRE(headLayout.attributes.size() == 7);
+    REQUIRE(std::any_of(headLayout.attributes.begin(), headLayout.attributes.end(), [](const auto& attr) {
+        return attr.semantic == VertexAttributeSemantic::TexCoord2;
+    }));
     REQUIRE(proxyLayout.attributes.size() == 1); // Position only
 
     asset.meshes.push_back(usuvHead);
@@ -367,7 +372,57 @@ TEST_CASE("15. ClothingFitBinding barycentric surface fitting validation", "[ass
     asset.appearance.entries.push_back(jacket);
     REQUIRE(AvatarAssetValidator::validate(asset).valid);
 
+    auto& storedFit = asset.appearance.entries[0].clothingFits[0];
+    storedFit.hasMhcloScaleReferences = true;
+    storedFit.mhcloScaleReferences[0] = ClothingAxisScaleReference{{0, 1}, 1.0f, 0u};
+    storedFit.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 2}, 1.0f, 1u};
+    storedFit.mhcloScaleReferences[2] = ClothingAxisScaleReference{{1, 2}, 1.0f, 2u};
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    storedFit.mhcloScaleReferences[2].coordinateAxis = 1u;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[2].coordinateAxis = 2u;
+    storedFit.mhcloScaleReferences[1].bodyVertexIndices[1] = 99u;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[1].bodyVertexIndices[1] = 2u;
+    storedFit.mhcloScaleReferences[0].referenceDistance = 0.0f;
+    REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+    storedFit.mhcloScaleReferences[0].referenceDistance = 1.0f;
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
     // Unnormalized barycentric weights must fail
     asset.appearance.entries[0].clothingFits[0].vertexFits[0].weights[0] = 0.9f;
     REQUIRE_FALSE(AvatarAssetValidator::validate(asset).valid);
+}
+
+TEST_CASE("Appearance entries require unique non-empty item identifiers", "[asset][appearance][identity]") {
+    AvatarAsset asset = makeMinimalValidAvatarAsset();
+
+    AppearanceEntry shirt;
+    shirt.itemId = "shirt_01";
+    shirt.slot = AppearanceSlot::Clothing;
+    asset.appearance.entries.push_back(shirt);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    AppearanceEntry jacket;
+    jacket.itemId = "jacket_01";
+    jacket.slot = AppearanceSlot::Clothing;
+    asset.appearance.entries.push_back(jacket);
+    REQUIRE(AvatarAssetValidator::validate(asset).valid);
+
+    asset.appearance.entries.back().itemId = "shirt_01";
+    const auto duplicate = AvatarAssetValidator::validate(asset);
+    REQUIRE_FALSE(duplicate.valid);
+    REQUIRE(std::any_of(duplicate.errors.begin(), duplicate.errors.end(),
+        [](const std::string& error) {
+            return error.find("unique, non-empty itemId") != std::string::npos;
+        }));
+
+    asset.appearance.entries.back().itemId.clear();
+    const auto empty = AvatarAssetValidator::validate(asset);
+    REQUIRE_FALSE(empty.valid);
+    REQUIRE(std::any_of(empty.errors.begin(), empty.errors.end(),
+        [](const std::string& error) {
+            return error.find("unique, non-empty itemId") != std::string::npos;
+        }));
 }

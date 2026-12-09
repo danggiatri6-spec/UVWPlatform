@@ -3,11 +3,13 @@
 
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <type_traits>
 
 #include <glm/gtc/constants.hpp>
 
 #include "uvw/runtime/avatar/AnimationPlayer.hpp"
+#include "uvw/runtime/avatar/AnimationGraphPlayer.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
 #include "uvw/runtime/avatar/FacialAnimator.hpp"
 #include "uvw/runtime/avatar/SkinPackage.hpp"
@@ -579,6 +581,15 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     bodyChest.positionDeltas = {{0, 0, 0.1f}, {0, 0, 0.1f}, {0, 0, 0.1f}};
     asset->morphTargets.push_back(bodyChest);
 
+    // A garment-local Shape Key is evaluated after body-surface fitting, once.
+    MorphTargetData jacketEase;
+    jacketEase.morphId = "clothing.jacket.ease";
+    jacketEase.name = "Jacket Ease";
+    jacketEase.category = MorphCategory::Body;
+    jacketEase.meshIndex = 2;
+    jacketEase.positionDeltas = {{0.04f, 0.0f, 0.0f}, {0.04f, 0.0f, 0.0f}, {0.04f, 0.0f, 0.0f}};
+    asset->morphTargets.push_back(jacketEase);
+
     ClothingFitBinding fit;
     fit.clothingMeshIndex = 2;
     fit.bodyMeshIndex = 0;
@@ -593,6 +604,7 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     AvatarInstance inst = AvatarInstance::create(asset);
     REQUIRE(inst.isReady());
     REQUIRE(inst.morphState().setMorphWeight("body.chest", 0.5f));
+    REQUIRE(inst.morphState().setMorphWeight("clothing.jacket.ease", 0.5f));
 
     std::vector<glm::vec3> fittedPos;
     REQUIRE(inst.evaluateClothingPositions("jacket_01", 0, fittedPos));
@@ -602,6 +614,134 @@ TEST_CASE("17. ClothingFitEvaluator adapts clothing vertices to morphed NativeMa
     // Vertex 1 is midpoint of body v0 (0,0,0) and v1 (1,0,0) -> x = 0.5, z = 0.07
     REQUIRE_THAT(fittedPos[1].x, WithinAbs(0.5f, 1e-5f));
     REQUIRE_THAT(fittedPos[1].z, WithinAbs(0.07f, 1e-5f));
+
+    DeformedMeshBuffers deformedJacket;
+    REQUIRE(inst.evaluateClothingDeformedMesh("jacket_01", 0, deformedJacket));
+    REQUIRE(deformedJacket.positions.size() == 3);
+    // Garment-local +0.02 X is added after the body-fit result; body morph is not reapplied.
+    REQUIRE_THAT(deformedJacket.positions[0].x, WithinAbs(0.02f, 1e-5f));
+    REQUIRE_THAT(deformedJacket.positions[0].z, WithinAbs(0.07f, 1e-5f));
+
+    // MHCLO scale references affect only the source offset, using morphed body spans.
+    auto& scaleBinding = asset->appearance.entries[0].clothingFits[0];
+    scaleBinding.hasMhcloScaleReferences = true;
+    // Rotate the base triangle into the YZ plane. MHCLO offsets must stay
+    // object-space aligned rather than following the triangle's tangent frame.
+    asset->meshes[0].positions = {{0, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    asset->meshes[0].recomputeBoundingBox();
+    scaleBinding.mhcloScaleReferences[0] = ClothingAxisScaleReference{{0, 1}, 1.0f, 0u};
+    scaleBinding.mhcloScaleReferences[1] = ClothingAxisScaleReference{{0, 1}, 1.0f, 1u};
+    scaleBinding.mhcloScaleReferences[2] = ClothingAxisScaleReference{{0, 2}, 1.0f, 2u};
+    for (auto& vertexFit : scaleBinding.vertexFits) {
+        vertexFit.normalOffset = {0.0f, 0.0f, 0.0f};
+        vertexFit.hasMhcloSourceOffset = true;
+        vertexFit.mhcloSourceOffset = {0.1f, 0.2f, 0.3f};
+    }
+    MeshMorphDeltaBuffer noBodyMorph;
+    noBodyMorph.positionDeltas.assign(asset->meshes[0].vertexCount(), glm::vec3{0.0f});
+    std::vector<glm::vec3> scaledPositions;
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
+    REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.0f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.3f, 1e-5f));
+
+    // A body Morph that expands the X reference span changes only the X offset factor.
+    noBodyMorph.positionDeltas[1] = {0.5f, 0.0f, 0.0f};
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
+    REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.05f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.3f, 1e-5f));
+
+    // MHCLO files without scale records still use direct object-space offsets (unit scale).
+    scaleBinding.hasMhcloScaleReferences = false;
+    noBodyMorph.positionDeltas.assign(asset->meshes[0].vertexCount(), glm::vec3{0.0f});
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
+    REQUIRE_THAT(scaledPositions[0].x, WithinAbs(0.1f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(0.2f, 1e-5f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(0.3f, 1e-5f));
+
+    // Malformed scale metadata is rejected before replacing caller-visible output.
+    scaleBinding.hasMhcloScaleReferences = true;
+    scaleBinding.mhcloScaleReferences[2].coordinateAxis = 1u;
+    scaledPositions = {{9.0f, 8.0f, 7.0f}};
+    REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, scaleBinding, &noBodyMorph, scaledPositions));
+    REQUIRE(scaledPositions.size() == 1);
+    REQUIRE_THAT(scaledPositions[0].x, WithinAbs(9.0f, 1e-6f));
+    REQUIRE_THAT(scaledPositions[0].y, WithinAbs(8.0f, 1e-6f));
+    REQUIRE_THAT(scaledPositions[0].z, WithinAbs(7.0f, 1e-6f));
+}
+
+TEST_CASE("RuntimeMeshDeformer preserves output streams when skinning fails mid-mesh", "[runtime][deformation][regression]") {
+    auto asset = makeSharedTestAsset();
+    REQUIRE_FALSE(asset->skinning.empty());
+    REQUIRE(asset->skinning[0].vertexInfluenceOffsets.size() == 4);
+
+    // Force vertex 1 to have no influences. Vertex 0 is evaluated first, so this
+    // exercises rollback after the temporary output has already received data.
+    asset->skinning[0].vertexInfluenceOffsets[2] =
+        asset->skinning[0].vertexInfluenceOffsets[1];
+
+    std::vector<glm::mat4> skinMatrices(
+        asset->deformSkeleton.jointCount(), glm::mat4{1.0f});
+    MeshMorphDeltaBuffer deltas;
+    DeformedMeshBuffers output;
+    output.positions = {{9.0f, 8.0f, 7.0f}};
+    output.normals = {{6.0f, 5.0f, 4.0f}};
+    output.tangents = {{3.0f, 2.0f, 1.0f, -1.0f}};
+
+    REQUIRE_FALSE(RuntimeMeshDeformer::evaluate(*asset, 0, skinMatrices, deltas, output));
+    REQUIRE(output.positions.size() == 1);
+    REQUIRE(output.normals.size() == 1);
+    REQUIRE(output.tangents.size() == 1);
+    REQUIRE(output.positions[0].x == 9.0f);
+    REQUIRE(output.positions[0].y == 8.0f);
+    REQUIRE(output.positions[0].z == 7.0f);
+    REQUIRE(output.normals[0].x == 6.0f);
+    REQUIRE(output.normals[0].y == 5.0f);
+    REQUIRE(output.normals[0].z == 4.0f);
+    REQUIRE(output.tangents[0].x == 3.0f);
+    REQUIRE(output.tangents[0].y == 2.0f);
+    REQUIRE(output.tangents[0].z == 1.0f);
+    REQUIRE(output.tangents[0].w == -1.0f);
+}
+
+TEST_CASE("ClothingFitEvaluator preserves caller output when a fit fails", "[runtime][clothing][regression]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes.push_back(makeTriMesh("JacketMesh"));
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 2;
+    fit.bodyMeshIndex = 0;
+    fit.vertexFits = {
+        ClothingVertexFit{{0, 1, 2}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.02f}},
+        ClothingVertexFit{{0, 1, 2}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.02f}},
+    };
+
+    MeshMorphDeltaBuffer bodyDeltas;
+    bodyDeltas.positionDeltas.resize(3);
+    const glm::vec3 sentinel{9.0f, 8.0f, 7.0f};
+    std::vector<glm::vec3> output{sentinel};
+
+    // A late non-finite offset must not expose the earlier vertices already evaluated.
+    fit.vertexFits[1].normalOffset.x = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 1);
+    REQUIRE(output[0].x == sentinel.x);
+    REQUIRE(output[0].y == sentinel.y);
+    REQUIRE(output[0].z == sentinel.z);
+
+    fit.vertexFits[1].normalOffset = {0.0f, 0.0f, 0.02f};
+    fit.vertexFits[1].bodyVertexIndices[2] = 99;
+    REQUIRE_FALSE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 1);
+    REQUIRE(output[0].x == sentinel.x);
+    REQUIRE(output[0].y == sentinel.y);
+    REQUIRE(output[0].z == sentinel.z);
+
+    fit.vertexFits[1].bodyVertexIndices[2] = 2;
+    REQUIRE(ClothingFitEvaluator::evaluateClothingMesh(*asset, fit, &bodyDeltas, output));
+    REQUIRE(output.size() == 3);
 }
 
 TEST_CASE("18. FacialAnimator blink, EyeGaze clamping, LipSync Visemes, and Jaw/Eye bone driving", "[runtime][facial]") {
@@ -679,9 +819,11 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
       "skinId": "mkt_skin_natural_f01",
       "displayName": "Natural Female 01",
       "targetTopology": "makehuman-hm08-v1",
+      "targetSourceTopology": "hm08",
+      "targetSourceTopologyVersion": "1.0",
       "zones": {
-        "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa" },
-        "BodySkin": { "baseColorUri": "skins/f01/skin_body_2048.png", "sha256": "bbbb" }
+        "HeadSkin": { "baseColorUri": "skins/f01/skin_head_2048.png", "sha256": "aaaa", "mediaType": "image/png", "texCoordSet": 1 },
+        "BodySkin": { "baseColorUri": "skins/f01/skin_body_2048.png", "sha256": "bbbb", "texCoordSet": 2 }
       }
     })";
 
@@ -691,6 +833,18 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(skin.skinId == "mkt_skin_natural_f01");
     REQUIRE(skin.headSkin.has_value());
     REQUIRE(skin.bodySkin.has_value());
+    REQUIRE(skin.targetSourceTopology == "hm08");
+    REQUIRE(skin.targetSourceTopologyVersion == "1.0");
+    REQUIRE(skin.headSkin->texCoordSet == 1u);
+    REQUIRE(skin.headSkin->baseColorMediaType == "image/png");
+    REQUIRE(skin.bodySkin->texCoordSet == 2u);
+    SkinPackageManifest skinRoundTrip;
+    REQUIRE(parseSkinPackageJson(serializeSkinPackageJson(skin), skinRoundTrip, &err));
+    REQUIRE(skinRoundTrip.targetSourceTopology == "hm08");
+    REQUIRE(skinRoundTrip.targetSourceTopologyVersion == "1.0");
+    REQUIRE(skinRoundTrip.headSkin->texCoordSet == 1u);
+    REQUIRE(skinRoundTrip.headSkin->baseColorMediaType == "image/png");
+    REQUIRE(skinRoundTrip.bodySkin->texCoordSet == 2u);
 
     auto bodyAsset = makeSharedTestAsset();
     bodyAsset->origin = AvatarOrigin::NativeMakeHuman;
@@ -702,6 +856,14 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
 
     bodyAsset->materials[0].semanticRole = MaterialSemanticRole::HeadSkin;
     bodyAsset->materials[1].semanticRole = MaterialSemanticRole::BodySkin;
+    bodyAsset->meshes[0].sourceTopologyId = "hm08";
+    bodyAsset->meshes[0].sourceTopologyVersion = "1.0";
+    bodyAsset->meshes[0].texCoords1 = {{0,0},{1,0},{0,1}};
+    bodyAsset->meshes[0].submeshes[0].materialIndex = 0;
+    bodyAsset->meshes[1].sourceTopologyId = "hm08";
+    bodyAsset->meshes[1].sourceTopologyVersion = "1.0";
+    bodyAsset->meshes[1].texCoords2 = {{0,0},{1,0},{0,1}};
+    bodyAsset->meshes[1].submeshes[0].materialIndex = 1;
     MaterialData teethMat;
     teethMat.name = "Teeth";
     teethMat.semanticRole = MaterialSemanticRole::Teeth;
@@ -715,10 +877,25 @@ TEST_CASE("19. Standalone SL-style SkinPackage parses MakeSkinStudio JSON, appli
     REQUIRE(inst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "skins/f01/skin_body_2048.png");
     REQUIRE(inst.appearanceState().findSkinOverride(2) == nullptr); // Teeth untouched
 
+    // A package must not silently select the first of multiple HeadSkin slots.
+    auto ambiguousAsset = std::make_shared<AvatarAsset>(*bodyAsset);
+    ambiguousAsset->materials.push_back(ambiguousAsset->materials[0]);
+    AvatarInstance ambiguousInstance = AvatarInstance::create(ambiguousAsset);
+    REQUIRE(ambiguousInstance.isReady());
+    REQUIRE_FALSE(applySkinPackage(skin, ambiguousInstance, &err));
+
     // Topology mismatch rejected
     SkinPackageManifest wrongTopo = skin;
     wrongTopo.targetTopology = "other-mesh-v2";
     REQUIRE_FALSE(applySkinPackage(wrongTopo, inst, &err));
+    SkinPackageManifest wrongSourceTopo = skin;
+    wrongSourceTopo.targetTopology.clear();
+    wrongSourceTopo.targetSourceTopology = "hm09";
+    REQUIRE_FALSE(applySkinPackage(wrongSourceTopo, inst, &err));
+    SkinPackageManifest wrongSourceVersion = skin;
+    wrongSourceVersion.targetTopology.clear();
+    wrongSourceVersion.targetSourceTopologyVersion = "2.0";
+    REQUIRE_FALSE(applySkinPackage(wrongSourceVersion, inst, &err));
 
     // SaveData preserves activeSkinId
     AvatarSaveData save = inst.exportSaveData();
@@ -765,7 +942,7 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(exported.headSkin->normalUri == "imported/my_head_nrm.png");
     REQUIRE(exported.bodySkin->baseColorUri == "imported/my_body.png");
 
-    const std::filesystem::path skinFile = "K:/UVW/temp/test_exported_skin.json";
+    const std::filesystem::path skinFile = std::filesystem::temp_directory_path() / "uvw_test_exported_skin.json";
     REQUIRE(saveSkinPackageToFile(skinFile, exported, &err));
 
     SkinPackageManifest reloaded;
@@ -778,4 +955,532 @@ TEST_CASE("20. Export imported skin textures from AvatarInstance to standalone S
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->baseColorTexture->uri == "imported/my_head.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(0)->normalTexture->uri == "imported/my_head_nrm.png");
     REQUIRE(buyerInst.appearanceState().findSkinOverride(1)->baseColorTexture->uri == "imported/my_body.png");
+}
+
+TEST_CASE("21. Canonical animation graph evaluates BoneID tracks into AvatarInstance PoseBuffer", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.canUseAnimation());
+
+    auto clipA = std::make_shared<AnimationClip>();
+    clipA->clipId = "graph_a";
+    clipA->durationSeconds = 1.0f;
+    BoneTrack trackA;
+    trackA.targetBoneId = CanonicalBones::LeftUpperArm;
+    trackA.translations = {
+        {0.0f, glm::vec3{0.2f, 0.3f, 0.0f}},
+        {1.0f, glm::vec3{0.4f, 0.3f, 0.0f}}
+    };
+    clipA->tracks.push_back(trackA);
+
+    auto clipB = std::make_shared<AnimationClip>();
+    clipB->clipId = "graph_b";
+    clipB->durationSeconds = 1.0f;
+    BoneTrack trackB;
+    trackB.targetBoneId = CanonicalBones::LeftUpperArm;
+    trackB.translations = {
+        {0.0f, glm::vec3{0.6f, 0.3f, 0.0f}},
+        {1.0f, glm::vec3{0.6f, 0.3f, 0.0f}}
+    };
+    clipB->tracks.push_back(trackB);
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Clip, 1},
+        {3, AnimationGraphNodeKind::Blend, 0, 1, 2, 0.25f},
+        {4, AnimationGraphNodeKind::Output, 0, 3}
+    };
+    graph.outputNode = 4;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {clipA, clipB}, false));
+    REQUIRE(player.isConfigured());
+    player.setTime(0.5f);
+
+    const JointIndex leftArm = instance.poseState().findJoint(CanonicalBones::LeftUpperArm);
+    const JointIndex rightArm = instance.poseState().findJoint(CanonicalBones::RightUpperArm);
+    REQUIRE(leftArm != kInvalidJointIndex);
+    REQUIRE(rightArm != kInvalidJointIndex);
+
+    // A stale runtime pose must not leak into channels omitted by the graph.
+    Transform stale = instance.poseState().localTransform(leftArm);
+    stale.translation.x = 99.0f;
+    REQUIRE(instance.poseState().setLocalTransform(leftArm, stale));
+    stale = instance.poseState().localTransform(rightArm);
+    stale.translation.x = 99.0f;
+    REQUIRE(instance.poseState().setLocalTransform(rightArm, stale));
+
+    REQUIRE(player.evaluateCurrentPose(instance));
+    REQUIRE_THAT(instance.poseState().localTransform(leftArm).translation.x, WithinAbs(0.375f, 1e-5f));
+    REQUIRE_THAT(instance.poseState().localTransform(leftArm).translation.y, WithinAbs(0.3f, 1e-5f));
+    REQUIRE_THAT(instance.poseState().localTransform(rightArm).translation.x, WithinAbs(-0.2f, 1e-5f));
+    REQUIRE(instance.poseState().computeSkinMatrices());
+}
+
+TEST_CASE("22. Canonical animation graph rejects invalid graphs without replacing active configuration", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "single";
+    clip->durationSeconds = 1.0f;
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.rotations = {
+        {0.0f, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}},
+        {1.0f, glm::angleAxis(glm::radians(30.0f), glm::vec3{0.0f, 0.0f, 1.0f})}
+    };
+    clip->tracks.push_back(track);
+
+    AnimationGraph valid;
+    valid.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    valid.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(valid, {clip}, false));
+
+    AnimationGraph invalid = valid;
+    invalid.nodes[1].inputA = 99;
+    REQUIRE_FALSE(player.setGraph(invalid, {clip}, false));
+    REQUIRE(player.isConfigured());
+
+    player.setTime(0.5f);
+    REQUIRE(player.evaluateCurrentPose(instance));
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE(std::abs(instance.poseState().localTransform(head).rotation.z) > 0.01f);
+}
+
+
+TEST_CASE("23. Canonical AnimationClip validation rejects malformed BoneID tracks", "[runtime][animation_clip]") {
+    AnimationClip clip;
+    clip.clipId = "validation";
+    clip.durationSeconds = 1.0f;
+
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.translations = {
+        {0.75f, glm::vec3{0.0f, 0.0f, 0.0f}},
+        {0.25f, glm::vec3{1.0f, 0.0f, 0.0f}}
+    };
+    clip.tracks.push_back(track);
+    REQUIRE_FALSE(validateAnimationClip(clip));
+
+    clip.tracks[0].translations = {
+        {0.0f, glm::vec3{0.0f, 0.0f, 0.0f}},
+        {1.0f, glm::vec3{1.0f, 0.0f, 0.0f}}
+    };
+    REQUIRE(validateAnimationClip(clip));
+
+    clip.tracks.push_back(clip.tracks[0]);
+    REQUIRE_FALSE(validateAnimationClip(clip));
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+    auto invalidClip = std::make_shared<AnimationClip>(clip);
+    REQUIRE_FALSE(validateAnimationGraph(graph, {invalidClip}));
+}
+
+
+TEST_CASE("24. AnimationGraphPlayer advances, applies playback speed, and clamps non-looping playback", "[runtime][animation_graph]") {
+    auto asset = makeSharedTestAsset();
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    auto clip = std::make_shared<AnimationClip>();
+    clip->clipId = "timed";
+    clip->durationSeconds = 1.0f;
+    BoneTrack track;
+    track.targetBoneId = CanonicalBones::Head;
+    track.translations = {
+        {0.0f, glm::vec3{0.0f, 0.4f, 0.0f}},
+        {1.0f, glm::vec3{0.2f, 0.4f, 0.0f}}
+    };
+    clip->tracks.push_back(track);
+
+    AnimationGraph graph;
+    graph.nodes = {
+        {1, AnimationGraphNodeKind::Clip, 0},
+        {2, AnimationGraphNodeKind::Output, 0, 1}
+    };
+    graph.outputNode = 2;
+
+    AnimationGraphPlayer player;
+    REQUIRE(player.setGraph(graph, {clip}, false));
+    player.setSpeed(2.0f);
+    player.play();
+    REQUIRE(player.isPlaying());
+
+    REQUIRE(player.update(0.25f, instance));
+    REQUIRE_THAT(player.currentTime(), WithinAbs(0.5f, 1e-6f));
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.1f, 1e-5f));
+
+    REQUIRE(player.update(1.0f, instance));
+    REQUIRE_THAT(player.currentTime(), WithinAbs(1.0f, 1e-6f));
+    REQUIRE_FALSE(player.isPlaying());
+    REQUIRE_THAT(instance.poseState().localTransform(head).translation.x, WithinAbs(0.2f, 1e-5f));
+}
+
+TEST_CASE("15. Runtime mesh deformation applies morph deltas before multi-influence skinning", "[runtime][deformation]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes[0].tangents = {{1,0,0,1}, {1,0,0,1}, {1,0,0,1}};
+    asset->morphTargets[0].normalDeltas = {{0,0.1f,0}, {0,0.1f,0}, {0,0.1f,0}};
+    asset->morphTargets[0].tangentDeltas = {{0,0.1f,0}, {0,0.1f,0}, {0,0.1f,0}};
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    REQUIRE(instance.morphState().setMorphWeight("head.smile", 1.0f));
+    DeformedMeshBuffers bindBuffers;
+    REQUIRE(instance.evaluateDeformedMesh(0, bindBuffers));
+    REQUIRE(bindBuffers.positions.size() == asset->meshes[0].positions.size());
+    REQUIRE_THAT(bindBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.normals[0].y, WithinAbs(0.0995037f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.normals[0].z, WithinAbs(0.995037f, 1e-5f));
+    REQUIRE(bindBuffers.tangents.size() == 3);
+    // The tangent is Gram-Schmidt orthogonalized against the morphed normal.
+    // Expected direction is normalize((1, 0.1, 0) - n * dot(n, (1, 0.1, 0))).
+    REQUIRE_THAT(bindBuffers.tangents[0].x, WithinAbs(0.9950860f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.tangents[0].y, WithinAbs(0.0985234f, 1e-5f));
+    REQUIRE_THAT(bindBuffers.tangents[0].z, WithinAbs(-0.00985234f, 1e-5f));
+    REQUIRE_THAT(glm::dot(glm::vec3(bindBuffers.tangents[0]), bindBuffers.normals[0]),
+                 WithinAbs(0.0f, 1e-5f));
+
+    const JointIndex head = instance.poseState().findJoint(CanonicalBones::Head);
+    REQUIRE(head != kInvalidJointIndex);
+    Transform movedHead = instance.poseState().localTransform(head);
+    movedHead.translation.x += 0.2f;
+    REQUIRE(instance.poseState().setLocalTransform(head, movedHead));
+    REQUIRE(instance.poseState().evaluateModelPose());
+    REQUIRE(instance.poseState().computeSkinMatrices());
+
+    DeformedMeshBuffers posedBuffers;
+    REQUIRE(instance.evaluateDeformedMesh(0, posedBuffers));
+    REQUIRE_THAT(posedBuffers.positions[0].x, WithinAbs(0.2f, 1e-4f));
+    REQUIRE_THAT(posedBuffers.positions[0].y, WithinAbs(0.01f, 1e-5f));
+}
+
+
+TEST_CASE("ImportedExternal custom morph targets remain editable without native body or face semantics", "[runtime][morph][external]") {
+    auto externalAsset = makeSharedTestAsset();
+    externalAsset->origin = AvatarOrigin::ImportedExternal;
+    externalAsset->sourceProvenance.sourceFormat = "gltf";
+    externalAsset->expressions.clear();
+    externalAsset->morphTargets[0].category = MorphCategory::Custom;
+
+    AvatarInstance instance = AvatarInstance::create(externalAsset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.canShowGenericMorphUI());
+    REQUIRE_FALSE(instance.canShowBodyMorphUI());
+    REQUIRE_FALSE(instance.canShowFaceMorphUI());
+    REQUIRE_FALSE(instance.canShowExpressionUI());
+
+    REQUIRE(instance.morphState().setMorphWeight("head.smile", 0.5f));
+    MeshMorphDeltaBuffer deltas;
+    REQUIRE(instance.evaluateMorphDeltas(0, deltas));
+    REQUIRE_THAT(deltas.positionDeltas[0].y, WithinAbs(0.005f, 1e-5f));
+
+    const AvatarSaveData saved = instance.exportSaveData();
+    REQUIRE(saved.morphWeights.contains("head.smile"));
+    REQUIRE_THAT(saved.morphWeights.at("head.smile"), WithinAbs(0.5f, 1e-5f));
+
+    AvatarInstance restored = AvatarInstance::create(externalAsset);
+    REQUIRE(restored.applySaveData(saved));
+    REQUIRE_THAT(*restored.morphState().morphWeight("head.smile"), WithinAbs(0.5f, 1e-5f));
+}
+
+
+
+TEST_CASE("Body masks are topology-bound and merge independently across visible garments", "[runtime][appearance][body_mask]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
+    HiddenFaceGroup mask;
+    mask.targetMeshIndex = 0;
+    mask.firstIndex = 0;
+    mask.indexCount = 3;
+    mask.maskTag = "torso-under-garment";
+    mask.targetSourceTopologyId = asset->meshes[0].sourceTopologyId;
+    mask.targetSourceTopologyVersion = asset->meshes[0].sourceTopologyVersion;
+    mask.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    mask.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    mask.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].hiddenFaceGroups.push_back(mask);
+    AppearanceEntry second;
+    second.itemId = "shirt_01";
+    second.slot = AppearanceSlot::Clothing;
+    second.meshIndices = {1};
+    second.hiddenFaceGroups.push_back(mask);
+    asset->appearance.entries.push_back(second);
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0).size() == 1);
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    // Both garments contribute the same triangle mask and own the same garment mesh.
+    // Hiding one item must remove only its contribution.
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().isMeshVisible(1));
+
+    // Re-enabling and disabling repeatedly must be idempotent, not accumulate stale bits.
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", true));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().setItemVisible("jacket_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+
+    REQUIRE(instance.appearanceState().setItemVisible("shirt_01", false));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 0u);
+    REQUIRE_FALSE(instance.appearanceState().isMeshVisible(1));
+    REQUIRE(instance.appearanceState().setItemVisible("shirt_01", true));
+    REQUIRE(instance.appearanceState().bodyTriangleMask(0)[0] == 1u);
+    REQUIRE(instance.appearanceState().isMeshVisible(1));
+}
+
+TEST_CASE("SkinPackage preserves explicit UV channel while legacy packages retain UV0", "[runtime][skin_package][uv]") {
+    SkinPackageManifest package;
+    package.skinId = "uv_channel_test";
+    package.headSkin = SkinZoneSpec{};
+    package.headSkin->baseColorUri = "head.png";
+    package.headSkin->texCoordSet = 1;
+    package.bodySkin = SkinZoneSpec{};
+    package.bodySkin->baseColorUri = "body.png";
+    package.bodySkin->texCoordSet = 2;
+    SkinPackageManifest decoded;
+    std::string error;
+    REQUIRE(parseSkinPackageJson(serializeSkinPackageJson(package), decoded, &error));
+    REQUIRE(decoded.headSkin->texCoordSet == 1u);
+    REQUIRE(decoded.bodySkin->texCoordSet == 2u);
+    const std::string legacy = R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"legacy.png"}}})";
+    SkinPackageManifest legacyPackage;
+    REQUIRE(parseSkinPackageJson(legacy, legacyPackage, &error));
+    REQUIRE_FALSE(legacyPackage.headSkin->texCoordSet.has_value());
+}
+
+
+TEST_CASE("SkinPackage parser rejects trailing data, duplicate zones and empty texture references", "[runtime][skin_package][validation]") {
+    std::string error;
+    SkinPackageManifest parsed;
+    const std::string valid = R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+
+    REQUIRE_FALSE(parseSkinPackageJson(valid + " garbage", parsed, &error));
+    REQUIRE(error.find("trailing data") != std::string::npos);
+
+    const std::string duplicateZone =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png"},"HeadSkin":{"baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateZone, parsed, &error));
+    REQUIRE(error.find("duplicate or malformed zone key") != std::string::npos);
+
+    const std::string duplicateZones =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png"}},"zones":{"BodySkin":{"baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateZones, parsed, &error));
+    REQUIRE(error.find("duplicate JSON key: zones") != std::string::npos);
+
+    const std::string emptyTexture =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":""}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(emptyTexture, parsed, &error));
+    REQUIRE(error.find("baseColorUri") != std::string::npos);
+
+    const std::string duplicateField =
+        R"({"format":"uvw-skin-override-v1","zones":{"HeadSkin":{"baseColorUri":"a.png","baseColorUri":"b.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateField, parsed, &error));
+
+    const std::string duplicateRootField =
+        R"({"format":"uvw-skin-override-v1","format":"other","zones":{"HeadSkin":{"baseColorUri":"a.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(duplicateRootField, parsed, &error));
+
+    const std::string unicodeName =
+        R"({"format":"uvw-skin-override-v1","displayName":"\u4e2d\u6587 \uD83D\uDE00","zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+    REQUIRE(parseSkinPackageJson(unicodeName, parsed, &error));
+    REQUIRE(parsed.displayName == "中文 😀");
+
+    const std::string invalidSurrogate =
+        R"({"format":"uvw-skin-override-v1","displayName":"\uD83D","zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(invalidSurrogate, parsed, &error));
+
+    const std::string invalidUnknownValue =
+        R"({"format":"uvw-skin-override-v1","extension":NaN,"zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+    REQUIRE_FALSE(parseSkinPackageJson(invalidUnknownValue, parsed, &error));
+
+    const std::string validUnknownValue =
+        R"({"format":"uvw-skin-override-v1","extension":{"enabled":true,"weights":[0.25,1e-2,null]},"zones":{"HeadSkin":{"baseColorUri":"head.png"}}})";
+    REQUIRE(parseSkinPackageJson(validUnknownValue, parsed, &error));
+}
+
+TEST_CASE("Garment surface-frame offsets rotate with the body's Morph-deformed triangle", "[runtime][clothing][morph]") {
+    auto asset = makeSharedTestAsset();
+    MorphTargetData tilt;
+    tilt.morphId = "body.tilt";
+    tilt.name = "Body Tilt";
+    tilt.category = MorphCategory::Custom;
+    tilt.meshIndex = 0;
+    tilt.positionDeltas = {{0,0,0}, {0,0,0}, {0,0,1.0f}};
+    asset->morphTargets.push_back(tilt);
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 1;
+    fit.bodyMeshIndex = 0;
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
+    fit.targetSourceTopologyId = "hm08";
+    fit.targetSourceTopologyVersion = "1.0";
+    fit.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    fit.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    fit.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
+    for (int i = 0; i < 3; ++i) {
+        ClothingVertexFit vertexFit;
+        vertexFit.bodyVertexIndices[0] = 0;
+        vertexFit.bodyVertexIndices[1] = 1;
+        vertexFit.bodyVertexIndices[2] = 2;
+        vertexFit.weights[0] = 1.0f;
+        vertexFit.weights[1] = 0.0f;
+        vertexFit.weights[2] = 0.0f;
+        vertexFit.surfaceFrameOffset = {0.0f, 0.0f, 0.1f};
+        vertexFit.hasSurfaceFrameOffset = true;
+        fit.vertexFits.push_back(vertexFit);
+    }
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].clothingFits.push_back(fit);
+
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+    REQUIRE(instance.morphState().setMorphWeight("body.tilt", 1.0f));
+
+    std::vector<glm::vec3> positions;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, positions));
+    REQUIRE(positions.size() == 3);
+    const float diagonal = 0.1f / std::sqrt(2.0f);
+    REQUIRE_THAT(positions[0].x, WithinAbs(0.0f, 1e-5f));
+    REQUIRE_THAT(positions[0].y, WithinAbs(-diagonal, 1e-5f));
+    REQUIRE_THAT(positions[0].z, WithinAbs(diagonal, 1e-5f));
+
+    DeformedMeshBuffers deformedClothing;
+    REQUIRE(instance.evaluateClothingDeformedMesh("jacket_01", 0, deformedClothing));
+    REQUIRE(deformedClothing.positions.size() == asset->meshes[1].vertexCount());
+}
+
+TEST_CASE("RuntimeMeshDeformer rejects non-finite morph results without publishing partial streams", "[runtime][deformation][regression]") {
+    auto asset = makeSharedTestAsset();
+    REQUIRE_FALSE(asset->skinning.empty());
+    std::vector<glm::mat4> skinMatrices(
+        asset->deformSkeleton.jointCount(), glm::mat4{1.0f});
+
+    MeshMorphDeltaBuffer deltas;
+    deltas.positionDeltas = {
+        glm::vec3{0.0f},
+        glm::vec3{std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f},
+        glm::vec3{0.0f}
+    };
+
+    DeformedMeshBuffers output;
+    output.positions = {{9.0f, 8.0f, 7.0f}};
+    output.normals = {{6.0f, 5.0f, 4.0f}};
+    output.tangents = {{3.0f, 2.0f, 1.0f, -1.0f}};
+
+    REQUIRE_FALSE(RuntimeMeshDeformer::evaluate(*asset, 0, skinMatrices, deltas, output));
+    REQUIRE(output.positions.size() == 1);
+    REQUIRE(output.normals.size() == 1);
+    REQUIRE(output.tangents.size() == 1);
+    REQUIRE(output.positions[0].x == 9.0f);
+    REQUIRE(output.positions[0].y == 8.0f);
+    REQUIRE(output.positions[0].z == 7.0f);
+    REQUIRE(output.normals[0].x == 6.0f);
+    REQUIRE(output.normals[0].y == 5.0f);
+    REQUIRE(output.normals[0].z == 4.0f);
+    REQUIRE(output.tangents[0].x == 3.0f);
+    REQUIRE(output.tangents[0].y == 2.0f);
+    REQUIRE(output.tangents[0].z == 1.0f);
+    REQUIRE(output.tangents[0].w == -1.0f);
+}
+
+
+TEST_CASE("Morph revision invalidates cached clothing fits without accumulating refit offsets", "[runtime][clothing][morph][cache]") {
+    auto asset = makeSharedTestAsset();
+    asset->meshes[0].sourceTopologyId = "hm08";
+    asset->meshes[0].sourceTopologyVersion = "1.0";
+
+    MorphTargetData bodyMorph;
+    bodyMorph.morphId = "body.raise";
+    bodyMorph.name = "Body Raise";
+    bodyMorph.category = MorphCategory::Custom;
+    bodyMorph.meshIndex = 0;
+    bodyMorph.positionDeltas = {
+        {0.0f, 0.2f, 0.0f}, {0.0f, 0.2f, 0.0f}, {0.0f, 0.2f, 0.0f}
+    };
+    asset->morphTargets.push_back(bodyMorph);
+
+    MorphTargetData garmentMorph;
+    garmentMorph.morphId = "garment.raise";
+    garmentMorph.name = "Garment Raise";
+    garmentMorph.category = MorphCategory::Custom;
+    garmentMorph.meshIndex = 1;
+    garmentMorph.positionDeltas = {
+        {0.0f, 0.05f, 0.0f}, {0.0f, 0.05f, 0.0f}, {0.0f, 0.05f, 0.0f}
+    };
+    asset->morphTargets.push_back(garmentMorph);
+
+    ClothingFitBinding fit;
+    fit.clothingMeshIndex = 1;
+    fit.bodyMeshIndex = 0;
+    fit.targetSourceTopologyId = asset->meshes[0].sourceTopologyId;
+    fit.targetSourceTopologyVersion = asset->meshes[0].sourceTopologyVersion;
+    fit.targetVertexCount = static_cast<std::uint32_t>(asset->meshes[0].vertexCount());
+    fit.targetIndexCount = static_cast<std::uint32_t>(asset->meshes[0].indices.size());
+    fit.targetTopologyFingerprint = asset->meshes[0].topologyFingerprint();
+    for (std::uint32_t vertex = 0; vertex < 3; ++vertex) {
+        ClothingVertexFit vertexFit;
+        vertexFit.bodyVertexIndices[0] = 0;
+        vertexFit.bodyVertexIndices[1] = 1;
+        vertexFit.bodyVertexIndices[2] = 2;
+        vertexFit.weights[0] = vertex == 0 ? 1.0f : 0.0f;
+        vertexFit.weights[1] = vertex == 1 ? 1.0f : 0.0f;
+        vertexFit.weights[2] = vertex == 2 ? 1.0f : 0.0f;
+        fit.vertexFits.push_back(vertexFit);
+    }
+    asset->appearance.entries[0].meshIndices = {1};
+    asset->appearance.entries[0].clothingFits.push_back(fit);
+
+    AvatarInstance instance = AvatarInstance::create(asset);
+    REQUIRE(instance.isReady());
+
+    std::vector<glm::vec3> originalFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, originalFit));
+    REQUIRE(instance.morphState().setMorphWeight("body.raise", 1.0f));
+
+    std::vector<glm::vec3> raisedFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, raisedFit));
+    REQUIRE(raisedFit.size() == originalFit.size());
+    REQUIRE_THAT(raisedFit[0].y - originalFit[0].y, WithinAbs(0.2f, 1e-5f));
+
+    DeformedMeshBuffers combined;
+    REQUIRE(instance.morphState().setMorphWeight("garment.raise", 1.0f));
+    REQUIRE(instance.evaluateClothingDeformedMesh("jacket_01", 0, combined));
+    REQUIRE_THAT(combined.positions[0].y - raisedFit[0].y, WithinAbs(0.05f, 1e-5f));
+
+    instance.morphState().resetToDefaults();
+    std::vector<glm::vec3> restoredFit;
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, restoredFit));
+    REQUIRE(restoredFit.size() == originalFit.size());
+    for (std::size_t vertex = 0; vertex < originalFit.size(); ++vertex) {
+        REQUIRE_THAT(restoredFit[vertex].x, WithinAbs(originalFit[vertex].x, 1e-6f));
+        REQUIRE_THAT(restoredFit[vertex].y, WithinAbs(originalFit[vertex].y, 1e-6f));
+        REQUIRE_THAT(restoredFit[vertex].z, WithinAbs(originalFit[vertex].z, 1e-6f));
+    }
+
+    const std::uint64_t before = instance.morphState().revision();
+    REQUIRE(instance.morphState().setMorphWeight("body.raise", 0.5f));
+    REQUIRE(instance.morphState().revision() > before);
+    REQUIRE(instance.evaluateClothingPositions("jacket_01", 0, restoredFit));
+    REQUIRE_THAT(restoredFit[0].y - originalFit[0].y, WithinAbs(0.1f, 1e-5f));
 }

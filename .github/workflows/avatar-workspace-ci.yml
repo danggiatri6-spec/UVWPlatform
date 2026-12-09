@@ -1,0 +1,65 @@
+name: Avatar Workspace CI
+
+on:
+  push:
+    branches:
+      - feature/animation-runtime-core
+      - feature/avatar-render-bridge-core
+      - feature/avatar-animation-runtime-unification
+      - feature/mpfb2-glb-morph-import
+    paths:
+      - "source/**"
+      - ".github/workflows/avatar-workspace-ci.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/mpfb2-glb-morph-import
+      - feature/avatar-render-bridge-core
+      - feature/animation-runtime-core
+    paths:
+      - "source/**"
+      - ".github/workflows/avatar-workspace-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  linux-workspace:
+    name: Configure, build, and test Avatar workspace (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build libglm-dev catch2
+      - name: Configure complete Avatar workspace
+        run: cmake -S source -B build/avatar-workspace -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build complete Avatar workspace
+        run: cmake --build build/avatar-workspace --parallel
+      - name: Run complete Avatar workspace tests
+        run: ctest --test-dir build/avatar-workspace --output-on-failure
+
+  windows-workspace:
+    name: Configure, build, and test Avatar workspace (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install vcpkg dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: '${{ github.workspace }}/vcpkg'
+          vcpkgJsonGlob: 'source/vcpkg.json'
+          runVcpkgInstall: true
+      - name: Configure complete Avatar workspace
+        run: cmake -S source -B build/avatar-workspace -A x64 -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Build complete Avatar workspace
+        run: cmake --build build/avatar-workspace --config Release --parallel
+      - name: Run complete Avatar workspace tests
+        run: ctest --test-dir build/avatar-workspace -C Release --output-on-failure

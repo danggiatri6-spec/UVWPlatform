@@ -16,8 +16,9 @@ bool isMorphCategoryAllowed(uvw::asset::MorphCategory cat, const AvatarCapabilit
     case uvw::asset::MorphCategory::Muscle:
         return caps.muscleMorphSliders;
     case uvw::asset::MorphCategory::Expression:
-    case uvw::asset::MorphCategory::Custom:
         return caps.expressionControls;
+    case uvw::asset::MorphCategory::Custom:
+        return caps.genericMorphControls;
     }
     return false;
 }

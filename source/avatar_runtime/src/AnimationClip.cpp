@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 namespace uvw::runtime::avatar {
 
@@ -77,6 +78,62 @@ glm::quat sampleQuatTrack(const std::vector<KeyframeQuat>& keys, float t, const 
 }
 
 } // namespace
+
+
+namespace {
+
+bool finiteVec3(const glm::vec3& value) noexcept {
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool validVec3Keys(const std::vector<KeyframeVec3>& keys, float duration) noexcept {
+    float previous = -1.0f;
+    for (const auto& key : keys) {
+        if (!std::isfinite(key.time) || key.time < 0.0f ||
+            key.time > duration || key.time <= previous || !finiteVec3(key.value)) {
+            return false;
+        }
+        previous = key.time;
+    }
+    return true;
+}
+
+bool validQuatKeys(const std::vector<KeyframeQuat>& keys, float duration) noexcept {
+    float previous = -1.0f;
+    for (const auto& key : keys) {
+        const glm::quat& q = key.value;
+        const float lengthSquared = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        if (!std::isfinite(key.time) || key.time < 0.0f ||
+            key.time > duration || key.time <= previous ||
+            !std::isfinite(q.x) || !std::isfinite(q.y) ||
+            !std::isfinite(q.z) || !std::isfinite(q.w) ||
+            !std::isfinite(lengthSquared) || lengthSquared <= 1.0e-12f) {
+            return false;
+        }
+        previous = key.time;
+    }
+    return true;
+}
+
+} // namespace
+
+bool validateAnimationClip(const AnimationClip& clip) {
+    if (!std::isfinite(clip.durationSeconds) || clip.durationSeconds < 0.0f) {
+        return false;
+    }
+
+    std::unordered_set<uvw::avatar::BoneID> seenBones;
+    for (const BoneTrack& track : clip.tracks) {
+        if (track.targetBoneId == uvw::avatar::kInvalidBoneID ||
+            !seenBones.insert(track.targetBoneId).second ||
+            !validVec3Keys(track.translations, clip.durationSeconds) ||
+            !validQuatKeys(track.rotations, clip.durationSeconds) ||
+            !validVec3Keys(track.scales, clip.durationSeconds)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 float AnimationClip::wrapTime(float timeSeconds, bool looping) const noexcept {
     return normalizeSampleTime(timeSeconds, durationSeconds, looping);

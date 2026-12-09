@@ -9,6 +9,8 @@ endif()
 
 add_library(uvw_avatar_runtime STATIC
     src/AnimationClip.cpp
+    src/AnimationGraph.cpp
+    src/AnimationGraphPlayer.cpp
     src/AnimationPlayer.cpp
     src/AvatarInstance.cpp
     src/AvatarSaveData.cpp
@@ -16,6 +18,7 @@ add_library(uvw_avatar_runtime STATIC
     src/FacialAnimator.cpp
     src/RuntimeAppearanceState.cpp
     src/RuntimeMorphEvaluator.cpp
+    src/RuntimeMeshDeformer.cpp
     src/RuntimeMorphState.cpp
     src/RuntimePoseState.cpp
     src/SkinPackage.cpp

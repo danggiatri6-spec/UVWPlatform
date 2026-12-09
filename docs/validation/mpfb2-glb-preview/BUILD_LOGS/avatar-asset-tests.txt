@@ -1,0 +1,6 @@
+﻿CMD: J:\uvw_build\mpfb2_preview_rel\avatar_asset\uvw_avatar_asset_tests.exe
+Randomness seeded to: 943641133
+===============================================================================
+All tests passed (74 assertions in 12 test cases)
+
+EXIT_CODE: 0

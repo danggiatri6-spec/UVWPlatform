@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <string>
 
 #include <uvw/asset/AvatarAsset.hpp>
@@ -11,6 +13,7 @@
 #include "ClothingFitEvaluator.hpp"
 #include "RuntimeAppearanceState.hpp"
 #include "RuntimeMorphEvaluator.hpp"
+#include "RuntimeMeshDeformer.hpp"
 #include "RuntimeMorphState.hpp"
 #include "RuntimePoseState.hpp"
 
@@ -57,16 +60,24 @@ public:
     [[nodiscard]] bool canShowFaceMorphUI() const noexcept { return isReady() && _capabilities.canShowFaceMorphUI(); }
     [[nodiscard]] bool canShowMuscleMorphUI() const noexcept { return isReady() && _capabilities.canShowMuscleMorphUI(); }
     [[nodiscard]] bool canShowExpressionUI() const noexcept { return isReady() && _capabilities.canShowExpressionUI(); }
+    [[nodiscard]] bool canShowGenericMorphUI() const noexcept { return isReady() && _capabilities.canShowGenericMorphUI(); }
     [[nodiscard]] bool canUseAnimation() const noexcept { return isReady() && _capabilities.canUseAnimation(); }
 
     [[nodiscard]] AvatarSaveData exportSaveData() const;
     bool applySaveData(const AvatarSaveData& saveData, std::string* errorOut = nullptr);
 
     [[nodiscard]] bool evaluateMorphDeltas(std::size_t meshIndex, MeshMorphDeltaBuffer& outDeltas) const;
+    /// Evaluates current morph deltas and the latest evaluated pose into CPU-deformed mesh buffers.
+    [[nodiscard]] bool evaluateDeformedMesh(std::size_t meshIndex, DeformedMeshBuffers& outBuffers) const;
     [[nodiscard]] bool evaluateClothingPositions(
         std::string_view itemId,
         std::size_t fitIndex,
         std::vector<glm::vec3>& outPositions) const;
+    /// Refit a garment to the current body Morph state, then apply the garment's own skinning.
+    [[nodiscard]] bool evaluateClothingDeformedMesh(
+        std::string_view itemId,
+        std::size_t fitIndex,
+        DeformedMeshBuffers& outBuffers) const;
 
     [[nodiscard]] RuntimePoseState& poseState() noexcept { return _poseState; }
     [[nodiscard]] const RuntimePoseState& poseState() const noexcept { return _poseState; }
@@ -78,6 +89,11 @@ public:
     [[nodiscard]] const RuntimeAppearanceState& appearanceState() const noexcept { return _appearanceState; }
 
 private:
+    struct CachedMorphDeltas {
+        std::uint64_t stateRevision = 0;
+        MeshMorphDeltaBuffer deltas;
+    };
+
     AvatarInstanceId _id = kInvalidAvatarInstanceId;
     InstanceLifecycleState _state = InstanceLifecycleState::Uninitialized;
     std::shared_ptr<const uvw::asset::AvatarAsset> _asset;
@@ -85,6 +101,8 @@ private:
     RuntimePoseState _poseState;
     RuntimeMorphState _morphState;
     RuntimeAppearanceState _appearanceState;
+    // Instance-local cache; entries are valid only for the current morph-state revision.
+    mutable std::unordered_map<std::size_t, CachedMorphDeltas> _morphDeltaCache;
 };
 
 } // namespace uvw::runtime::avatar

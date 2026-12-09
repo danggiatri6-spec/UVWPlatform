@@ -47,6 +47,9 @@ struct ResourceRef {
     std::uint64_t byteLength = 0;
     std::string sha256;
     std::string mediaType;
+    // Binary payload for resources embedded in a container (e.g. GLB bufferView images).
+    // External resources keep this empty and are resolved by the resource-loading layer.
+    std::vector<std::uint8_t> embeddedData;
 };
 
 enum class AvatarOrigin : std::uint8_t {

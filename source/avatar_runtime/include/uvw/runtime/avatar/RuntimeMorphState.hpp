@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,6 +28,8 @@ public:
     void clear() noexcept;
 
     void resetToDefaults() noexcept;
+    /// Monotonic state revision used by per-instance evaluation caches.
+    [[nodiscard]] std::uint64_t revision() const noexcept { return _revision; }
 
     bool setMorphWeight(std::string_view morphId, float weight);
     [[nodiscard]] std::optional<float> morphWeight(std::string_view morphId) const noexcept;
@@ -36,6 +39,9 @@ public:
     [[nodiscard]] std::optional<float> expressionWeight(std::string_view expressionId) const noexcept;
 
 private:
+    void touch() noexcept;
+
+    std::uint64_t _revision = 1;
     std::vector<MorphEntry> _morphEntries;
     std::unordered_map<std::string, std::size_t> _morphIndexById;
     std::unordered_map<std::string, float> _expressionWeights;

@@ -119,7 +119,84 @@
             "properties": {
               "itemId": { "type": "string", "minLength": 1 },
               "slot": { "type": "string", "enum": ["Skin", "Hair", "Eyes", "Eyebrows", "Makeup", "Clothing", "Accessories"] },
-              "visible": { "type": "boolean" }
+              "visible": { "type": "boolean" },
+              "meshIndices": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 0 },
+                "uniqueItems": true
+              },
+              "hiddenFaceGroups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["targetMeshIndex", "firstIndex", "indexCount"],
+                  "properties": {
+                    "targetMeshIndex": { "type": "integer", "minimum": 0 },
+                    "firstIndex": { "type": "integer", "minimum": 0 },
+                    "indexCount": { "type": "integer", "minimum": 3 },
+                    "maskTag": { "type": "string" },
+                    "targetTopologyId": { "type": "string" },
+                    "targetSourceTopologyId": { "type": "string" },
+                    "targetSourceTopologyVersion": { "type": "string" },
+                    "targetVertexCount": { "type": "integer", "minimum": 0 },
+                    "targetIndexCount": { "type": "integer", "minimum": 0 },
+                    "targetTopologyFingerprint": { "type": "integer", "minimum": 0 }
+                  },
+                  "additionalProperties": true
+                }
+              },
+              "clothingFits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["clothingMeshIndex", "bodyMeshIndex", "vertexFits"],
+                  "properties": {
+                    "clothingMeshIndex": { "type": "integer", "minimum": 0 },
+                    "bodyMeshIndex": { "type": "integer", "minimum": 0 },
+                    "targetTopologyId": { "type": "string" },
+                    "targetSourceTopologyId": { "type": "string" },
+                    "targetSourceTopologyVersion": { "type": "string" },
+                    "targetVertexCount": { "type": "integer", "minimum": 0 },
+                    "targetIndexCount": { "type": "integer", "minimum": 0 },
+                    "targetTopologyFingerprint": { "type": "integer", "minimum": 0 },
+                    "hasMhcloScaleReferences": { "type": "boolean" },
+                    "mhcloScaleReferences": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "required": ["bodyVertexIndices", "referenceDistance", "coordinateAxis"],
+                        "properties": {
+                          "bodyVertexIndices": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } },
+                          "referenceDistance": { "type": "number", "exclusiveMinimum": 0 },
+                          "coordinateAxis": { "type": "integer", "minimum": 0, "maximum": 2 }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "vertexFits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["bodyVertexIndices", "weights"],
+                        "properties": {
+                          "bodyVertexIndices": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 0 } },
+                          "weights": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "normalOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "normalOffsetDistance": { "type": "number" },
+                          "surfaceFrameOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "hasSurfaceFrameOffset": { "type": "boolean" },
+                          "mhcloSourceOffset": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+                          "hasMhcloSourceOffset": { "type": "boolean" }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
             },
             "additionalProperties": true
           }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -16,6 +17,8 @@ public:
     /// Builds BindPose from a validated SkeletonDefinition.
     /// Returns false if skeleton fails validation or has a singular bind matrix.
     [[nodiscard]] bool buildFromSkeleton(const SkeletonDefinition& skeleton);
+    /// Replaces computed inverse bind matrices with a validated skin-provided set.
+    [[nodiscard]] bool overrideInverseBindMatrices(std::span<const glm::mat4> matrices);
 
     [[nodiscard]] bool isValid() const noexcept { return _valid; }
     [[nodiscard]] std::size_t jointCount() const noexcept { return _localTransforms.size(); }

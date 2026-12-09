@@ -11,11 +11,14 @@ namespace uvw::runtime::avatar {
 
 struct SkinZoneSpec {
     std::string baseColorUri;
+    std::string baseColorMediaType = "image/png";
     std::string sha256;
     std::string normalUri;
     std::string normalSha256;
     std::string metallicRoughnessUri;
     std::string metallicRoughnessSha256;
+    // Absent in legacy packages; v1 compatibility defaults to UV0.
+    std::optional<std::uint32_t> texCoordSet;
 };
 
 /// Standalone, marketplace-tradable skin package (analogous to Second Life Skin assets),
@@ -26,7 +29,12 @@ struct SkinPackageManifest {
     std::string skinId;
     std::string displayName;
     std::string author;
+    /// UVW native topology standard, when the package targets a UVW-authored native body.
     std::string targetTopology;
+    /// External source topology family (e.g. hm08), independent of UVW runtime topology.
+    std::string targetSourceTopology;
+    /// Optional exact source topology version; empty preserves ID-only legacy compatibility.
+    std::string targetSourceTopologyVersion;
 
     std::optional<SkinZoneSpec> headSkin;
     std::optional<SkinZoneSpec> bodySkin;
