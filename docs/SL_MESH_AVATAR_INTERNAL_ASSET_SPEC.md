@@ -40,7 +40,9 @@ The implementation must not collapse the following identity domains:
 | `AvatarJointId` | Stable UVW identity for one joint in the SL-compatible AvatarSkeleton | Yes | Skeleton references, attachments, overrides |
 | `JointIndex` | Dense index into one concrete SkeletonDefinition array | No | Runtime pose arrays and fast evaluation |
 | `PaletteIndex` | Dense index into one Mesh Part's local skin palette | No | Per-part vertex skin influences |
-| `BoneID` | Existing UVW Canonical Bone semantic identity | Yes within its registry | Optional semantic/animation mapping only |\n| `SourceAttachmentPointId` | SL attachment-point numeric identity/name from the source ecosystem | Source-defined | Import provenance and source mapping |\n| `AttachmentPointId` | Stable UVW identity for one supported attachment socket | Yes | AttachmentBinding and runtime socket lookup |
+| `BoneID` | Existing UVW Canonical Bone semantic identity | Yes within its registry | Optional semantic/animation mapping only |
+| `SourceAttachmentPointId` | SL attachment-point numeric identity/name from the source ecosystem | Source-defined | Import provenance and source mapping |
+| `AttachmentPointId` | Stable UVW identity for one supported attachment socket | Yes | AttachmentBinding and runtime socket lookup |
 
 Rules:
 
@@ -48,6 +50,7 @@ Rules:
 - A JointIndex is not a persistent ID and must never be serialized as a stable external identity.
 - A PaletteIndex is local to exactly one SkinBinding and cannot be reused by another Mesh Part.
 - Canonical BoneID is not a substitute for SL joint identity or deform-skeleton JointIndex.
+- An SL attachment-point ID is not a joint ID. Attachment points may be associated with one or more joints and require their own stable mapping domain.
 - Mapping between domains must be explicit, validated, and diagnosable.
 
 ## 3. Coordinate and transform contract
@@ -136,6 +139,8 @@ Conceptual AvatarJointDefinition:
 | `requiredness` | enum | RequiredBase, OptionalExtension |
 | `sourcePath` | string? | Original source hierarchy path, for diagnostics |
 
+Evidence note: the official Second Life Project Bento Skeleton Guide states that Bento added 106 new bones, documents the new joint groups (hands, face, spine, wings, hind limbs, tail and groin), and explicitly permits partial skeletons to omit unused/missing bones from rigged content. The published guide is the inventory source to reconcile with the viewer's authoritative skeleton definition before numeric UVW IDs are frozen. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).
+
 Rules:
 
 1. Legacy and Bento joint IDs must be defined from a verified joint inventory and frozen mapping table. This specification does not invent or assign the actual numeric IDs.
@@ -202,6 +207,7 @@ SkinPaletteEntry:
 | `avatarJointId` | AvatarJointId | Stable shared-skeleton target |
 | `resolvedJointIndex` | JointIndex | Runtime-resolved dense index; rebuilt, not a persistent identity |
 | `inverseBindMatrix` | Mat4 | Normalized inverse bind matrix for this palette entry |
+| `alternateInverseBindMatrix` | Mat4? | Optional source alternate IBM associated with a joint-position override; preserve translation semantics separately |
 | `sourceInverseBind` | SourceMatrixRecord | Optional original matrix and source convention for audit/debug |
 
 Vertex influence records reference PaletteIndex, never a global JointIndex in the serialized Mesh Part data.
@@ -216,6 +222,7 @@ Rules:
 6. The importer must preserve source influence ordering where required for reproducibility, while runtime may create a derived optimized representation.
 7. Bind-pose validation must compare the imported deformation result against known source/reference vertices. Matrix identity checks alone are insufficient.
 8. Existing SkinningData currently stores global deform-skeleton JointIndex influences. It can remain a derived runtime-friendly representation, but it cannot be the only persisted representation if source-local palettes and per-controller bind data are to be preserved.
+9. Preserve SL-specific upload/runtime constraints separately from the general UVW representation. The published SL Mesh Asset Format documents up to four influences per vertex, joint indices 0–31, a skin joint-name list, one bind-shape matrix per skin, inverse-bind matrices per influenced joint, optional alternate inverse-bind matrices for joint offsets, and an optional pelvis offset. These are constraints of the documented SL mesh asset encoding; do not assume that every raw DAE exporter has already encoded its data within those limits. Validate at the appropriate boundary and report incompatible data explicitly. See [SL Mesh Asset Format](https://wiki.secondlife.com/wiki/Mesh/Mesh_Asset_Format).
 
 ### 5.4 JointOverrideSet
 
@@ -230,7 +237,8 @@ Conceptual fields:
 | `providerPartId` | StableId? | No | Mesh Part provenance |
 | `candidates` | JointOverrideCandidate[] | Yes | Candidate joint overrides |
 | `sourcePriority` | int32? | No | Only if a verified source rule supplies one |
-| `pelvisOffset` | Vec3? | Optional skin-level pelvis correction, preserved as a separate candidate |\n| `sourceProvenance` | SourceProvenance | Yes | Original metadata and conversion diagnostics |
+| `pelvisOffset` | Vec3? | Optional skin-level pelvis correction, preserved as a separate candidate |
+| `sourceProvenance` | SourceProvenance | Yes | Original metadata and conversion diagnostics |
 
 JointOverrideCandidate:
 
@@ -239,6 +247,7 @@ JointOverrideCandidate:
 | `targetJointId` | AvatarJointId | Joint to override |
 | `positionOffset` | Vec3 | Normalized local joint-position offset |
 | `space` | enum | Local joint space or explicitly defined source space |
+| `alternateInverseBindMatrix` | Mat4? | Optional source alt-IBM, when that is the encoded override representation |
 | `sourceValue` | SourceVectorRecord | Original source value/convention for diagnostics |
 
 Resolution output (runtime state, not immutable source asset):
@@ -265,7 +274,9 @@ This is a UVW determinism proposal, not a statement that it reproduces Second Li
 
 ### 5.5 AttachmentBinding
 
-**Responsibility:** Attach a rigid object to a skeleton joint/socket or identify a rigged Mesh Part as part of the same avatar composition.
+**Responsibility:** Attach a rigid object to a named attachment point/socket or identify a rigged Mesh Part as part of the same avatar composition. Attachment-point identity is separate from skeleton joint identity.
+
+The official Bento guide documents new SL attachment points numbered 41–55: Left/Right Ring Finger, Tail Base/Tip, Left/Right Wing, Jaw, Alt Left/Right Ear, Alt Left/Right Eye, Tongue, Groin, and Left/Right Hind Foot. These source numeric IDs must be preserved as SourceAttachmentPointId and mapped to stable UVW AttachmentPointId values. The documented associations can involve more than one joint; do not reduce every source point to a guessed single-joint name. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).
 
 Conceptual fields:
 
@@ -274,7 +285,8 @@ Conceptual fields:
 | `attachmentBindingId` | StableId | Yes | Stable binding identity |
 | `meshPartId` | StableId | Yes | Attached part |
 | `kind` | enum | Yes | Rigid or Rigged |
-| `targetJointId` | AvatarJointId? | Rigid only | Stable joint/socket identity |
+| `targetAttachmentPointId` | AttachmentPointId? | Rigid SL socket binding | Stable UVW attachment-point identity |
+| `directJointId` | AvatarJointId? | Optional non-SL/internal direct joint socket | Stable joint identity; not a substitute for an SL attachment point |
 | `localOffset` | Transform | Yes | Normalized attachment-local transform |
 | `skinBindingId` | StableId? | Rigged only | Rigged part binding to shared skeleton |
 | `visibilityCondition` | ConditionId? | No | Appearance visibility condition |
@@ -283,11 +295,11 @@ Conceptual fields:
 
 Rules:
 
-- Rigid attachment transform is computed from the current shared skeleton pose and its local offset.
+- Rigid attachment transform is computed from the resolved attachment-point definition and current shared skeleton pose, plus its local offset. An attachment point may resolve to a joint or a documented multi-joint anchor rule.
 - A rigged attachment is a MeshPartAsset with a SkinBinding to the same AvatarSkeleton; it is not an independent AvatarInstance or independent skeleton.
 - A binding cannot be both rigid and rigged.
-- Missing required target joints fail validation; optional attachment points can be unavailable with a capability diagnostic.
-- Attachment point names are aliases resolved through a frozen mapping table, not persistent identity keys.
+- Missing required target joints/points fail validation; optional attachment points can be unavailable with a capability diagnostic.
+- Attachment point names and source numeric IDs are aliases/provenance resolved through a frozen mapping table, not persistent UVW identity keys.
 
 ### 5.6 AvatarAppearanceComposition
 
@@ -387,11 +399,12 @@ Validation runs in layers and returns structured diagnostics with stable codes, 
 - All weights are finite and non-negative; zero-sum vertices are rejected or handled only by an explicit fallback policy.
 - Weight normalization/tolerance is explicit and recorded.
 - Inverse-bind and bind transforms are finite and convention-consistent.
+- The SL-target compatibility validator checks the documented SL mesh asset constraints (maximum four encoded influences per vertex and joint indices 0–31) when validating compatibility with that encoded asset format; the internal UVW data model may retain a richer influence representation before an explicit target conversion step.
 - Reference-pose deformation error is measured on known test vertices.
 
 ### 6.3 Attachment and override validation
 
-- Rigid attachments resolve a valid target joint.
+- Rigid SL attachments resolve a valid AttachmentPointId and its verified anchor rule; direct joint sockets are a distinct internal binding type.
 - Rigged attachments resolve a valid SkinBinding on the shared skeleton.
 - Override candidates target valid joints and use supported coordinate spaces.
 - Conflicting candidates are all reported.
@@ -503,7 +516,17 @@ Compatibility tier is reported independently:
 - Tier 3: Bento, partial palettes and joint override conflicts.
 - Tier 4: only the explicitly selected appearance fidelity subset.
 
-## 12. Source-backed SL facts and implementation consequences\n\nThe following are source-derived constraints, not generic model assumptions:\n\n1. The SL rigged-mesh upload guide describes COLLADA (.dae) input, the Skin Weights and Joint Positions upload options, and warns that joint positions can override avatar skeleton positions. See [Uploading and wearing a rigged mesh](https://wiki.secondlife.com/wiki/Mesh/Uploading_and_wearing_a_rigged_mesh).\n2. The Project Bento Skeleton Guide states that 106 new bones were added and that unused/missing bones may be omitted from rigged-content skinning data. It documents the Bento joint groups and attachment points 41–55. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).\n3. The published SL Mesh Asset Format describes a skin block with a joint-name list, bind-shape matrix, inverse-bind matrices, optional alternate inverse-bind matrices for joint offsets, and optional pelvis offset. It also documents up to four influences per vertex and joint indices no greater than 31 in that encoded mesh asset format. See [Mesh Asset Format](https://wiki.secondlife.com/wiki/Mesh/Mesh_Asset_Format).\n\nConsequences: (a) partial palettes are a normal supported SL case, not an error; (b) attachment-point identity must be modelled separately from joint identity; (c) alternate inverse-bind and pelvis-offset data must not be discarded; (d) generic UVW influence capacity and SL encoded-output limits must be validated as separate layers; and (e) raw DAE input and simulator-produced SL mesh asset encoding must not be conflated. The published Mesh Asset Format page may not fully reflect every later Bento extension; reconcile it with the Bento guide and authoritative viewer implementation before treating its joint list as exhaustive.\n\n## 13. Decisions required before implementation
+## 12. Source-backed SL facts and implementation consequences
+
+The following are source-derived constraints, not generic model assumptions:
+
+1. The SL rigged-mesh upload guide describes COLLADA (.dae) input, the Skin Weights and Joint Positions upload options, and warns that joint positions can override avatar skeleton positions. See [Uploading and wearing a rigged mesh](https://wiki.secondlife.com/wiki/Mesh/Uploading_and_wearing_a_rigged_mesh).
+2. The Project Bento Skeleton Guide states that 106 new bones were added and that unused/missing bones may be omitted from rigged-content skinning data. It documents the Bento joint groups and attachment points 41–55. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).
+3. The published SL Mesh Asset Format describes a skin block with a joint-name list, bind-shape matrix, inverse-bind matrices, optional alternate inverse-bind matrices for joint offsets, and optional pelvis offset. It also documents up to four influences per vertex and joint indices no greater than 31 in that encoded mesh asset format. See [Mesh Asset Format](https://wiki.secondlife.com/wiki/Mesh/Mesh_Asset_Format).
+
+Consequences: (a) partial palettes are a normal supported SL case, not an error; (b) attachment-point identity must be modelled separately from joint identity; (c) alternate inverse-bind and pelvis-offset data must not be discarded; (d) generic UVW influence capacity and SL encoded-output limits must be validated as separate layers; and (e) raw DAE input and simulator-produced SL mesh asset encoding must not be conflated. The published Mesh Asset Format page may not fully reflect every later Bento extension; reconcile it with the Bento guide and authoritative viewer implementation before treating its joint list as exhaustive.
+
+## 13. Decisions required before implementation
 
 The following items remain open and must be approved/frozen before implementation begins:
 
