@@ -206,7 +206,7 @@ The pinned Viewer path is:
 3. For each vertex, `LLSkinningUtil::getPerVertexSkinMatrix()` decodes four packed influences, normalizes their weights, and forms the weighted sum of the selected palette matrices.
 4. The vertex is transformed by `bind_shape_matrix.affineTransform(v, t)` first, then by `final_mat.affineTransform(t, dst)`.
 
-Viewer operation sequence (not yet rewritten as a GLM column-vector equation):
+Viewer operation sequence:
 
 ```
 palette[j] = matMulUnsafe(inverseBind[j], jointWorld[j])
@@ -215,7 +215,7 @@ t = bindShapeMatrix.affineTransform(sourcePosition)
 result = weighted.affineTransform(t)
 ```
 
-**Do not silently translate this into a conventional GLM multiplication expression yet.** The Viewer code establishes operand order at the `matMulUnsafe` call site and vertex-transform order at the `affineTransform` call sites. The precise row/column storage and vector-side convention must still be proven with a numeric fixture before writing the corresponding GLM expression.
+The matrix convention is now confirmed from the pinned `LLMatrix4a` implementation: `affineTransform()` computes `v * M` (row-vector application), `rowMul()` defines the matrix product, and `matMulUnsafe(a,b,out)` computes `a * b`. Therefore, in the Viewer mathematical convention, a vertex follows `p_row * bindShape * (weighted sum of (inverseBind[j] * jointWorld[j]))`. If UVW stores converted matrices as conventional GLM column-vector transforms using the transpose of each Viewer matrix, the equivalent is `weighted sum of (jointWorldGLM[j] * inverseBindGLM[j]) * bindShapeGLM * p_column`. This is an algebraic convention translation, not yet a tested importer implementation; numeric fixtures must still confirm the DAE array decoding and matrix conversion at the importer boundary.
 
 The Viewer also precomputes `mBindPoseMatrix[i]` as `matMul(mBindShapeMatrix, mInvBindMatrix[i])` in `LLMeshSkinInfo::fromLLSD()`. That cached bind-pose product is not the same thing as the runtime palette builder above, which uses `mInvBindMatrix` and joint world matrices. Keep the original bind-shape and inverse-bind inputs separately in UVW so the source representation and operation order remain recoverable.
 
@@ -250,6 +250,7 @@ Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
 | `indra/llappearance/llavatarappearance.cpp` | `c8fd2cba70c66b96b08f2375122182dbbbefab02` | Skeleton XML PRS and pivot assignment |
 | `indra/llcharacter/lljoint.cpp` | `405e62a38b75996e6950af8956c40cd3c4fe106b` | World-matrix update path and skin-offset storage |
 | `indra/llmath/xform.cpp` | `39bbb94c9f57cd3f1de53bd905fcced33874ffeb` | Parent-scale child-offset and world PRS propagation |
+| `indra/llmath/llmatrix4a.h` | `2967949993b54a727f1239c1fef88774f29b9892` | Row-vector affine transform, row multiplication and exact `matMulUnsafe(a,b)` semantics |
 
 #### E. UVW consequences and remaining proof
 
@@ -258,7 +259,7 @@ Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
 - Keep skeleton XML pivot/skinOffset separate from each Mesh Part's bind data.
 - Keep the classic avatar-joint renderer compatibility path separate from the modern rigged Mesh Part path.
 - Implement the Viewer parent-scale child-offset PRS rule in the SL skeleton profile; generic matrix-chain collapse is insufficient without equivalence proof.
-- The source files are now pinned and blob-hash recorded. **Not yet completed:** numerical parity fixture for matrix storage/multiplication convention; real licensed DAE asset comparison; actual UVW importer/runtime implementation.
+- The source files and matrix helper are now pinned and blob-hash recorded. **Not yet completed:** numerical parity fixture for matrix conversion through the COLLADA importer; real licensed DAE asset comparison; actual UVW importer/runtime implementation.
 
 Required regression cases:
 - **SLP-015 — Rigged mesh bind-pose identity:** reproduce the pinned Viewer result from reference joint worlds, inverse-bind matrices and bind-shape matrix.
