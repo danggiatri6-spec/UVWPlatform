@@ -1,16 +1,6 @@
 name: Overte Avatar Host Build
 
 on:
-  push:
-    branches:
-      - feature/world-core-entity-tick-contract
-    paths:
-      - "integrations/overte/**"
-      - "source/avatar_asset/**"
-      - "source/avatar_core/**"
-      - "source/avatar_runtime/**"
-      - "source/CMakeLists.txt"
-      - ".github/workflows/overte-avatar-host-build.yml"
   pull_request:
     branches:
       - feature/platform-world-runtime-core
@@ -79,13 +69,6 @@ jobs:
           set -euo pipefail
           conan remote update overte --url https://us-east-artifactory.overte.org/artifactory/api/conan/overte
           conan remote update conancenter --url https://us-east-artifactory.overte.org/artifactory/api/conan/conan-center
-          conan install . \
-            -s compiler.cppstd=gnu20 \
-            -s build_type=Release \
-            -o 'Overte/*:qt_source=system' \
-            -b missing \
-            -pr="$CONAN_PROFILE" \
-            -of build --format=json > build.json || echo "First Conan install attempt failed; retrying once."
           conan install . \
             -s compiler.cppstd=gnu20 \
             -s build_type=Release \
