@@ -1,0 +1,10 @@
+diff --git a/conanfile.py b/conanfile.py
+--- a/conanfile.py
++++ b/conanfile.py
+@@ -75,7 +75,6 @@
+         self.requires("scribe/2019.02@overte/stable")
+         self.requires("sdl/2.32.10")
+-        self.requires("sentry-native/0.14.2") # Crash reporting
+         self.requires("spirv-cross/1.4.350.0")
+         self.requires("spirv-tools/1.4.350.0")
+         self.requires("steamworks/158a@overte/prebuild")
