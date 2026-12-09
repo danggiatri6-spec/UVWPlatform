@@ -114,7 +114,7 @@ diff --git a/interface/CMakeLists.txt b/interface/CMakeLists.txt
 +    target_include_directories(${TARGET_NAME} PRIVATE
 +        "${UVW_SOURCE_ROOT}/integrations/overte/include"
 +        "${CMAKE_SOURCE_DIR}/interface/src/avatar")
-+    target_link_libraries(${TARGET_NAME} PRIVATE uvw::overte_entity_tree_adapter)
++    target_link_libraries(${TARGET_NAME} uvw::overte_entity_tree_adapter)
 +endif()
  
  # include the binary directory of render-utils for shader includes
