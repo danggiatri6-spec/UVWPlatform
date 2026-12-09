@@ -25,9 +25,9 @@ void SkeletonDefinition::clear() noexcept {
 }
 
 JointIndex SkeletonDefinition::findJoint(std::string_view name) const noexcept {
-    // Heterogeneous lookup avoids allocating a temporary std::string when possible;
-    // unordered_map<std::string, ...> without transparent hasher constructs a key.
-    auto it = _nameToIndex.find(std::string(name));
+    // Transparent hashing/equality lets C++20 unordered_map::find consume string_view
+    // directly, without allocating a temporary std::string inside this noexcept API.
+    const auto it = _nameToIndex.find(name);
     if (it == _nameToIndex.end()) {
         return kInvalidJointIndex;
     }
