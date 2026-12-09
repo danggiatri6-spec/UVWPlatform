@@ -40,7 +40,7 @@ The implementation must not collapse the following identity domains:
 | `AvatarJointId` | Stable UVW identity for one joint in the SL-compatible AvatarSkeleton | Yes | Skeleton references, attachments, overrides |
 | `JointIndex` | Dense index into one concrete SkeletonDefinition array | No | Runtime pose arrays and fast evaluation |
 | `PaletteIndex` | Dense index into one Mesh Part's local skin palette | No | Per-part vertex skin influences |
-| `BoneID` | Existing UVW Canonical Bone semantic identity | Yes within its registry | Optional semantic/animation mapping only |
+| `BoneID` | Existing UVW Canonical Bone semantic identity | Yes within its registry | Optional semantic/animation mapping only |\n| `SourceAttachmentPointId` | SL attachment-point numeric identity/name from the source ecosystem | Source-defined | Import provenance and source mapping |\n| `AttachmentPointId` | Stable UVW identity for one supported attachment socket | Yes | AttachmentBinding and runtime socket lookup |
 
 Rules:
 
@@ -230,7 +230,7 @@ Conceptual fields:
 | `providerPartId` | StableId? | No | Mesh Part provenance |
 | `candidates` | JointOverrideCandidate[] | Yes | Candidate joint overrides |
 | `sourcePriority` | int32? | No | Only if a verified source rule supplies one |
-| `sourceProvenance` | SourceProvenance | Yes | Original metadata and conversion diagnostics |
+| `pelvisOffset` | Vec3? | Optional skin-level pelvis correction, preserved as a separate candidate |\n| `sourceProvenance` | SourceProvenance | Yes | Original metadata and conversion diagnostics |
 
 JointOverrideCandidate:
 
@@ -503,7 +503,7 @@ Compatibility tier is reported independently:
 - Tier 3: Bento, partial palettes and joint override conflicts.
 - Tier 4: only the explicitly selected appearance fidelity subset.
 
-## 12. Decisions required before implementation
+## 12. Source-backed SL facts and implementation consequences\n\nThe following are source-derived constraints, not generic model assumptions:\n\n1. The SL rigged-mesh upload guide describes COLLADA (.dae) input, the Skin Weights and Joint Positions upload options, and warns that joint positions can override avatar skeleton positions. See [Uploading and wearing a rigged mesh](https://wiki.secondlife.com/wiki/Mesh/Uploading_and_wearing_a_rigged_mesh).\n2. The Project Bento Skeleton Guide states that 106 new bones were added and that unused/missing bones may be omitted from rigged-content skinning data. It documents the Bento joint groups and attachment points 41–55. See [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide).\n3. The published SL Mesh Asset Format describes a skin block with a joint-name list, bind-shape matrix, inverse-bind matrices, optional alternate inverse-bind matrices for joint offsets, and optional pelvis offset. It also documents up to four influences per vertex and joint indices no greater than 31 in that encoded mesh asset format. See [Mesh Asset Format](https://wiki.secondlife.com/wiki/Mesh/Mesh_Asset_Format).\n\nConsequences: (a) partial palettes are a normal supported SL case, not an error; (b) attachment-point identity must be modelled separately from joint identity; (c) alternate inverse-bind and pelvis-offset data must not be discarded; (d) generic UVW influence capacity and SL encoded-output limits must be validated as separate layers; and (e) raw DAE input and simulator-produced SL mesh asset encoding must not be conflated. The published Mesh Asset Format page may not fully reflect every later Bento extension; reconcile it with the Bento guide and authoritative viewer implementation before treating its joint list as exhaustive.\n\n## 13. Decisions required before implementation
 
 The following items remain open and must be approved/frozen before implementation begins:
 
@@ -518,7 +518,7 @@ The following items remain open and must be approved/frozen before implementatio
 9. **Schema ownership:** confirm whether MeshPartAsset and SkinBinding are first-class fields inside AvatarAsset or referenced sub-assets, consistent with the immutable asset/resource lifecycle.
 10. **CanonicalRigBinding relationship:** confirm it remains an optional semantic/animation mapping layer and does not become the identity source for SL deformation joints.
 
-## 13. Explicit implementation boundary
+## 14. Explicit implementation boundary
 
 This document does not authorize implementation of the real SL DAE importer before the existing Phase 1 acceptance gate is approved. It does not authorize renumbering current BoneID/JointId values, changing the existing canonical bone table, adding new runtime dependencies, or claiming SL compatibility tiers as passed.
 
