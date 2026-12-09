@@ -12,6 +12,10 @@ This directory contains the versioned Overte host-side integration overlay and t
 
 The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
+## Automated patch applicability check
+
+The GitHub Actions workflow `.github/workflows/overte-host-patch-validation.yml` checks out the exact pinned Overte commit (`3b8f0feff1ef95a14d8d18030dee7601826138ba`), preflights both patches with `git apply --check`, applies them, runs `git diff --check`, and verifies the complete expected changed-file set. This proves patch applicability only; it does not compile the Qt-backed host targets or execute a live EntityTree/Scene test.
+
 ## Apply on Windows
 
 From PowerShell, run the script with the actual local Overte source path:
