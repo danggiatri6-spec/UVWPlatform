@@ -341,9 +341,9 @@ This section records the behavior of the creator-side COLLADA importer at Viewer
 The importer has two different paths for extracting joint transforms:
 
 1. **A controller has one or more `<skeleton>` references.** For each referenced skeleton root, the importer iterates the Viewer legal-joint-name map and resolves a relative SID path `./<joint-name>`. For a found node it tries a SID-resolved `translate`, then `location`, then a child `translate`, and finally a SID-resolved `translate` fallback. The resulting `mJointList` entry is a translation-only matrix. This path does not accumulate the full COLLADA node hierarchy into a world transform in the shown extraction code.
-2. **No `<skeleton>` reference exists.** The importer breadth-first visits top-level visual-scene nodes and recursively calls `processJointNode()`. For each node recognized as a joint it extracts `translate`, `location`, child `translate`, or a SID `matrix`. A matrix node is copied as a full matrix; translation-only cases leave the other components at the matrix default. Child nodes are visited recursively. The map key is the raw COLLADA node name.
+2. **No `<skeleton>` reference exists.** The importer iterates top-level visual-scene nodes and recursively calls `processJointNode()` for their descendants. For each node recognized as a joint it extracts `translate`, `location`, child `translate`, or a SID `matrix`. A matrix node is copied as a full matrix; translation-only cases leave the other components at the matrix default. The map key is the raw COLLADA node name.
 
-These paths are not interchangeable. In particular, do not assume that the explicit-skeleton path produces the same transform data as the no-skeleton recursive path. A DAE compatibility test suite must cover both.
+These paths are not interchangeable. In particular, the no-skeleton path stores raw node names, whereas the explicit-skeleton path stores the canonicalized value from the legal-name map. An alias-named scene node may therefore resolve differently depending on whether the controller supplies a `<skeleton>` reference. Do not assume the two paths produce the same transform data. A DAE compatibility test suite must cover both.
 
 #### B. Normalization and bind-shape matrix
 
@@ -380,7 +380,7 @@ Important limits of this behavior:
 
 - Preserve `meshNormalizationTransform`, `bindShapeMatrix`, `inverseBindMatrices[]`, `sourceJointNames[]`, `sceneJointNodeTransforms` and `alternateInverseBindMatrices[]` as distinct fields or clearly separated substructures.
 - Keep `inverseBindMatrices[i]`, `sourceJointNames[i]`, `alternateInverseBindMatrices[i]` and `PaletteIndex(i)` aligned. Reject count mismatches; never sort one array independently.
-- Preserve both the raw DAE node name and the alias-resolved joint identity. Scene-node lookup and controller JOINT-source lookup must use an explicitly documented resolution path; do not assume the strings are always identical.
+- Preserve both the raw DAE node name and the alias-resolved joint identity. Scene-node lookup and controller JOINT-source lookup must use an explicitly documented resolution path; do not assume the strings are always identical. Normalize aliases consistently in both traversal paths, or explicitly reproduce and test the Viewer difference.
 - Record whether the asset used explicit `<skeleton>` references or the no-skeleton visual-scene traversal. Emit a diagnostic if the two paths produce materially different data for the same fixture.
 - Do not treat the extracted per-node translation as a world-space transform unless hierarchy accumulation has been independently established. Do not silently accumulate transforms in UVW and claim Viewer parity.
 - Preserve the full original matrix when the recursive path encounters a matrix node, but keep the Viewer-derived alternate-bind translation operation separate.
@@ -399,6 +399,9 @@ Required regression cases:
 - **SLP-038 — Alternate-bind completeness:** a non-empty partial alternate palette is rejected with a precise diagnostic.
 - **SLP-039 — Joint-position threshold and scale lock:** test below/above threshold and the optional default-scale override separately from skin deformation.
 - **SLP-040 — Preview UUID nondeterminism guard:** preview-generated UUID is never persisted as asset identity or used as UVW's stable override arbitration key.
+- **SLP-041 — Alias-named scene node:** use a scene node named by an explicit SL alias and verify resolution under both explicit-skeleton and no-skeleton traversal paths.
+- **SLP-042 — Missing extracted transform:** include a legal palette joint with no matching scene node; detect the Viewer map-index default insertion behavior and ensure UVW rejects the missing transform with a stable diagnostic.
+- **SLP-043 — Alternate-bind completeness is not presence proof:** verify that a full-length alternate-bind array cannot conceal a missing source scene transform.
 
 #### E. Exact source blob inventory
 
