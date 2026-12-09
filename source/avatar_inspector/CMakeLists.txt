@@ -22,3 +22,9 @@ if(MSVC)
 else()
     target_compile_options(avatar-inspector PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+enable_testing()
+add_test(NAME avatar_inspector_reports_phase1_animation_defer COMMAND avatar-inspector --mock vrm)
+set_tests_properties(avatar_inspector_reports_phase1_animation_defer PROPERTIES
+    PASS_REGULAR_EXPRESSION "Animation Clip parsing: omitted in Phase 1"
+)
