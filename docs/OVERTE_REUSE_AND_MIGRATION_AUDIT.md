@@ -489,3 +489,41 @@ Before accepting a UVW retargeter, test:
 10. End-effectors: measure feet, hands and head positions as well as joint angular error.
 
 **Updated conclusion:** reuse Overte's source/target mapping pattern, absolute/local pose conversion, missing-joint default preservation and translation-delta baseline as reference behavior. Do not port its algorithm verbatim as UVW's final retargeter. UVW requires explicit rest-pose correction, hierarchy validation, alias/ambiguity diagnostics and proportion-aware validation. No retargeter code was added in this audit.
+
+
+## 15. UVW AnimationPlayer behavior audit: direct track application vs full-pose retargeting
+
+A source review of UVW `AnimationPlayer.cpp`, `AnimationClip.cpp` and `RuntimePoseState.cpp` identifies an important distinction that must remain explicit in future integration work.
+
+### 15.1 Current behavior
+
+- `AnimationPlayer::evaluateCurrentPose` iterates only the tracks present in the clip.
+- Each track resolves its target `BoneID` to a runtime `JointIndex`. If the target bone is missing, the track is silently skipped.
+- The player reads the joint's current local transform, samples only channels that contain keys, and writes the result back.
+- `AnimationClip::sampleTrack` uses the existing in/out transform as fallback for an empty translation, rotation or scale channel.
+- `RuntimePoseState::resetToBindPose()` exists, but `AnimationPlayer::evaluateCurrentPose()` does not call it or otherwise restore a reference pose before applying the clip.
+
+This is a valid minimal direct-track player when the caller deliberately manages the starting pose and the clip contains the expected tracks/channels. It is not yet a full-pose retargeting system.
+
+### 15.2 Observable edge case
+
+If clip A animates a joint and clip B omits that joint, evaluating B after A leaves the joint at A's last transform, because B never touches it. The same can happen when a track contains no keys for one transform channel: that channel retains whatever value was already in the mutable pose. A caller can avoid some cases by resetting the pose to BindPose before evaluation, but this policy is not owned or enforced by the player today.
+
+This differs from the inspected Overte retarget path, which builds a target pose for every target joint and explicitly preserves the target default transform for joints absent from the source animation.
+
+### 15.3 Required decision before graph/blend integration
+
+After the Avatar Phase 1 gate, define a clear pose-evaluation contract:
+
+1. **Base pose source:** bind pose, canonical reference pose, animation base clip, or an explicit upstream pose buffer.
+2. **Per-frame initialization:** whether the player resets a working pose from that base or consumes an immutable input pose and writes a separate output pose.
+3. **Sparse channel semantics:** define whether a missing channel means preserve base pose, preserve previous frame, or zero/identity; do not leave this implicit.
+4. **Missing BoneID policy:** report missing/unsupported tracks with diagnostics and decide whether critical tracks fail the clip.
+5. **Clip transitions:** test switching from a clip with many tracks to one with fewer tracks, including joints and channels omitted by the second clip.
+6. **Multiple layers:** specify whether clips blend into a shared pose buffer, apply additive deltas, or override by explicit masks/weights.
+
+Prefer a pure evaluation function of the form conceptually `evaluate(basePose, clip, time, layerConfig) -> outputPose + diagnostics`, so evaluation is deterministic and does not depend on stale mutable pose values from the previous frame. The exact API is intentionally not prescribed here.
+
+### 15.4 Scope boundary
+
+Do not expand Avatar Phase 1 to fix or extend animation playback. The current Inspector must continue to report animation clip parsing as deferred. Treat this as a documented post-Phase-1 correctness requirement, not as an implementation claim.
