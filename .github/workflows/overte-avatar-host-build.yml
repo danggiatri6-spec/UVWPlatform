@@ -62,7 +62,7 @@ jobs:
           git apply ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
           git apply ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
           # The host build explicitly disables Sentry in CMake; omit its unused
-          # Conan dependency too, avoiding an unrelated system-OpenSSL package failure.
+          # Conan dependency too, avoiding an unnecessary Sentry build dependency.
           git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
           git diff --check
 
@@ -73,6 +73,22 @@ jobs:
           set -euo pipefail
           conan remote update overte --url https://us-east-artifactory.overte.org/artifactory/api/conan/overte
           conan remote update conancenter --url https://us-east-artifactory.overte.org/artifactory/api/conan/conan-center
+          conan install . \
+            -s compiler.cppstd=gnu20 \
+            -s build_type=Release \
+            -o 'Overte/*:qt_source=system' \
+            -b missing \
+            -pr="$CONAN_PROFILE" \
+            -of build
+
+      # Work around the pinned Overte system-OpenSSL recipe's intermittent
+      # CMakeDeps metadata issue (tracked upstream in overte-conan-recipes#1).
+      # The second install reuses the Conan cache; it should not rebuild dependencies.
+      - name: Refresh Conan-generated system OpenSSL metadata
+        working-directory: overte
+        shell: bash
+        run: |
+          set -euo pipefail
           conan install . \
             -s compiler.cppstd=gnu20 \
             -s build_type=Release \
