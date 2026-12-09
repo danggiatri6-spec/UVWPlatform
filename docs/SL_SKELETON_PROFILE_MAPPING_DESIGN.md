@@ -829,3 +829,100 @@ Passing synthetic headless tests is not proof of real SL DAE compatibility. Real
 - [SL rigged mesh upload guide](https://wiki.secondlife.com/wiki/Mesh/Uploading_and_wearing_a_rigged_mesh)
 
 **No UVW stable IDs are allocated by this document. No C++ source, importer, build configuration, or runtime behavior is changed.**
+
+
+## 12. Pinned Viewer Shape / visual-parameter runtime semantics (SH-03)
+
+This section records source behavior at Second Life Viewer revision `477f45be8c7d9ed129074ebdc330647bd2e613f6`. It is a source audit and test specification, not a claim that UVW currently implements these behaviors or has passed runtime parity.
+
+### 12.1 Mesh Morph and Collision Volume share one application gate
+
+Pinned `indra/llappearance/llpolymorph.cpp` (`5ee664916410f6e41fab5411a717bae22b2ec55b`) shows that `LLPolyMorphTarget::apply()` returns immediately when morph data is absent or one or more morph masks are pending. Once admitted, it computes a differential weight:
+
+- If the parameter sex mask matches the avatar sex: `delta_weight = current_weight - last_weight`.
+- Otherwise: `delta_weight = default_weight - last_weight`.
+
+The same non-zero delta is then used for the vertex morph and each associated `mVolumeMorph`. Vertex position, normal/binormal and UV contributions are multiplied by the per-vertex mask weight; the Collision Volume scale and position contributions are multiplied by `delta_weight` directly and are not multiplied by the vertex mask.
+
+Consequences for UVW:
+- A source visual parameter/effect record must be able to associate mesh morph data and zero or more Collision Volume effects with the same source parameter.
+- Mask readiness is an application gate for this Viewer path; a pending mask means neither the vertex morph nor its volume effects are applied in that call.
+- Do not infer that volume effects are independent of the morph's mask-loading lifecycle.
+- Preserve the source sex/default semantics at the source adapter boundary. Do not silently substitute UVW's generic normalized default for an absent SL source default.
+
+### 12.2 Skeleton Distortion uses differential scale and position updates
+
+Pinned `indra/llappearance/llpolyskeletaldistortion.cpp` (`7d62bb3a04071feff1cf82f5b3f8449f3ded935d`) establishes:
+
+- `setInfo()` resolves each named bone and stores its scale deformation.
+- For each directly attached child, it creates an inherited scale entry only when that child is an `LLAvatarJoint` whose `inheritScale()` returns true. The inherited deformation is the child's current scale component-wise multiplied by the parent's scale deformation.
+- Position deformation is stored separately and only when the source declares one.
+- `apply()` computes scale delta as `(effective_weight - last_weight) * scale_deformation`.
+- Position delta is `effective_weight * position_deformation - last_weight * position_deformation`.
+- The effective weight uses the source parameter's sex mask; a sex mismatch uses the source default.
+- The parameter updates its last-weight state after applying the changes.
+
+The pinned `indra/llappearance/llavatarjoint.h` (`71fe4b61b6c7d93b5686b4ddce41dc44065a4c80`) shows the explicit `inheritScale() == true` override on `LLAvatarJointCollisionVolume`; the base implementation returns false. Therefore this is not a general recursive descendant-scale propagation rule. The implementation iterates immediate children only.
+
+Consequences for UVW:
+- Model scale and position effects separately.
+- Model inheritance as an explicit per-joint/per-child policy; do not assume all descendants inherit.
+- Recompute from immutable base pose and evaluated parameter state in UVW rather than relying on accumulated mutable deltas as the authoritative state. This is a proposed UVW architecture choice, not Viewer parity.
+- Preserve sex-mask fallback and distinguish a missing source default from an explicitly authored default.
+
+### 12.3 Attachment position overrides intercept Skeleton Distortion writes
+
+Pinned `indra/llcharacter/lljoint.cpp` (`405e62a38b75996e6950af8956c40cd3c4fe106b`) shows `LLJoint::setPosition(requested_pos, true)` querying the active attachment position override and substituting that value before updating the joint transform. The override map selects the maximum mesh UUID key using `std::max_element`; removing the current winner allows the next maximum key to become active. The Viewer stores the pre-override position when the first override is added and restores it when overrides are cleared through its update path.
+
+The pinned Skeleton Distortion implementation explicitly calls `setPosition(newPosition, true)`. Thus a Shape-driven joint position write is subject to attachment position override resolution.
+
+Consequences for UVW:
+- Keep the evaluated Shape pose and attachment override candidates as separate state inputs.
+- Resolve the final joint position in a distinct deterministic stage.
+- If exact Viewer parity is required, UUID-key ordering and restore behavior need fixture coverage. A different UVW priority policy must be labelled as a deliberate compatibility deviation, not Viewer-equivalent behavior.
+
+### 12.4 Driver curve and Cross-Wearable behavior
+
+Pinned `indra/llappearance/lldriverparam.cpp` (`2e933f935714d86a220c2d140cfa54a74367d893`) implements a piecewise driven-weight curve using `min1`, `max1`, `max2`, and `min2`:
+1. At/below `min1`, select the driven minimum, except the degenerate lower-end case that selects the driven maximum.
+2. Between `min1` and `max1`, linearly interpolate minimum to maximum.
+3. Between `max1` and `max2`, hold maximum.
+4. Between `max2` and `min2`, linearly interpolate maximum to minimum.
+5. Above `min2`, select the driven maximum when `max2` is at/above the driver maximum; otherwise select the driven minimum.
+
+For Cross-Wearable driven parameters, the Viewer routes the update through Avatar Appearance only when the driver has a wearable, the appearance is valid, the driven parameter is Cross-Wearable, and that driver wearable is currently topmost. Otherwise it writes the driven parameter directly.
+
+Consequences for UVW:
+- Preserve all four curve control points and the degenerate/end-boundary branches.
+- Do not reduce a driver edge to a multiplier or assume every Cross-Wearable edge broadcasts identically.
+- Wearable stack state is an input to evaluation and must be explicit in deterministic test fixtures.
+
+### 12.5 SH-04 headless numerical and behavioral fixtures
+
+The following are required fixture definitions. They are not reported as implemented or passing.
+
+| ID | Fixture | Required assertions |
+|---|---|---|
+| SLP-076 | Driver curve branch coverage | Exercise below/at/above all four control points, all five branches, equal `min1/max1`, and the upper-end `max2 >= driverMax` special case. |
+| SLP-077 | Morph + volume shared delta | For a known current/last/default weight, assert vertex delta and each volume scale/position delta use the same effective delta. |
+| SLP-078 | Pending morph mask | With mask pending, assert the Viewer-compatible application path applies neither vertex nor volume changes; after mask readiness, assert both apply. |
+| SLP-079 | Sex-mask fallback | Test matching and non-matching avatar sex for both Morph and Skeleton Distortion; non-matching uses the source default. |
+| SLP-080 | Collision Volume inheritance | Assert only immediate children with explicit `inheritScale` policy receive inherited scale; ordinary child joints and deeper descendants do not inherit implicitly. |
+| SLP-081 | Attachment position override | Assert Shape position writes pass through override resolution; winner is max UUID key; removing winner selects next; clearing all restores pre-override position. |
+| SLP-082 | Deterministic recomputation | Re-evaluate the same immutable base pose and parameter/wearable/override state repeatedly and in different update batching; output must be identical and drift-free. |
+| SLP-083 | Multi-parameter accumulation | Multiple source parameters affecting the same joint or volume produce deterministic results under a documented source evaluation order; order sensitivity must be explicit and tested. |
+| SLP-084 | Cross-Wearable routing | Exercise topmost and non-topmost driver wearables, invalid appearance, missing wearable, and non-Cross-Wearable targets. |
+
+### Acceptance boundary
+
+These fixtures should first be implemented as pure/headless evaluator tests against pinned expected values and explicit source semantics. They do not require a real DAE importer and must not be used to bypass the project's existing Phase 1 acceptance gate. Viewer parity still requires a separately controlled reference run and redistributable/appropriately licensed fixtures. No claim of SL Viewer runtime parity follows from the source audit alone.
+
+### Pinned source references
+
+- [`llpolymorph.cpp`](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/llappearance/llpolymorph.cpp) — blob `5ee664916410f6e41fab5411a717bae22b2ec55b`
+- [`llpolyskeletaldistortion.cpp`](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/llappearance/llpolyskeletaldistortion.cpp) — blob `7d62bb3a04071feff1cf82f5b3f8449f3ded935d`
+- [`llavatarjoint.h`](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/llappearance/llavatarjoint.h) — blob `71fe4b61b6c7d93b5686b4ddce41dc44065a4c80`
+- [`lljoint.cpp`](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/llcharacter/lljoint.cpp) — blob `405e62a38b75996e6950af8956c40cd3c4fe106b`
+- [`lldriverparam.cpp`](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/llappearance/lldriverparam.cpp) — blob `2e933f935714d86a220c2d140cfa54a74367d893`
+
+**Scope:** documentation-only audit update. No UVW C++ source, schema, importer, build configuration, or runtime behavior is changed. No build, CTest, CI, real DAE import, or compatibility tier pass is claimed.
