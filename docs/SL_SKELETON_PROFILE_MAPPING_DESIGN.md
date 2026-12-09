@@ -272,6 +272,65 @@ Required regression cases:
 - **SLP-022 — Classic pivot renderer:** verify base-only skin-offset accumulation, negative joint/ancestor offsets and pivot rotation/application independently from rigged Mesh Part skinning.
 
 
+
+### 5.7 Pinned Viewer joint-alias and DAE palette-name resolution
+
+This section records the name-resolution path from the pinned Viewer source revision `477f45be8c7d9ed129074ebdc330647bd2e613f6`. It is separate from stable UVW identity allocation.
+
+#### A. Viewer alias-map construction
+
+- `LLAvatarBoneInfo::parseXml()` reads the optional `aliases` attribute from each `<bone>`.
+- `LLAvatarAppearance::makeJointAliases()` inserts each canonical bone name as a self-alias, tokenizes its `aliases` string on spaces, and maps every token to that bone's canonical name.
+- Traversal is recursive in skeleton source order. If an alias is already present, Viewer logs a warning and overwrites the earlier mapping with the later bone. This is a last-visited-source-entry rule, not a semantic alias-priority rule.
+- `LLAvatarAppearance::getJointAliases()` additionally inserts attachment-point names with spaces replaced by underscores. Exact attachment names and collision-volume names are added by `LLModelPreview::getJointAliases()` when preparing the DAE importer's legal-name map.
+- The pinned 133-bone XML contains 153 explicit alias tokens. A scan of the pinned XML found no duplicate owner among canonical bone names and explicit alias tokens. The pinned `avatar_lad.xml` contains 55 attachment points; many have spaces in their display names and therefore gain underscore aliases for DAE references.
+
+#### B. DAE import and runtime resolution
+
+1. `LLModelPreview::getJointAliases()` starts with the avatar skeleton alias map, then adds exact collision-volume and attachment-point names.
+2. `LLDAELoader` receives that map as its legal joint-name map. For both COLLADA `Name_array` and `IDREF_array` JOINT sources, it replaces a source name with the mapped canonical name when a map entry exists; otherwise it preserves the source string. It appends the resulting names in the original source palette order and initializes the parallel runtime joint-number entries to `-1`.
+3. At runtime, `LLVOAvatar::getJoint(name)` resolves an alias to its canonical name, falls back to the supplied name if no alias exists, finds the joint and caches the lookup.
+4. `LLSkinningUtil::initJointNums()` resolves the source palette names to runtime joint numbers and caches those numbers. The runtime palette then indexes joints by those numbers; it does not replace the source palette order with global skeleton order.
+
+This confirms that source names, aliases, per-part palette order and runtime joint numbers are four distinct pieces of information. UVW must preserve the original source name and palette order as provenance while resolving each entry to a stable `AvatarJointId` and then a derived runtime `JointIndex`.
+
+#### C. UVW requirements
+
+- Preserve the exact source joint token from the DAE alongside its resolved `AvatarJointId`; do not overwrite provenance with the canonical name.
+- Build a versioned alias table from the pinned skeleton profile. Canonical names map to themselves; explicit aliases map to one canonical joint only after collision validation.
+- Treat a duplicate alias as a profile validation error by default. Do not silently reproduce Viewer’s warning-and-overwrite behavior; if a future compatibility mode must emulate it, encode the source traversal order and label the behavior explicitly.
+- Preserve attachment display name, underscore alias, numeric source attachment ID and resolved anchor as separate fields. An attachment alias is not a bone identity.
+- Preserve COLLADA palette ordering exactly. Each `PaletteIndex` maps to one source token and one resolved `AvatarJointId`; runtime `JointIndex` is derived only after the target skeleton profile is selected.
+- Unknown source joint names must produce an importer diagnostic and a rejected/unsupported binding. Do not silently redirect unknown names to `mPelvis`; the Viewer scrub fallback is legacy bad-data recovery, not a safe asset-import contract.
+- Keep collision-volume names distinguishable from deform joints even though the Viewer DAE legal-name map includes them.
+
+Required regression cases:
+- **SLP-023 — Canonical self-alias:** every canonical joint name resolves to itself.
+- **SLP-024 — Explicit alias resolution:** every pinned alias token resolves to its owning canonical joint.
+- **SLP-025 — Alias collision guard:** synthetic duplicate aliases are rejected deterministically; no map-order-dependent silent overwrite.
+- **SLP-026 — Attachment display-name alias:** a spaced attachment name and its underscore form resolve to the same attachment socket, not a bone.
+- **SLP-027 — DAE palette order:** a fixture with deliberately non-skeleton-order JOINT names retains the exact source palette order through canonical resolution.
+- **SLP-028 — Runtime index derivation:** every resolved palette entry maps to the intended runtime joint, and a name/index round-trip returns the same joint.
+- **SLP-029 — Unknown name rejection:** an unknown DAE joint does not become `mPelvis` or another fallback joint.
+- **SLP-030 — Collision-volume distinction:** collision-volume names cannot be accepted as deform-bone IDs unless a separately specified binding role permits them.
+
+#### D. Exact source blob inventory
+
+Pinned revision: `477f45be8c7d9ed129074ebdc330647bd2e613f6`.
+
+| File | Blob SHA | Audited responsibility |
+|---|---|---|
+| `indra/llappearance/llavatarappearance.cpp` | `c8fd2cba70c66b96b08f2375122182dbbbefab02` | Skeleton alias-map construction and attachment underscore aliases |
+| `indra/newview/llvoavatar.cpp` | `7ff150ab6883e588c6903ee15b7398896128659a` | Runtime name/alias lookup and lookup caching |
+| `indra/newview/llmodelpreview.cpp` | `8827f31b256bf0efea81105cd548f187caee88d5` | DAE importer legal-name map: aliases plus exact collision/attachment names |
+| `indra/llprimitive/lldaeloader.cpp` | `f2660c3ac1ab51ce6e272c46e547117c960ae331` | COLLADA Name_array/IDREF_array canonicalization and source palette order |
+| `indra/llprimitive/llmodelloader.cpp` | `bce5f6adce7ec05b5a45af9e8910698135b90f1b` | Legal-name validation and unknown-joint rejection during upload validation |
+| `indra/newview/llskinningutil.cpp` | `fd1c071ce48d3f72a81714b242b287f45e05d4f0` | Runtime source-name to joint-number cache and palette lookup |
+| `indra/newview/character/avatar_skeleton.xml` | `6cfc0b0be284682bd42dc83bcee42acc60c74cf5` | 133 canonical bone names and 153 explicit alias tokens |
+| `indra/newview/character/avatar_lad.xml` | `90dc361a5cdde1a0df956d8da70f09d08d74d848` | 55 attachment point names, source IDs and parent-joint declarations |
+
+This is source-code and XML-structure verification only. It does not claim a real DAE fixture was imported by UVW, and it does not authorize a real importer implementation.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
