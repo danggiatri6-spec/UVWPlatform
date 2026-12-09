@@ -97,23 +97,64 @@ A changed parent, alias resolution, bind transform, attachment anchor or joint a
 
 ## 5. Hierarchy conversion rules
 
-### 5.1 Bento to Legacy: collapse omitted transform chains
+### 5.1 Viewer transform semantics: do not assume generic matrix-chain multiplication
+
+A source audit of the pinned Viewer implementation adds an important constraint to the conversion algorithm:
+
+- `LLAvatarAppearance::loadSkeletonNode()` assigns XML `pos` to `LLJoint::setPosition`, converts XML Euler `rot` through `mayaQ(..., LLQuaternion::XYZ)`, assigns XML `scale` to `setScale`, and assigns XML `pivot` to `setSkinOffset`.
+- `LLJoint::init()` enables `mXform.setScaleChildOffset(true)`.
+- `LLXformMatrix::update()` computes child world position by scaling the child's local position by the immediate parent's local scale, rotating it by the parent's world rotation, and adding the parent's world position. It computes world rotation as local rotation multiplied by parent world rotation. `updateMatrix()` builds the joint world matrix from the joint's own local scale, computed world rotation and computed world position.
+- The XML `pivot` is therefore not interchangeable with `pos`; it is passed to the skin-offset path and must be preserved separately for skin deformation.
+
+This Viewer PRS propagation is not safely replaceable by blindly multiplying generic affine matrices. In particular, non-uniform scale and rotation must be evaluated using the pinned Viewer rules; do not assume arbitrary shear can be represented by a local TRS tuple.
+
+For one parent-child step, the pinned Viewer behavior is conceptually:
+
+```
+childWorldPosition =
+    rotate(parentWorldRotation,
+           childLocalPosition * parentLocalScale)
+    + parentWorldPosition
+
+childWorldRotation =
+    childLocalRotation * parentWorldRotation
+
+childWorldMatrix =
+    matrix(childLocalScale, childWorldRotation, childWorldPosition)
+```
+
+The implementation must mirror the exact Viewer vector/quaternion conventions rather than relying on the pseudocode's notation.
+
+### 5.2 Bento to Legacy: collapse omitted transform chains
 
 The Legacy profile omits the four inserted spine joints `mSpine1`–`mSpine4`. They must not be deleted while leaving child-local transforms unchanged.
 
-Let a retained ancestor have local transform (L_P), followed by omitted joints (E_1, E_2), then retained child (C). Using the runtime's verified matrix convention and column-vector composition:
+The safe conversion procedure is:
+1. Evaluate the pinned Bento hierarchy to obtain the retained child's desired world position and world rotation using Viewer-compatible PRS propagation.
+2. Evaluate the retained Legacy parent's world position, world rotation and local scale.
+3. Solve the retained child's new local position and rotation so that the Viewer evaluator produces the same world position and world rotation relative to the retained parent.
+4. Preserve the retained child's own local scale and its skin offset/pivot unless the source profile explicitly requires a separately verified migration.
+5. Reject or explicitly diagnose cases that cannot be represented under the target profile's TRS semantics; do not silently approximate.
+
+For the pinned `scaleChildOffset=true` behavior, the conceptual inverse is:
 
 ```
-L_C_legacy = L_E1_bento * L_E2_bento * L_C_bento
+childLocalPosition =
+    inverseRotate(parentWorldRotation,
+                  childWorldPosition - parentWorldPosition)
+    / parentLocalScale
+
+childLocalRotation =
+    childWorldRotation * inverse(parentWorldRotation)
 ```
 
-More generally, the new local transform of a retained descendant is the ordered product of every local transform along the omitted chain, ending with the descendant's original local transform. The implementation must use the exact transform decomposition and multiplication semantics verified against the Viewer parser, including pivot, rotation, scale and any pre/post transforms. It must not reconstruct matrices from position alone.
+Use the exact Viewer math operations and guard zero/near-zero parent scale components. These equations are a derivation target to be verified by tests, not a substitute for implementing the source quaternion convention.
 
 The first required regression cases are:
 - `mTorso`: current parent `mSpine2` -> Legacy parent `mPelvis`, collapsing `mSpine1` and `mSpine2`;
 - `mChest`: current parent `mSpine4` -> Legacy parent `mTorso`, collapsing `mSpine3` and `mSpine4`.
 
-### 5.2 Legacy to Bento: expand using pinned reference extension transforms
+### 5.3 Legacy to Bento: expand using pinned reference extension transforms
 
 A Legacy pose does not contain enough information to infer arbitrary animated values for omitted Bento joints. Therefore:
 - construct the Bento reference hierarchy from the pinned Bento source profile;
@@ -124,15 +165,15 @@ A Legacy pose does not contain enough information to infer arbitrary animated va
 
 The conversion must distinguish reference-pose expansion from animation retargeting. This rule does not promise to reconstruct a historical Bento animation from Legacy joint data.
 
-### 5.3 Transform comparison
+### 5.4 Transform comparison
 
-For each retained base joint (j), compare the absolute bind transform matrices:
+For each retained base joint (j), compare the Viewer-evaluated world position, world rotation and resulting joint world matrix:
 
 ```
-M_world_legacy(j) ~= M_world_bento_normalized(j)
+PRS_world_legacy(j) ~= PRS_world_bento_normalized(j)
 ```
 
-The comparison must include translation, rotation and scale, not just accumulated position. Use documented tolerances appropriate to the source precision and matrix decomposition. Also compare transformed test points and a deterministic set of skinned reference vertices to catch convention errors hidden by matrix element comparisons.
+The comparison must include translation, rotation and the resulting matrix, not just accumulated position. Also compare skin-offset/pivot data and transformed test points/reference vertices. This catches errors in quaternion convention, parent-scale propagation and bind/skin-offset handling.
 
 ## 6. Attachment-point mapping
 
