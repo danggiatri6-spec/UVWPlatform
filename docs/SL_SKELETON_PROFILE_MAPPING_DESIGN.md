@@ -193,6 +193,40 @@ Required additional tests if Viewer override parity is selected:
 - Repeat the same cases for scale overrides.
 - Verify that a no-override update preserves the base skeleton transform and that override application is gated by the same call path as the Viewer.
 
+### 5.6 Separate the classic avatar-joint skin path from rigged Mesh Parts
+
+The word “pivot” is overloaded in avatar discussions. The Viewer has distinct deformation paths, and they must not be collapsed into one UVW formula:
+
+**Classic avatar joint-mesh path**
+- The legacy `LLSkinJoint::setupSkinJoint()` path computes cumulative skin offsets (with the Bento helper filtering to `SUPPORT_BASE` joints), stores root-to-joint / root-to-parent skin offsets, and the classic joint-mesh renderer uploads joint pivot data.
+- This path consumes the skeleton's `skinOffset` / XML `pivot` data through its own pivot-based deformation procedure.
+- It is not the same representation as a rigged Mesh Part's per-joint inverse-bind palette.
+
+**Rigged Mesh Part path**
+- The mesh skin record carries a source-local `joint_names` palette, one inverse-bind matrix per palette entry, a bind-shape matrix, and optional alternate bind matrices / pelvis offset.
+- The Viewer rigged-mesh palette path constructs each joint matrix from the corresponding inverse-bind matrix and the resolved joint world matrix (Viewer operation order: `inverseBind * jointWorld`).
+- The per-vertex path blends the palette matrices by the vertex's local palette influences, transforms the source position by the bind-shape matrix, then applies the blended skin matrix. In Viewer operation notation:
+
+```
+jointPalette[i] = inverseBind[i] * jointWorld[resolve(jointName[i])]
+weightedSkin = weightedBlend(jointPalette[influences])
+resultPosition = weightedSkin * (bindShape * sourcePosition)
+```
+
+The expression above documents the observed operation order; it is not yet a UVW GLM expression. UVW must first lock down the exact Viewer matrix storage, vector convention and multiplication semantics against the pinned source revision before translating it to column-vector GLM notation.
+
+**Critical consequence for UVW:** do not automatically inject XML `pivot` / `skinOffset` as an extra translation into every rigged Mesh Part's inverse-bind matrix. The classic avatar-joint path uses skin offsets; the rigged Mesh Part path described above is driven by bind-shape, inverse-bind and joint world matrices. Keep the source pivot value as provenance / skeleton metadata, but only apply it in a deformation path whose Viewer parity is demonstrated by a fixture.
+
+The code-path cross-check for this distinction was made against Viewer source-tree implementations of `LLAvatarJointMesh::LLSkinJoint`, `LLSkinningUtil`, and the rigged-volume skinning call site. **The exact file blobs at this document's pinned Viewer commit still need to be re-read and hash-recorded before this distinction is marked pinned-baseline verified.** Therefore this is an implementation finding to validate, not a claim that the pinned-source audit is complete.
+
+Required regression cases:
+- **SLP-015 — Rigged mesh bind-pose identity:** with the mesh's reference joint world transforms and its inverse-bind matrices, verify the expected bind-pose result using the Viewer operation order.
+- **SLP-016 — Bind-shape placement:** a non-identity bind-shape matrix is applied to the source vertex before the blended joint palette, matching the Viewer deformation path.
+- **SLP-017 — Pivot-path isolation:** changing only skeleton `skinOffset` / XML `pivot` must not silently add a second pivot translation to the rigged Mesh Part palette path; separately test the classic avatar-joint path where skin offsets are consumed.
+- **SLP-018 — Per-part matrix independence:** two Mesh Parts sharing the same avatar skeleton but carrying different inverse-bind / bind-shape data produce independently correct results.
+- **SLP-019 — Alternate bind / joint override:** validate the optional alternate-bind data and joint position/scale override path separately from ordinary inverse-bind deformation; do not substitute alternate-bind matrices into the normal palette without reproducing the Viewer call path.
+- **SLP-020 — Matrix convention fixture:** compare palette matrices and transformed reference vertices against a pinned Viewer-generated fixture, including non-identity rotation and translation.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
@@ -271,6 +305,7 @@ A part palette may omit unused joints. It must not be used to shrink the avatar'
 | SLP-012 | Collision volumes | All 26 collision volumes remain outside the deform skeleton registry |
 | SLP-013 | 2016/current rename fixture | Name and parent changes are explicit; no silent alias migration |
 | SLP-014 | Determinism | Repeated conversion of the same source/profile/policy produces byte-stable normalized mapping output |
+| SLP-015–020 | Rigged Mesh Part matrix path | Bind pose, bind shape, pivot-path isolation, per-part binding, alternate bind and matrix convention match pinned Viewer fixtures |
 
 ### Acceptance boundary
 
@@ -282,7 +317,7 @@ Passing synthetic headless tests is not proof of real SL DAE compatibility. Real
 2. Approve the source Viewer revision that defines the first supported Bento profile.
 3. Reconcile the Project Bento guide's “106 new bones” statement with historical Viewer source; do not force a 106/107 count match without evidence.
 4. Approve stable ID representation, reserved ranges, migration and no-reuse policy.
-5. Verify complete Viewer transform semantics (pivot, rotation order, scale, parent transform and matrix convention).
+5. Verify complete Viewer transform semantics (pivot, rotation order, scale, parent transform and matrix convention), and separately verify the classic avatar-joint and rigged Mesh Part skinning paths against exact pinned file blobs.
 6. Approve how unsupported or deprecated source joints are handled.
 7. Approve the supported attachment-point subset and stable ID allocation.
 8. Decide whether input support is creator-side DAE only or also simulator-produced SL Mesh Asset binary blocks. These are separate import boundaries.
