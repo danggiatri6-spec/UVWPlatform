@@ -374,6 +374,7 @@ Important limits of this behavior:
 - The explicit-skeleton extraction path shown above records only the selected translation component.
 - The recursive no-skeleton path can retain a full SID matrix, but the alternate-bind construction still only takes `getTranslation()` from the map.
 - The source code logs a warning if a non-empty alternate-bind list has a count different from the source joint palette count. UVW should make this a hard validation failure rather than silently accepting a partial alternate palette.
+- The alternate-bind construction condition checks that the joint name exists in the legal-name map and that the inverse-bind entry exists, but it does not visibly check that the extracted joint-transform map contains that name before using map indexing. A missing scene-node transform can therefore cause a default map entry to be inserted. The exact default matrix value and downstream effect must be characterized with a fixture; UVW must explicitly reject missing extracted transforms rather than copy an implicit default.
 - Do not infer that `mJointsFromNode` proves that every palette entry was found. It is a separate scene-node traversal list.
 
 #### D. Importer requirements for UVW
