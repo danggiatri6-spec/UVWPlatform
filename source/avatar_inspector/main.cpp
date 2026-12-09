@@ -129,5 +129,8 @@ int main(int argc, char** argv) {
     std::cout << "  CoreComplete  : " << (inst.capabilities().rig.hasCoreComplete ? "YES" : "NO")
               << ", HasNeck: " << (inst.capabilities().rig.hasNeck ? "YES" : "NO") << "\n";
 
+    std::cout << "\n[Deferred Capabilities]\n";
+    std::cout << "  Animation Clip parsing: omitted in Phase 1 (FBX clips and Overte animation graphs are not imported by this inspector).\n";
+
     return inst.isReady() ? 0 : 1;
 }
