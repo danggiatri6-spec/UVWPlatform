@@ -25,19 +25,22 @@ The file order shown below is the source document order. It is included for trac
 
 The following three exact source snapshots were fetched from the same official Viewer repository. This comparison demonstrates why a raw node count must not be treated as the Bento-added-joint count.
 
-| Snapshot | Commit | Root bone count | support=base | support=extended | Notes |
+| Snapshot | Commit | Root bone count | `<bone>` elements | support=base | support=extended | Notes |
 |---|---|---:|---:|---:|---|
+| 2013-12-03 | `83c62e7094df5ae355efc11b26ac6aa0b0c60da0` | 53 (v1.0 root attribute) | 26 | n/a | n/a | 26 bone names exactly match the current 26 `support="base"` names; 26 collision-volume nodes are separate |
 | 2015-12-15 | `99f4b27020c101591de5c1cbe53185c610e48caa` | 106 | 26 | 80 | Commit message: support for avatar skeleton/avatar definition version 2.0 |
 | 2016-03-01 | `789aa5e742c4f4d322576dda91d281a4487884a8` | 123 | 26 | 97 | Commit message: final Bento skeleton candidate |
 | 2026-12-08 | `477f45be8c7d9ed129074ebdc330647bd2e613f6` | 133 | 26 | 107 | Current pinned source used for the inventory below |
 
-The 2015 snapshot is not asserted to be a pristine pre-Bento skeleton. It already contains many joints that appear in later Bento-era files. The 2016 snapshot is explicitly described by its commit message as a final Bento candidate. The 2026 snapshot contains further changes and renames relative to that candidate. Therefore:
+The 2013 snapshot contains 26 `<bone>` elements and 26 `<collision_volume>` elements. Its 26 bone names match the current file's 26 `support="base"` names exactly. This is strong evidence for the current base-name set, but it does not by itself prove every historical runtime behavior or every asset compatibility rule. The 2015 snapshot is not asserted to be a pristine pre-Bento skeleton; it already contains many joints that appear in later Bento-era files. The 2016 snapshot is explicitly described by its commit message as a final Bento candidate. The 2026 snapshot contains further changes and renames relative to that candidate. Therefore:
+- Treat the 2013 26-name set as the historical Legacy base-name candidate; verify hierarchy, bind transforms and alias semantics before freezing UVW IDs.
 - Do not infer “Bento added 106 bones” by subtracting these snapshots' total counts.
 - Do not infer that every `support="extended"` entry was introduced by Bento.
 - Preserve the exact source snapshot and source attributes in the inventory.
 - The definitive Legacy/Bento classification requires comparison against an independently verified pre-Bento baseline and viewer source history.
 
 Pinned references:
+- [2013 historical skeleton snapshot](https://github.com/secondlife/viewer/blob/83c62e7094df5ae355efc11b26ac6aa0b0c60da0/indra/newview/character/avatar_skeleton.xml)
 - [2015 snapshot](https://github.com/secondlife/viewer/blob/99f4b27020c101591de5c1cbe53185c610e48caa/indra/newview/character/avatar_skeleton.xml)
 - [2016 Bento candidate](https://github.com/secondlife/viewer/blob/789aa5e742c4f4d322576dda91d281a4487884a8/indra/newview/character/avatar_skeleton.xml)
 - [2026 pinned source](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_skeleton.xml)
