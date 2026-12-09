@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -8,6 +10,19 @@
 #include "JointDefinition.hpp"
 
 namespace uvw::avatar {
+
+/// Hashes std::string and std::string_view identically for heterogeneous lookup.
+struct TransparentStringHash {
+    using is_transparent = void;
+
+    [[nodiscard]] std::size_t operator()(std::string_view value) const noexcept {
+        return std::hash<std::string_view>{}(value);
+    }
+
+    [[nodiscard]] std::size_t operator()(const std::string& value) const noexcept {
+        return (*this)(std::string_view{value});
+    }
+};
 
 /// Ordered skeleton topology where parent joints must precede child joints.
 class SkeletonDefinition {
@@ -26,7 +41,7 @@ public:
 
 private:
     std::vector<JointDefinition> _joints;
-    std::unordered_map<std::string, JointIndex> _nameToIndex;
+    std::unordered_map<std::string, JointIndex, TransparentStringHash, std::equal_to<>> _nameToIndex;
     bool _hasDuplicateNames = false;
 };
 
