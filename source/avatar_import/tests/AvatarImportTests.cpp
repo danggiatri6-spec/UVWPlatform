@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -17,6 +18,7 @@
 #include "uvw/import/MockAvatarImporters.hpp"
 #include "uvw/import/ObjImporter.hpp"
 #include "uvw/runtime/avatar/AvatarInstance.hpp"
+#include "uvw/runtime/avatar/RuntimeMorphState.hpp"
 
 using Catch::Matchers::WithinAbs;
 using namespace uvw::avatar;
@@ -286,32 +288,41 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     appendBytes(indices, sizeof(indices));
     while (bin.size() % 4 != 0) bin.push_back(0);
 
-    const std::uint8_t joints[12] = {0,0,0,0, 0,0,0,0, 0,0,0,0};
+    const std::uint8_t joints[12] = {0,1,0,0, 0,0,0,0, 0,0,0,0};
     const std::size_t jntOffset = bin.size();
     appendBytes(joints, sizeof(joints));
 
-    const float weights[12] = {1,0,0,0, 1,0,0,0, 1,0,0,0};
+    const std::uint16_t weights[12] = {32768,32767,0,0, 65535,0,0,0, 65535,0,0,0};
     const std::size_t wgtOffset = bin.size();
     appendBytes(weights, sizeof(weights));
+
+    const std::uint8_t texCoords[6] = {0,255, 128,64, 255,0};
+    const std::size_t uvOffset = bin.size();
+    appendBytes(texCoords, sizeof(texCoords));
+
+    const std::size_t bufferByteLength = bin.size();
+    while (bin.size() % 4 != 0) bin.push_back(0); // GLB BIN chunk padding is not part of buffer.byteLength.
 
     std::string json = R"({
       "asset": {"version": "2.0"},
       "extensions": {"VRM": {"exporterVersion": "unit-test"}},
-      "buffers": [{"byteLength": )" + std::to_string(bin.size()) + R"(}],
+      "buffers": [{"byteLength": )" + std::to_string(bufferByteLength) + R"(}],
       "bufferViews": [
         {"buffer": 0, "byteOffset": )" + std::to_string(posOffset) + R"(, "byteLength": 36},
         {"buffer": 0, "byteOffset": )" + std::to_string(idxOffset) + R"(, "byteLength": 6},
         {"buffer": 0, "byteOffset": )" + std::to_string(jntOffset) + R"(, "byteLength": 12},
-        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 48}
+        {"buffer": 0, "byteOffset": )" + std::to_string(wgtOffset) + R"(, "byteLength": 24},
+        {"buffer": 0, "byteOffset": )" + std::to_string(uvOffset) + R"(, "byteLength": 6}
       ],
       "accessors": [
         {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
         {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
-        {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}
+        {"bufferView": 3, "componentType": 5123, "normalized": true, "count": 3, "type": "VEC4"},
+        {"bufferView": 4, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC2"}
       ],
       "materials": [{"name": "VrmBody", "pbrMetallicRoughness": {"baseColorFactor": [1,1,1,1]}}],
-      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1, "material": 0}]}],
+      "meshes": [{"name": "Body", "primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3, "TEXCOORD_0": 4}, "indices": 1, "material": 0}]}],
       "nodes": [
         {"name": "Hips", "translation": [0, 1, 0], "children": [1, 9, 12]},
         {"name": "Spine", "translation": [0, 0.2, 0], "children": [2, 3, 6]},
@@ -359,9 +370,399 @@ TEST_CASE("Real GlbVrmImporter parses binary GLB/VRM with 15 Canonical bones and
     REQUIRE(res.asset->sourceProvenance.sourceFormat == "vrm");
     REQUIRE(res.asset->deformSkeleton.jointCount() == 15);
     REQUIRE(res.asset->skinning.size() == 1);
+    REQUIRE(res.asset->meshes[0].texCoords0.size() == 3);
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].x, WithinAbs(0.0f, 1e-6f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[0].y, WithinAbs(1.0f, 1e-6f));
+    REQUIRE_THAT(res.asset->meshes[0].texCoords0[1].x, WithinAbs(128.0f / 255.0f, 1e-5f));
+    const auto firstVertexWeights = res.asset->skinning[0].vertexInfluences(0);
+    REQUIRE(firstVertexWeights.size() == 2);
+    REQUIRE_THAT(firstVertexWeights[0].weight, WithinAbs(32768.0f / 65535.0f, 1e-5f));
+    REQUIRE_THAT(firstVertexWeights[1].weight, WithinAbs(32767.0f / 65535.0f, 1e-5f));
+
+    // The accessor must fit inside its own bufferView, even when the BIN chunk
+    // contains enough trailing bytes to make the absolute read appear in range.
+    auto truncatedBufferViewGlb = glb;
+    std::string truncatedJson(
+        reinterpret_cast<const char*>(truncatedBufferViewGlb.data() + 20), json.size());
+    const std::string firstPositionViewLength = "\"byteLength\": 36";
+    const auto lengthPos = truncatedJson.find(firstPositionViewLength);
+    REQUIRE(lengthPos != std::string::npos);
+    truncatedJson.replace(lengthPos + firstPositionViewLength.size() - 2, 2, " 8");
+    std::memcpy(truncatedBufferViewGlb.data() + 20, truncatedJson.data(), truncatedJson.size());
+    const ImportResult truncatedViewRes = importer.importFromBytes(truncatedBufferViewGlb);
+    REQUIRE_FALSE(truncatedViewRes.success);
+    REQUIRE(truncatedViewRes.asset == nullptr);
+
+    // A bufferView must explicitly identify its source buffer.
+    auto missingBufferReferenceGlb = glb;
+    std::string missingBufferJson(
+        reinterpret_cast<const char*>(missingBufferReferenceGlb.data() + 20), json.size());
+    const auto bufferReferencePos = missingBufferJson.find("\"buffer\": 0");
+    REQUIRE(bufferReferencePos != std::string::npos);
+    missingBufferJson.replace(bufferReferencePos, 8, "\"bufxxx\": 0");
+    std::memcpy(missingBufferReferenceGlb.data() + 20, missingBufferJson.data(), missingBufferJson.size());
+    const ImportResult missingBufferReferenceRes = importer.importFromBytes(missingBufferReferenceGlb);
+    REQUIRE_FALSE(missingBufferReferenceRes.success);
+    REQUIRE(missingBufferReferenceRes.asset == nullptr);
+
+    // Indices must be within the primitive's vertex range.
+    auto outOfRangeIndexGlb = glb;
+    const std::size_t binChunkDataOffset = 12 + 8 + json.size() + 8;
+    outOfRangeIndexGlb[binChunkDataOffset + idxOffset] = 3;
+    outOfRangeIndexGlb[binChunkDataOffset + idxOffset + 1] = 0;
+    const ImportResult outOfRangeIndexRes = importer.importFromBytes(outOfRangeIndexGlb);
+    REQUIRE_FALSE(outOfRangeIndexRes.success);
+    REQUIRE(outOfRangeIndexRes.asset == nullptr);
+
+    // Base attributes not represented by MeshData must fail instead of disappearing.
+    auto unsupportedBaseAttributeGlb = glb;
+    std::string unsupportedAttributeJson(
+        reinterpret_cast<const char*>(unsupportedBaseAttributeGlb.data() + 20), json.size());
+    const auto unsupportedUvPos = unsupportedAttributeJson.find("\"TEXCOORD_0\"");
+    REQUIRE(unsupportedUvPos != std::string::npos);
+    unsupportedAttributeJson.replace(unsupportedUvPos, std::string("\"TEXCOORD_0\"").size(), "\"TANGENT   \"");
+    std::memcpy(unsupportedBaseAttributeGlb.data() + 20, unsupportedAttributeJson.data(), unsupportedAttributeJson.size());
+    const ImportResult unsupportedBaseAttributeRes = importer.importFromBytes(unsupportedBaseAttributeGlb);
+    REQUIRE_FALSE(unsupportedBaseAttributeRes.success);
+    REQUIRE(unsupportedBaseAttributeRes.asset == nullptr);
+
+    // Additional numbered influence sets are not silently discarded.
+    auto unsupportedAdditionalInfluenceGlb = glb;
+    std::string additionalInfluenceJson(
+        reinterpret_cast<const char*>(unsupportedAdditionalInfluenceGlb.data() + 20), json.size());
+    const std::string texCoordAttribute = "\"TEXCOORD_0\"";
+    const auto texCoordAttributePos = additionalInfluenceJson.find(texCoordAttribute);
+    REQUIRE(texCoordAttributePos != std::string::npos);
+    additionalInfluenceJson.replace(texCoordAttributePos, texCoordAttribute.size(), "\"JOINTS_1  \"");
+    std::memcpy(unsupportedAdditionalInfluenceGlb.data() + 20, additionalInfluenceJson.data(), additionalInfluenceJson.size());
+    const ImportResult unsupportedAdditionalInfluenceRes = importer.importFromBytes(unsupportedAdditionalInfluenceGlb);
+    REQUIRE_FALSE(unsupportedAdditionalInfluenceRes.success);
+    REQUIRE(unsupportedAdditionalInfluenceRes.asset == nullptr);
+
+    // A positive-weight JOINTS_0 entry must resolve inside the selected skin.
+    auto invalidJointIndexGlb = glb;
+    invalidJointIndexGlb[binChunkDataOffset + jntOffset] = 255;
+    const ImportResult invalidJointIndexRes = importer.importFromBytes(invalidJointIndexGlb);
+    REQUIRE_FALSE(invalidJointIndexRes.success);
+    REQUIRE(invalidJointIndexRes.asset == nullptr);
+
+    // POSITION is consumed as three floats per vertex. A different component
+    // type must be rejected before any typed read can cross element boundaries.
+    auto invalidPositionTypeGlb = glb;
+    std::string invalidTypeJson(
+        reinterpret_cast<const char*>(invalidPositionTypeGlb.data() + 20), json.size());
+    const std::string floatComponentType = "\"componentType\": 5126";
+    const auto componentTypePos = invalidTypeJson.find(floatComponentType);
+    REQUIRE(componentTypePos != std::string::npos);
+    invalidTypeJson.replace(componentTypePos + floatComponentType.size() - 4, 4, "5121");
+    std::memcpy(invalidPositionTypeGlb.data() + 20, invalidTypeJson.data(), invalidTypeJson.size());
+    const ImportResult invalidPositionTypeRes = importer.importFromBytes(invalidPositionTypeGlb);
+    REQUIRE_FALSE(invalidPositionTypeRes.success);
+    REQUIRE(invalidPositionTypeRes.asset == nullptr);
+
+    auto rebuildGlbWithJson = [&](std::string modifiedJson) {
+        while (modifiedJson.size() % 4 != 0) modifiedJson.push_back(' ');
+        std::vector<std::uint8_t> rebuilt;
+        const std::uint32_t rebuiltLength = 12u + 8u +
+            static_cast<std::uint32_t>(modifiedJson.size()) + 8u +
+            static_cast<std::uint32_t>(bin.size());
+        auto appendU32 = [&](std::uint32_t value) {
+            rebuilt.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+            rebuilt.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+        };
+        appendU32(0x46546C67u);
+        appendU32(2u);
+        appendU32(rebuiltLength);
+        appendU32(static_cast<std::uint32_t>(modifiedJson.size()));
+        appendU32(0x4E4F534Au);
+        rebuilt.insert(rebuilt.end(), modifiedJson.begin(), modifiedJson.end());
+        appendU32(static_cast<std::uint32_t>(bin.size()));
+        appendU32(0x004E4942u);
+        rebuilt.insert(rebuilt.end(), bin.begin(), bin.end());
+        return rebuilt;
+    };
+
+    // Unsupported multi-skin assets must fail instead of silently using skins[0].
+    std::string multipleSkinsJson = json;
+    const std::string singleSkin = R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}])";
+    const auto singleSkinPos = multipleSkinsJson.find(singleSkin);
+    REQUIRE(singleSkinPos != std::string::npos);
+    multipleSkinsJson.replace(singleSkinPos, singleSkin.size(),
+        R"("skins": [{"joints": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]}, {"joints": [0,1,2]}])");
+    const auto multipleSkinsGlb = rebuildGlbWithJson(multipleSkinsJson);
+    const ImportResult multipleSkinsRes = importer.importFromBytes(multipleSkinsGlb);
+    REQUIRE_FALSE(multipleSkinsRes.success);
+    REQUIRE(multipleSkinsRes.asset == nullptr);
+
+    // Duplicate skin joint node indices must be rejected before skeleton construction.
+    std::string duplicateJointJson = json;
+    const auto jointArrayPos = duplicateJointJson.find(R"("joints": [0,1,2)");
+    REQUIRE(jointArrayPos != std::string::npos);
+    duplicateJointJson.replace(jointArrayPos, std::string(R"("joints": [0,1,2)").size(),
+        R"("joints": [0,0,2)");
+    const auto duplicateJointGlb = rebuildGlbWithJson(duplicateJointJson);
+    const ImportResult duplicateJointRes = importer.importFromBytes(duplicateJointGlb);
+    REQUIRE_FALSE(duplicateJointRes.success);
+    REQUIRE(duplicateJointRes.asset == nullptr);
+
+    // Inverse bind matrices must not be silently discarded.
+    std::string inverseBindJson = json;
+    const auto skinJointsPos = inverseBindJson.find(R"("joints":)");
+    REQUIRE(skinJointsPos != std::string::npos);
+    inverseBindJson.insert(skinJointsPos, R"("inverseBindMatrices": 0, )");
+    const auto inverseBindGlb = rebuildGlbWithJson(inverseBindJson);
+    const ImportResult inverseBindRes = importer.importFromBytes(inverseBindGlb);
+    REQUIRE_FALSE(inverseBindRes.success);
+    REQUIRE(inverseBindRes.asset == nullptr);
+
+    // A node-level skin selection is valid glTF but cannot yet be represented.
+    std::string nodeSkinJson = json;
+    const auto hipsNamePos = nodeSkinJson.find(R"("name": "Hips")");
+    REQUIRE(hipsNamePos != std::string::npos);
+    nodeSkinJson.insert(hipsNamePos + std::string(R"("name": "Hips")").size(), R"(, "skin": 0)");
+    const auto nodeSkinGlb = rebuildGlbWithJson(nodeSkinJson);
+    const ImportResult nodeSkinRes = importer.importFromBytes(nodeSkinGlb);
+    REQUIRE_FALSE(nodeSkinRes.success);
+    REQUIRE(nodeSkinRes.asset == nullptr);
+
+    // A non-joint intermediary parent must not be dropped from the joint hierarchy.
+    std::string intermediaryJson = json;
+    const std::string lastJointNode = R"({"name": "RightFoot", "translation": [0, -0.45, 0]})";
+    const auto lastJointPos = intermediaryJson.find(lastJointNode);
+    REQUIRE(lastJointPos != std::string::npos);
+    intermediaryJson.replace(lastJointPos, lastJointNode.size(),
+        lastJointNode + R"(, {"name": "HelperNode", "children": [0]})");
+    const auto intermediaryNodeGlb = rebuildGlbWithJson(intermediaryJson);
+    const ImportResult intermediaryNodeRes = importer.importFromBytes(intermediaryNodeGlb);
+    REQUIRE_FALSE(intermediaryNodeRes.success);
+    REQUIRE(intermediaryNodeRes.asset == nullptr);
 
     AvatarInstance inst = AvatarInstance::create(res.asset);
     REQUIRE(inst.isReady());
     REQUIRE(inst.canUseAnimation());
     REQUIRE_FALSE(inst.canShowBodyMorphUI());
+}
+
+
+TEST_CASE("GlbVrmImporter imports primitive morph target deltas and default weights", "[import][glb][morph]") {
+    std::vector<std::uint8_t> bin;
+    auto appendBytes = [&](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const std::uint8_t*>(data);
+        bin.insert(bin.end(), bytes, bytes + size);
+    };
+    const float positions[9] = {0,0,0, 1,0,0, 0,1,0};
+    const std::size_t posOffset = bin.size();
+    appendBytes(positions, sizeof(positions));
+    const float deltas[9] = {0,0,0.25f, 0,0,0.5f, 0,0,0.75f};
+    const std::size_t deltaOffset = bin.size();
+    appendBytes(deltas, sizeof(deltas));
+    const std::uint16_t indices[3] = {0,1,2};
+    const std::size_t indexOffset = bin.size();
+    appendBytes(indices, sizeof(indices));
+    while (bin.size() % 4 != 0) bin.push_back(0);
+
+    std::string json = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":)" + std::to_string(bin.size()) + R"(}],
+      "bufferViews":[
+        {"buffer":0,"byteOffset":)" + std::to_string(posOffset) + R"(,"byteLength":36},
+        {"buffer":0,"byteOffset":)" + std::to_string(deltaOffset) + R"(,"byteLength":36},
+        {"buffer":0,"byteOffset":)" + std::to_string(indexOffset) + R"(,"byteLength":6}
+      ],
+      "accessors":[
+        {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+        {"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},
+        {"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}
+      ],
+      "meshes":[{
+        "name":"MorphBody",
+        "weights":[1.75],
+        "extras":{"targetNames":["body.raise"]},
+        "primitives":[{
+          "attributes":{"POSITION":0},
+          "indices":2,
+          "targets":[{"POSITION":1}]
+        }]
+      }]
+    })";
+    while (json.size() % 4 != 0) json.push_back(' ');
+    const std::uint32_t totalLength = 12u + 8u + static_cast<std::uint32_t>(json.size()) +
+        8u + static_cast<std::uint32_t>(bin.size());
+    std::vector<std::uint8_t> glb;
+    auto pushU32 = [&](std::uint32_t value) {
+        glb.push_back(static_cast<std::uint8_t>(value & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xffu));
+        glb.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xffu));
+    };
+    pushU32(0x46546c67u);
+    pushU32(2u);
+    pushU32(totalLength);
+    pushU32(static_cast<std::uint32_t>(json.size()));
+    pushU32(0x4e4f534au);
+    glb.insert(glb.end(), json.begin(), json.end());
+    pushU32(static_cast<std::uint32_t>(bin.size()));
+    pushU32(0x004e4942u);
+    glb.insert(glb.end(), bin.begin(), bin.end());
+
+    GlbVrmImporter importer(AvatarSourceFormat::GltfBinary);
+    const ImportResult result = importer.importFromBytes(glb);
+    REQUIRE(result.success);
+    REQUIRE(result.asset != nullptr);
+    REQUIRE(result.asset->meshes.size() == 1);
+    REQUIRE(result.asset->morphTargets.size() == 1);
+    const auto& morph = result.asset->morphTargets.front();
+    REQUIRE(morph.morphId == "gltf.mesh0.target0");
+    REQUIRE(morph.name == "body.raise");
+    REQUIRE(morph.meshIndex == 0);
+    REQUIRE(morph.category == uvw::asset::MorphCategory::Custom);
+    REQUIRE_THAT(morph.defaultWeight, WithinAbs(1.75f, 1e-6f));
+    REQUIRE(morph.minWeight < 0.0f);
+    REQUIRE(morph.maxWeight > 1.75f);
+    RuntimeMorphState instanceMorphState;
+    instanceMorphState.initialize(*result.asset);
+    REQUIRE_THAT(instanceMorphState.morphWeight(morph.morphId).value_or(0.0f), WithinAbs(1.75f, 1e-6f));
+    REQUIRE(morph.positionDeltas.size() == 3);
+    REQUIRE_THAT(morph.positionDeltas[0].z, WithinAbs(0.25f, 1e-6f));
+    REQUIRE_THAT(morph.positionDeltas[1].z, WithinAbs(0.5f, 1e-6f));
+    REQUIRE_THAT(morph.positionDeltas[2].z, WithinAbs(0.75f, 1e-6f));
+}
+
+
+TEST_CASE("GlbVrmImporter decodes JSON Unicode escapes and rejects duplicate object keys", "[import][glb][json]") {
+    auto makeGlb = [](std::string json) {
+        std::vector<std::uint8_t> bin;
+        const float positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+        const auto* positionBytes = reinterpret_cast<const std::uint8_t*>(positions);
+        bin.insert(bin.end(), positionBytes, positionBytes + sizeof(positions));
+        while (bin.size() % 4 != 0) bin.push_back(0);
+        while (json.size() % 4 != 0) json.push_back(' ');
+
+        const std::uint32_t totalLength = 12u + 8u + static_cast<std::uint32_t>(json.size()) +
+            8u + static_cast<std::uint32_t>(bin.size());
+        std::vector<std::uint8_t> glb;
+        auto pushU32 = [&](std::uint32_t value) {
+            glb.push_back(static_cast<std::uint8_t>(value & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xffu));
+            glb.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xffu));
+        };
+        pushU32(0x46546c67u);
+        pushU32(2u);
+        pushU32(totalLength);
+        pushU32(static_cast<std::uint32_t>(json.size()));
+        pushU32(0x4e4f534au);
+        glb.insert(glb.end(), json.begin(), json.end());
+        pushU32(static_cast<std::uint32_t>(bin.size()));
+        pushU32(0x004e4942u);
+        glb.insert(glb.end(), bin.begin(), bin.end());
+        return glb;
+    };
+
+    const std::string validJson = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "materials":[{"name":"Caf\u00e9-\uD83D\uDE00"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    GlbVrmImporter importer(AvatarSourceFormat::GltfBinary);
+    const auto valid = importer.importFromBytes(makeGlb(validJson));
+    REQUIRE(valid.success);
+    REQUIRE(valid.asset != nullptr);
+    REQUIRE(valid.asset->materials.size() == 1);
+    REQUIRE(valid.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
+
+    // Valid raw UTF-8 bytes are preserved, while malformed sequences are rejected.
+    std::string rawUtf8Json = validJson;
+    const std::string encodedName = R"("Caf\u00e9-\uD83D\uDE00")";
+    const auto namePos = rawUtf8Json.find(encodedName);
+    REQUIRE(namePos != std::string::npos);
+    const std::string rawUtf8Name = std::string("\"Caf") + "\xC3\xA9-\xF0\x9F\x98\x80" + "\"";
+    rawUtf8Json.replace(namePos, encodedName.size(), rawUtf8Name);
+    const auto rawUtf8 = importer.importFromBytes(makeGlb(rawUtf8Json));
+    REQUIRE(rawUtf8.success);
+    REQUIRE(rawUtf8.asset->materials[0].name == std::string("Caf\xC3\xA9-\xF0\x9F\x98\x80"));
+
+    for (const std::string invalidSequence : {
+             std::string(1, static_cast<char>(0xFF)),
+             std::string(1, static_cast<char>(0x80)),
+             std::string("\xC0\xAF", 2),
+             std::string("\xED\xA0\x80", 3),
+             std::string("\xF4\x90\x80\x80", 4),
+             std::string("\xC3(", 2)}) {
+        std::string invalidUtf8Json = validJson;
+        const auto invalidNamePos = invalidUtf8Json.find(encodedName);
+        REQUIRE(invalidNamePos != std::string::npos);
+        std::string invalidName = "\"Bad";
+        invalidName += invalidSequence;
+        invalidName += '"';
+        invalidUtf8Json.replace(invalidNamePos, encodedName.size(), invalidName);
+        const auto invalidUtf8 = importer.importFromBytes(makeGlb(invalidUtf8Json));
+        REQUIRE_FALSE(invalidUtf8.success);
+        REQUIRE(invalidUtf8.asset == nullptr);
+    }
+
+    const std::string duplicateKeyJson = R"({
+      "asset":{"version":"2.0"},
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    const auto duplicate = importer.importFromBytes(makeGlb(duplicateKeyJson));
+    REQUIRE_FALSE(duplicate.success);
+    REQUIRE(duplicate.asset == nullptr);
+
+    // JSON numeric syntax must not inherit strtod extensions such as leading
+    // plus signs, leading zeroes, or a missing integer/fraction digit.
+    const std::string numericJsonTemplate = R"({
+      "asset":{"version":"2.0"},
+      "buffers":[{"byteLength":36}],
+      "bufferViews":[{"buffer":0,"byteLength":36}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]
+    })";
+    for (const std::string invalidNumber : {"+36", "036", ".36", "36.", "1e", "1e+"}) {
+        std::string invalidJson = numericJsonTemplate;
+        const auto numberPos = invalidJson.find("36");
+        REQUIRE(numberPos != std::string::npos);
+        invalidJson.replace(numberPos, 2, invalidNumber);
+        const auto invalid = importer.importFromBytes(makeGlb(invalidJson));
+        REQUIRE_FALSE(invalid.success);
+        REQUIRE(invalid.asset == nullptr);
+    }
+
+    // Exponent notation is valid JSON and must remain accepted.
+    std::string exponentJson = numericJsonTemplate;
+    const auto exponentPos = exponentJson.find("36");
+    REQUIRE(exponentPos != std::string::npos);
+    exponentJson.replace(exponentPos, 2, "3.6e1");
+    const auto exponent = importer.importFromBytes(makeGlb(exponentJson));
+    REQUIRE(exponent.success);
+    REQUIRE(exponent.asset != nullptr);
+
+    // Only the four JSON whitespace characters are accepted.
+    for (const char invalidWhitespace : {'\v', '\f'}) {
+        std::string invalidWhitespaceJson = validJson;
+        const auto whitespacePos = invalidWhitespaceJson.find('\n');
+        REQUIRE(whitespacePos != std::string::npos);
+        invalidWhitespaceJson.replace(whitespacePos, 1, 1, invalidWhitespace);
+        const auto invalidWhitespaceResult = importer.importFromBytes(makeGlb(invalidWhitespaceJson));
+        REQUIRE_FALSE(invalidWhitespaceResult.success);
+        REQUIRE(invalidWhitespaceResult.asset == nullptr);
+    }
+
+    // All four permitted JSON whitespace characters remain valid.
+    std::string permittedWhitespaceJson = validJson;
+    const auto permittedPos = permittedWhitespaceJson.find('\n');
+    REQUIRE(permittedPos != std::string::npos);
+    permittedWhitespaceJson.replace(permittedPos, 1, " \t\r\n");
+    const auto permittedWhitespace = importer.importFromBytes(makeGlb(permittedWhitespaceJson));
+    REQUIRE(permittedWhitespace.success);
+    REQUIRE(permittedWhitespace.asset != nullptr);
 }
