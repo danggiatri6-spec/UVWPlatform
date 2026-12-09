@@ -249,7 +249,7 @@ The guide also documents that rigged content may omit unused/missing bones from 
 1. The pinned Viewer XML declares 133 bones, of which 26 carry `support="base"` and 107 carry `support="extended"`; it separately declares 26 collision volumes.
 2. The 26 historical base names also retain identical `pos`, `pivot`, `rot` and `scale` attribute strings between the 2013 and 2026 snapshots. However, the parent of `mTorso` changed from `mPelvis` to `mSpine2`, and the parent of `mChest` changed from `mTorso` to `mSpine4`, reflecting the inserted `mSpine1`–`mSpine4` joints. A Legacy-profile conversion must collapse those intermediate local transforms into the retained child transforms; deleting the four joints without transform composition changes the hierarchy's absolute bind result.
 3. The official Bento guide states “106 new bones”. The count 107 in the XML's `extended` attribute must not be reported as “107 Bento bones” without historical/source reconciliation.
-3. The SL Mesh Asset Format page documents a legacy skin joint-name subset and 0–31 joint indices in its encoded mesh format. That page may not fully enumerate later Bento extensions. It must not be used as the sole complete skeleton inventory.
+4. The SL Mesh Asset Format page documents a legacy skin joint-name subset and 0–31 joint indices in its encoded mesh format. That page may not fully enumerate later Bento extensions. It must not be used as the sole complete skeleton inventory.
 5. Attachment-point numbers and joint names belong to separate identity domains.
 6. Collision-volume names (for example `PELVIS`, `CHEST`, `HEAD`) are not AvatarJointId values.
 7. XML source order, source names and aliases are not UVW stable IDs.
