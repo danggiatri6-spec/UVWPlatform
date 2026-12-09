@@ -218,29 +218,33 @@ The 26 collision volumes are not deform skeleton joints. They must not be insert
 | 25 | `L_LOWER_LEG` | mKneeLeft | Collision | `-0.02 0.0 -0.2` | `0.000000 0.00000 0.000000` | `0.06 0.06 0.25` |
 | 26 | `L_FOOT` | mAnkleLeft | Collision | `0.077 0.0 -0.041` | `0.000000 10.00000 0.000000` | `0.13 0.05 0.05` |
 
-## 5. Bento attachment points documented by the official guide
+## 5. Bento attachment points 41–55 — Viewer-resolved mapping
 
-The following are the additional attachment points numbered 41–55 in the Project Bento guide. These are source attachment-point identities, not joint IDs. The guide text sometimes describes one point as linked to more than one joint; preserve the source association and verify exact anchor behavior against Viewer implementation before defining UVW socket transforms.
+The Project Bento guide establishes the public attachment-point names and numeric IDs. For actual Viewer socket resolution, the pinned official Viewer configuration `indra/newview/character/avatar_lad.xml` at commit `477f45be8c7d9ed129074ebdc330647bd2e613f6` is the more precise source: each attachment point has one `joint`, a local `position`, a `rotation`, and first-person visibility metadata.
 
-| Attachment point | Source number | Documented joint association |
-|---|---:|---|
-| Left Ring Finger | 41 | mHandRing1Left; mHandRing1Right |
-| Right Ring Finger | 42 | — |
-| Tail Base | 43 | mTail1 |
-| Tail Tip | 44 | mTail6 |
-| Left Wing | 45 | mWing4Left; mWing4Right |
-| Right Wing | 46 | — |
-| Jaw | 47 | mFaceJaw |
-| Alt Left Ear | 48 | mFaceEarLeft; mFaceEarRight (guide text; verify names against XML) |
-| Alt Right Ear | 49 | — |
-| Alt Left Eye | 50 | mFaceEyeAltLeft; mFaceEyeAltRight |
-| Alt Right Eye | 51 | — |
-| Tongue | 52 | mFaceTongueTip |
-| Groin | 53 | mGroin |
-| Left Hind Foot | 54 | mHindLimb4Left |
-| Right Hind Foot | 55 | mHindLimb4Right |
+These are source attachment-point identities, not joint IDs. The table below records the Viewer configuration rather than paraphrasing the guide's descriptive prose.
 
-Source: [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide), attachment-point table.
+| Attachment point | Source number | Viewer joint | Local position | Local rotation | First-person visible |
+|---|---:|---|---|---|---|
+| Left Ring Finger | 41 | `mHandRing1Left` | `-0.006 0.019 -0.002` | `0 0 0` | Yes |
+| Right Ring Finger | 42 | `mHandRing1Right` | `-0.006 -0.019 -0.002` | `0 0 0` | Yes |
+| Tail Base | 43 | `mTail1` | `0 0 0` | `0 0 0` | Yes |
+| Tail Tip | 44 | `mTail6` | `-0.025 0 0` | `0 0 0` | Yes |
+| Left Wing | 45 | `mWing4Left` | `0 0 0` | `0 0 0` | Yes |
+| Right Wing | 46 | `mWing4Right` | `0 0 0` | `0 0 0` | Yes |
+| Jaw | 47 | `mFaceJaw` | `0 0 0` | `0 0 0` | No |
+| Alt Left Ear | 48 | `mFaceEar1Left` | `0 0 0` | `0 0 0` | No |
+| Alt Right Ear | 49 | `mFaceEar1Right` | `0 0 0` | `0 0 0` | No |
+| Alt Left Eye | 50 | `mFaceEyeAltLeft` | `0 0 0` | `0 0 0` | No |
+| Alt Right Eye | 51 | `mFaceEyeAltRight` | `0 0 0` | `0 0 0` | No |
+| Tongue | 52 | `mFaceTongueTip` | `0 0 0` | `0 0 0` | No |
+| Groin | 53 | `mGroin` | `0 0 0` | `0 0 0` | Yes |
+| Left Hind Foot | 54 | `mHindLimb4Left` | `0 0 0` | `0 0 0` | Yes |
+| Right Hind Foot | 55 | `mHindLimb4Right` | `0 0 0` | `0 0 0` | Yes |
+
+**Source reconciliation:** the guide's prose describes some associations as paired (for example, both ring-finger joints under the left ring-finger entry and both ear joints under the left alt-ear entry). The pinned Viewer attachment configuration resolves 41 and 42 separately to the left and right ring joints, and 48 and 49 separately to `mFaceEar1Left` and `mFaceEar1Right`. UVW must preserve the Viewer-resolved one-point/one-joint mapping above for this pinned compatibility profile; do not derive socket transforms from the guide prose alone.
+
+Sources: [Project Bento Skeleton Guide](https://wiki.secondlife.com/wiki/Project_Bento_Skeleton_Guide); [pinned Viewer avatar_lad.xml](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_lad.xml).
 
 The guide also documents that rigged content may omit unused/missing bones from its skinning data. A per-Mesh-Part partial joint palette is therefore a normal case, not an invalid incomplete skeleton.
 
@@ -254,6 +258,44 @@ The guide also documents that rigged content may omit unused/missing bones from 
 6. Collision-volume names (for example `PELVIS`, `CHEST`, `HEAD`) are not AvatarJointId values.
 7. XML source order, source names and aliases are not UVW stable IDs.
 8. This inventory does not define a final SL Legacy subset, Bento-only subset, required-joint policy, or stable UVW numeric IDs. Those remain architecture decisions.
+
+### 6.1. 2016 Bento candidate to current Viewer evolution
+
+A direct name/parent comparison was performed against the official Viewer XML at the 2016-03-01 candidate commit `789aa5e742c4f4d322576dda91d281a4487884a8` and the current pinned commit `477f45be8c7d9ed129074ebdc330647bd2e613f6`. Both files were parsed as nested XML bone hierarchies; the results below are source-extraction findings.
+
+| Measure | 2016 candidate | Current pinned Viewer |
+|---|---:|---:|
+| Bone elements | 123 | 133 |
+| `support="base"` | 26 | 26 |
+| `support="extended"` | 97 | 107 |
+
+The current file has 20 names not present in the 2016 candidate:
+
+- Face: `mFaceCheekLowerLeft`, `mFaceCheekUpperLeft`, `mFaceCheekLowerRight`, `mFaceCheekUpperRight`, `mFaceChin`, `mFaceTeethLower`, `mFaceJawShaper`, `mFaceNoseBase`, `mFaceTeethUpper`, `mFaceEyecornerInnerLeft`, `mFaceEyecornerInnerRight`, `mFaceNoseBridge`.
+- Hind limbs: `mHindLimb1Left`–`mHindLimb4Left` and `mHindLimb1Right`–`mHindLimb4Right`.
+
+The current file no longer contains these 10 candidate names:
+
+- Face: `mFaceCheekUpperInnerLeft`, `mFaceCheekUpperOuterLeft`, `mFaceCheekUpperInnerRight`, `mFaceCheekUpperOuterRight`.
+- Hind limbs: `mHindLimbs1Left`, `mHindLimbs2Left`, `mHindLimbs3Left`, `mHindLimbs1Right`, `mHindLimbs2Right`, `mHindLimbs3Right`.
+
+The net difference is +10 nodes, but it is not a simple append-only extension: the hind-limb names were reorganized, face joints were replaced/expanded, and nine existing mouth/face joints changed parent:
+
+| Joint | 2016 parent | Current parent |
+|---|---|---|
+| `mFaceLipLowerLeft` | `mFaceJaw` | `mFaceTeethLower` |
+| `mFaceLipLowerRight` | `mFaceJaw` | `mFaceTeethLower` |
+| `mFaceLipLowerCenter` | `mFaceJaw` | `mFaceTeethLower` |
+| `mFaceTongueBase` | `mFaceJaw` | `mFaceTeethLower` |
+| `mFaceLipUpperLeft` | `mFaceRoot` | `mFaceTeethUpper` |
+| `mFaceLipUpperRight` | `mFaceRoot` | `mFaceTeethUpper` |
+| `mFaceLipCornerLeft` | `mFaceRoot` | `mFaceTeethUpper` |
+| `mFaceLipCornerRight` | `mFaceRoot` | `mFaceTeethUpper` |
+| `mFaceLipUpperCenter` | `mFaceRoot` | `mFaceTeethUpper` |
+
+This comparison is a change inventory, not a classification of every changed node as a Bento addition. It establishes that the 2016 candidate cannot be used as the current canonical source without explicit alias/rename and hierarchy migration rules. Any migration must preserve source provenance and must not silently reinterpret old joint names.
+
+Pinned comparison sources: [2016 candidate XML](https://github.com/secondlife/viewer/blob/789aa5e742c4f4d322576dda91d281a4487884a8/indra/newview/character/avatar_skeleton.xml); [current Viewer XML](https://github.com/secondlife/viewer/blob/477f45be8c7d9ed129074ebdc330647bd2e613f6/indra/newview/character/avatar_skeleton.xml).
 
 ## 7. Required next verification
 
