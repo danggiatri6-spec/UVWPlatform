@@ -754,3 +754,87 @@ Before changing release gates or deleting importer work, the architecture owner 
 Second Life's official Knowledge Base describes mesh avatars as custom rigged mesh attachments worn over the classic avatar skeleton, often with the classic body hidden by alpha masks; it also describes layered worn appearance items. Project Bento extends the existing skeleton and attachment points while preserving compatibility with existing content. SL mesh upload documentation describes skin weights and optional joint-position overrides, and the Bento documentation specifies a per-mesh joint limit.
 
 These facts establish the shape of the compatibility problem. They do not establish that UVW currently imports SL COLLADA, implements the SL wearable system, or reproduces every commercial mesh-body vendor's proprietary material/UV conventions. Vendor-specific body UV layouts, skin appliers and proprietary products require separate licensing and compatibility review.
+
+
+## 18. UVW main-branch implementation audit against the SL Mesh Avatar target
+
+Audit scope: read-back of the current `main` branch source files listed below. This is a source-level implementation audit, not a local build, CTest, CI, real-asset, or runtime acceptance report. The file SHA values identify the exact blobs inspected.
+
+### 18.1 Source files inspected
+
+| File | Blob SHA | Evidence used |
+|---|---|---|
+| `source/avatar_asset/include/uvw/asset/AvatarAsset.hpp` | `5710a849663b08929f086c01a81532e945c34df7` | One deform skeleton and BindPose; vectors of MeshData, MaterialData and SkinningData; AppearanceData |
+| `source/avatar_asset/include/uvw/asset/MeshData.hpp` | `1b427239c0afb886b1c6c60a5b870f78dd1fd2ac` | Geometry, UV0/UV1, vertex attributes, indices and submesh/material ranges |
+| `source/avatar_asset/include/uvw/asset/SkinningData.hpp` | `b12b73238ccc1bda2ab0136dcd09ca2143f3c46d` | Per-mesh CSR influence data; each influence addresses a global deform-skeleton JointIndex |
+| `source/avatar_asset/include/uvw/asset/MaterialData.hpp` | `e3e13d73ca92b9a7b4843a3bfd0bebde52c5eeed` | PBR factors, texture references, alpha modes and semantic roles |
+| `source/avatar_asset/include/uvw/asset/AppearanceData.hpp` | `dd407d28119065492b3cf7d62eed1869f4348712` | Appearance entries, material overrides, hidden face groups and clothing-fit bindings |
+| `source/avatar_core/include/uvw/avatar/SkeletonDefinition.hpp` | `3ddd6b0c2233eb5fb76976e80600f3020b2a9db4` | Ordered joint hierarchy and local bind transforms |
+| `source/avatar_core/include/uvw/avatar/CanonicalBoneRegistry.hpp` | `71a0f56a587dc4793ce31facf9286cb8d69f1419` | UVW semantic/animation/deformation mapping roles and canonical binding |
+| `source/avatar_core/include/uvw/avatar/CanonicalBoneTable.generated.hpp` | `33121d94283a453ec1045a50468009f5e1a2f49d` | 64-entry UVW canonical table, including 22 Core entries and Extended entries |
+| `source/avatar_import/include/uvw/import/IAvatarImporter.hpp` | `1977ffd5a709f76b6b66ecb7f77c77516a924621` | Importer interface and source-format enum |
+| `source/avatar_import/CMakeLists.txt` | `3fb2435a569cb6c13af1a36458cac16ce7453608` | Compiled importer source list |
+| `source/avatar_import/include/uvw/import/MockAvatarImporters.hpp` | `3a6f44b8894b2b0a81ec57142fd31ae3e814bb78` | Mock VRM, glTF and SL Bento importer declarations |
+| `source/avatar_import/src/MockAvatarImporters.cpp` | `baa5767efbb815dee2b9396ebc0369659e0b7dae` | Mock SL coordinate conversion and fixture construction |
+| `source/avatar_import/include/uvw/import/GlbVrmImporter.hpp` | `a141c482b03ba0d0ab9bc10baeb96ad12bbfb63a` | Real GLB/VRM importer declaration |
+| `source/avatar_import/src/GlbVrmImporter.cpp` | `5f89565e8d3ddc124d14a8c5150a7b098ea5997e` | GLB container/JSON/accessor parsing implementation |
+| `source/avatar_inspector/main.cpp` | `5df5e57f157d975fe4956898d3fbfc013e471085` | Inspector defaults to mock VRM and offers mock VRM/glTF/SL modes |
+
+### 18.2 Current implementation findings
+
+**A. Unified asset foundation exists, but the SL composition model is incomplete.**
+
+`AvatarAsset` already owns one `SkeletonDefinition`, one asset-level `BindPose`, multiple `MeshData` objects, multiple `SkinningData` objects, materials and an `AppearanceData` collection. This is a useful starting point for a multi-part avatar and does not require one monolithic body mesh.
+
+However, the present `SkinningData` stores each vertex influence as a direct global deform-skeleton `JointIndex`. It does not preserve an SL mesh part's source-local joint palette, source joint ordering, per-controller inverse-bind matrices, or an explicit per-part mapping from that local palette to the shared skeleton. The asset-level BindPose is generated from the one SkeletonDefinition. Therefore the current model is not yet sufficient to faithfully preserve all COLLADA skin-controller binding data for independently rigged SL mesh parts.
+
+**B. Mesh/material support is partial.**
+
+`MeshData` supports independent geometry, two UV sets, submeshes and material indices. `MaterialData` supports PBR factors, texture references and `AlphaMode::Mask`. `AppearanceData` supports appearance slots, mesh visibility, material overrides, hidden face groups and clothing-fit references.
+
+These primitives are useful, but the inspected structures do not define SL attachment-point bindings, rigid/rigged attachment ownership, joint-position override candidates, deterministic override conflict resolution, or an explicit ordered SL wearable/texture-layer composition model. A hidden-face group is not by itself proof of full SL alpha-mask texture semantics. The presence of `AlphaMode::Mask` is not proof that SL alpha-mask assets are imported or composed correctly.
+
+**C. No real SL COLLADA importer is registered.**
+
+The current `source/avatar_import/CMakeLists.txt` compiles `GlbVrmImporter.cpp`, `ObjImporter.cpp`, and `MockAvatarImporters.cpp`. There is no SL COLLADA importer source in that target. `IAvatarImporter.hpp` enumerates Mock SL Bento, OBJ, GLB and VRM formats; it does not define a real SL DAE source format. The real GLB/VRM importer is an existing implementation, but it should not be mistaken for SL compatibility.
+
+**D. The SL importer fixture is only a small mock.**
+
+`MockSlBentoImporter` applies a documented basis conversion and constructs a simplified skeleton plus one small triangle mesh, one material and a skinning record whose vertices are weighted to the hips joint. It is useful for exercising the common importer interface and basic coordinate conversion. It does not exercise the actual SL legacy skeleton joint set, Bento extension inventory, multiple independent mesh parts, per-part joint palettes, real bind matrices, attachment points, joint overrides, alpha-mask composition, or a real DAE file.
+
+**E. The current Inspector is not yet an SL acceptance tool.**
+
+The inspected `avatar-inspector` defaults to `vrm` and selects only mock VRM, mock glTF or mock SL importers. It reports skeleton topology, canonical mappings, BindPose identity error and runtime-instance readiness. It does not inspect real SL COLLADA input or report the SL-specific compatibility diagnostics required by revised section 19.5. The presence of a `--mock sl` option is not real SL importer acceptance.
+
+### 18.3 Compatibility tier assessment
+
+| Revised target tier | Current status from inspected source | Reason |
+|---|---|---|
+| Tier 1 — Renderable SL mesh part | **Not demonstrated** | No real DAE importer; no preservation of source-local skin palette and controller IBM data; mock fixture is not representative |
+| Tier 2 — Assembled multi-part Mesh Avatar | **Partial data-model foundation only** | Multiple meshes/materials and appearance entries exist, but no explicit SL attachment composition or complete per-part skin binding |
+| Tier 3 — Bento and appearance behavior | **Not implemented / not demonstrated** | No real Bento joint inventory importer, joint-position override model or deterministic conflict policy |
+| Tier 4 — SL appearance fidelity | **Not demonstrated** | No real SL wearable/texture-layer import and composition acceptance evidence |
+
+No tier should be marked passed on the basis of the current mock importer.
+
+### 18.4 Recommended implementation sequence
+
+Keep the revised technical document's Phase 1 boundary intact. Do not add a real DAE parser to Phase 1 merely to make the Inspector appear more complete.
+
+1. **Specification freeze:** define the verified SL Legacy Skeleton joint inventory, Bento extension IDs, attachment-point identities, coordinate conversion and source provenance. Keep SL joint identity separate from UVW CanonicalBone IDs; semantic mapping may refer to both but must not conflate their identity domains.
+2. **Asset-model extension proposal:** define a per-mesh-part SkinBinding containing the source joint palette/order, source inverse-bind matrices and resolved mapping to the shared SkeletonDefinition. Define attachment bindings and a JointOverrideSet with an explicit deterministic conflict policy. Preserve the existing common AvatarAsset / AvatarInstance / frame-state ownership model.
+3. **Phase 1.5 importer:** add a real SL COLLADA (.dae) importer at the import boundary. It must fail with structured diagnostics for unsupported or ambiguous data rather than silently dropping skin controllers, weights, transforms, materials or overrides.
+4. **Inspector and fixture expansion:** retain small mocks for unit tests, but add multi-part mock fixtures and then licensed/redistributable real SL DAE fixtures. Inspector output must identify the exact SL feature subset exercised and every unsupported feature.
+5. **Tiered acceptance:** test Tier 1 before Tier 2; test Bento and override conflicts before claiming Tier 3; reserve Tier 4 for appearance fidelity and real-content visual acceptance.
+
+### 18.5 Scope treatment of existing non-SL importers
+
+The current main branch contains GLB/VRM and static OBJ importer code. The narrowed product scope means these are not new mandatory compatibility commitments and should receive no further feature expansion unless a concrete product decision reopens that scope. This audit does not delete existing code or change its build status. Retiring, quarantining, or retaining those importers as internal tooling is a separate repository-maintenance decision.
+
+### 18.6 Validation boundary
+
+- Current `main` source files were read back from GitHub and their blob SHAs are listed in §18.1.
+- This section is a source-level inspection only.
+- No local configure/build, CTest, Python tests, GitHub Actions run, real SL DAE import, renderer validation, or visual comparison was performed for this audit update.
+- No Avatar compatibility tier is claimed as passed.
+- No source code, schemas, stable IDs, or runtime behavior were changed by this audit section.
