@@ -302,7 +302,7 @@ This confirms that source names, aliases, per-part palette order and runtime joi
 - Preserve attachment display name, underscore alias, numeric source attachment ID and resolved anchor as separate fields. An attachment alias is not a bone identity.
 - Preserve COLLADA palette ordering exactly. Each `PaletteIndex` maps to one source token and one resolved `AvatarJointId`; runtime `JointIndex` is derived only after the target skeleton profile is selected.
 - Unknown source joint names must produce an importer diagnostic and a rejected/unsupported binding. Do not silently redirect unknown names to `mPelvis`; the Viewer scrub fallback is legacy bad-data recovery, not a safe asset-import contract.
-- Keep collision-volume names distinguishable from deform joints even though the Viewer DAE legal-name map includes them.
+- Keep collision-volume names distinguishable from deform joints even though the Viewer DAE legal-name map includes them. The pinned Viewer accepts these names into its legal-name map; whether a collision-volume entry is used as a skin palette influence must be verified against runtime behavior before UVW claims parity.
 
 Required regression cases:
 - **SLP-023 — Canonical self-alias:** every canonical joint name resolves to itself.
@@ -312,7 +312,7 @@ Required regression cases:
 - **SLP-027 — DAE palette order:** a fixture with deliberately non-skeleton-order JOINT names retains the exact source palette order through canonical resolution.
 - **SLP-028 — Runtime index derivation:** every resolved palette entry maps to the intended runtime joint, and a name/index round-trip returns the same joint.
 - **SLP-029 — Unknown name rejection:** an unknown DAE joint does not become `mPelvis` or another fallback joint.
-- **SLP-030 — Collision-volume distinction:** collision-volume names cannot be accepted as deform-bone IDs unless a separately specified binding role permits them.
+- **SLP-030 — Collision-volume distinction:** preserve collision-volume identity separately from deform-bone identity; test a source palette that names one and record the pinned Viewer behavior before deciding whether UVW accepts it as a deform influence.
 
 #### D. Exact source blob inventory
 
