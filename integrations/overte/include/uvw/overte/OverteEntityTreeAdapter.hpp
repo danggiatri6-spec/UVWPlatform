@@ -4,13 +4,14 @@
 #include <memory>
 #include <string>
 #include <thread>
-#include <unordered_set>
+#include <unordered_map>
 
 #include <uvw/overte/OverteRegionCoordinates.hpp>
 #include <uvw/world/WorldEntityId.hpp>
 #include <uvw/world/WorldTransform.hpp>
 
 class EntityTree;
+class EntityItem;
 
 namespace uvw::overte {
 
@@ -77,7 +78,7 @@ private:
     world::WorldPosition _regionOrigin;
     double _maxRegionDistance{0.0};
     std::thread::id _ownerThread;
-    std::unordered_set<world::WorldEntityId, world::WorldEntityIdHash> _managedIds;
+    std::unordered_map<world::WorldEntityId, std::weak_ptr<EntityItem>, world::WorldEntityIdHash> _managedEntities;
 };
 
 } // namespace uvw::overte
