@@ -145,10 +145,13 @@ Rules:
 
 1. Legacy and Bento joint IDs must be defined from a verified joint inventory and frozen mapping table. This specification does not invent or assign the actual numeric IDs.
 2. The complete verified joint inventory is a separate prerequisite for implementation.
-3. Optional Bento joints may be absent. Missing optional joints produce capability diagnostics, not automatic whole-avatar rejection.
+3. Optional Bento joints may be absent. Missing optional joints produce capability diagnostics, not automatic whole-avatar rejection. This rule applies to the selected AvatarSkeleton profile and to per-part palettes separately; a Mesh Part's partial palette must never be used to infer or truncate the shared AvatarSkeleton.
 4. Missing required base joints, duplicate stable IDs, invalid parent references, cycles, or parent-after-child ordering are validation errors.
 5. Multiple source aliases may map to one AvatarJointId only when the mapping table explicitly permits it and reports ambiguity resolution.
 6. The SkeletonDefinition dense JointIndex is generated after stable IDs and hierarchy are validated.
+7. Legacy and Bento hierarchy profiles must be versioned explicitly. The 2013 legacy snapshot and current Viewer XML have the same 26 base-joint names and identical `pos`, `pivot`, `rot` and `scale` fields for those joints, but the parent of `mTorso` changes from `mPelvis` to `mSpine2`, and the parent of `mChest` changes from `mTorso` to `mSpine4` after insertion of the four spine extension joints. When normalizing a Bento hierarchy to a Legacy profile, omitted intermediate-joint transforms must be composed into the retained descendant's local bind transform so that absolute bind transforms remain unchanged. Never implement this conversion by deleting joints while leaving child-local transforms untouched.
+8. A partial SkinBinding palette is not a partial AvatarSkeleton. The former is expected per SL rigged part; the latter must follow a named, validated skeleton profile.
+9. The SkeletonDefinition dense JointIndex is generated after stable IDs and hierarchy are validated.
 7. A SkeletonDefinition's array order is an implementation detail; serialized assets refer to AvatarJointId.
 
 ### 5.2 MeshPartAsset
@@ -387,6 +390,7 @@ Validation runs in layers and returns structured diagnostics with stable codes, 
 - Optional Bento joints may be absent and are reflected in capabilities.
 - Source aliases are unambiguous or resolved by an explicit rule.
 - Bind transforms are finite and normalized.
+- Legacy-to-Bento and Bento-to-Legacy profile conversion preserves the absolute bind transforms of all retained base joints, including the inserted-spine chain collapse for `mTorso` and `mChest`.
 
 ### 6.2 Mesh Part and SkinBinding validation
 
@@ -499,6 +503,7 @@ Build a licensed or redistributable fixture set with provenance and expected res
 
 ### Required assertions
 
+- Legacy and Bento skeleton profiles preserve equivalent absolute bind transforms for the 26 base joints; specifically verify `mTorso` and `mChest` when the four inserted spine joints are collapsed or expanded.
 - Shared pose deforms all rigged Mesh Parts consistently.
 - Each part's PaletteIndex resolves to the intended shared AvatarJointId.
 - Bind-pose output matches fixture reference vertices within a documented tolerance.
