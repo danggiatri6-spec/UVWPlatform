@@ -641,6 +641,88 @@ Required regression cases:
 - **SLP-065 — Omitted extension influence:** a Mesh Part that weights `mSpine1`, `mSpine2`, `mSpine3` or `mSpine4` is not silently accepted as Legacy-only.
 - **SLP-066 — Animated extension incompatibility:** non-identity animated extension transforms are reported as unsupported unless a separately validated retargeting path is selected.
 
+
+### 5.13 Audit of current UVW AvatarAsset / SkinningData implementation against the SL part model
+
+This section records a source-level gap audit of the current `main` branch. It does not modify or redefine the existing C++ types.
+
+Pinned UVW source files and blob identities reviewed:
+- `source/avatar_asset/include/uvw/asset/SkinningData.hpp` — `b12b73238ccc1bda2ab0136dcd09ca2143f3c46d`
+- `source/avatar_asset/src/SkinningData.cpp` — `3ce9147624d0e4cb4fed276c34c8550c6982eb49`
+- `source/avatar_asset/include/uvw/asset/MeshData.hpp` — `1b427239c0afb886b1c6c60a5b870f78dd1fd2ac`
+- `source/avatar_asset/include/uvw/asset/AvatarAsset.hpp` — `5710a849663b08929f086c01a81532e945c34df7`
+- `source/avatar_asset/src/AvatarAssetValidator.cpp` — `906deed92a9f7441acdcd98e330c88caaa58dc92`
+- `source/avatar_core/include/uvw/avatar/SkeletonDefinition.hpp` — `3ddd6b0c2233eb5fb76976e80600f3020b2a9db4`
+- `source/avatar_core/include/uvw/avatar/BindPose.hpp` — `c652b6e9ddd13aca7936a93991e143de41ec65ad`
+- `source/avatar_core/src/CanonicalBoneRegistry.cpp` — `b5f04adae277e00f816338f70cb568a97ba59779`
+- `source/avatar_core/schema/avatar_asset.schema.json` — `53db0a6f504de7a78daaa53e47b5f01ccd268693`
+- `source/avatar_import/include/uvw/import/AvatarAssetBuilder.hpp` — `e3216d233f259a0194c5d3e34464ba0260125ff0`
+- `source/avatar_import/src/AvatarAssetBuilder.cpp` — `4d003cb758d24b09e29b3627629efde131d14fac`
+
+#### Observed current behavior
+
+1. **SkinningData has per-mesh association, but no source-local joint palette.**
+   - It stores `meshIndex`, CSR `vertexInfluenceOffsets` and `SkinInfluence{JointIndex, weight}`.
+   - `JointIndex` is interpreted against the one AvatarAsset-level `deformSkeleton`.
+   - There is no per-SkinningData `joint_names`/source-joint list, `PaletteIndex -> AvatarJointId` table, source alias provenance, or palette-local inverse-bind matrix array.
+   - Therefore the current influence index is a global deform-skeleton index, not the SL source-local palette index used by a Mesh Part.
+
+2. **BindPose is asset-global and derived from the shared SkeletonDefinition.**
+   - `AvatarAsset` owns one `deformSkeleton` and one `BindPose`.
+   - `BindPose::buildFromSkeleton()` derives model and inverse-bind matrices from the shared skeleton's local bind transforms.
+   - This cannot preserve two SL Mesh Parts that share the same avatar skeleton but carry different source inverse-bind arrays, bind-shape matrices, alternate inverse-bind arrays or pelvis offsets.
+   - Replacing source matrices with this derived global BindPose would lose source data and can change deformation semantics.
+
+3. **CanonicalRig is currently a mandatory validation dependency for skinned external assets.**
+   - `AvatarAssetValidator::validate()` skips skeleton/BindPose/CanonicalRig validation only for an external static asset with an empty skeleton and no skinning.
+   - Any skinned asset enters the shared-skeleton validation block and calls `CanonicalRigBinding::validate()`.
+   - `CanonicalRigBinding::validate()` requires every table entry marked `Core && required`; the current canonical registry is therefore not merely optional metadata in this validation path.
+   - The JSON schema also lists `canonicalRig` as a required root field.
+   - This conflicts with the SL target boundary if a valid SL Legacy/Bento skeleton profile is intended to be a first-class deformation skeleton without being forced to satisfy UVW's unrelated generic Canonical Rig required-bone set. The issue is a validation/schema coupling, not evidence that SL joints cannot be mapped to semantic capabilities.
+
+4. **Current generic influence representation is intentionally richer than SL's encoded mesh block.**
+   - UVW CSR stores a variable number of influences per vertex and global `JointIndex`; this is a useful internal representation and should not be reduced to four influences globally.
+   - SL Mesh Asset encoded data has its own local-palette and per-vertex encoding constraints. Those constraints belong in an SL-target compatibility validator/encoder, not as a global limit on the generic asset type.
+   - The current validator checks influence weights and global JointIndex range, but it cannot validate a source-local palette index range because no such palette exists in this type.
+
+5. **MeshData is geometry-only.**
+   - It owns vertex attributes, indices, submesh/material ranges and bounds.
+   - The SL part identity, independent SkinBinding, source palette, attachment binding and part-level bind metadata are not represented in MeshData itself. They should remain separate linked records rather than overloading geometry payload.
+
+6. **AvatarAssetBuilder currently builds one shared skeleton and its derived BindPose.**
+   - It adds joints and canonical bindings, then builds the global BindPose from the SkeletonDefinition.
+   - It has no API for a source-native SL skeleton profile, part-local palettes or preserved source bind-matrix payloads.
+   - This is a builder gap; it is not a reason to add a special SL runtime branch.
+
+#### Required architectural direction (proposal; not approved for implementation)
+
+Keep the existing types as useful lower-level primitives, but add a source-preserving layer around them:
+
+- **AvatarSkeletonProfile**: identifies the selected SL Legacy/Bento source profile, stable AvatarJointId registry, parent graph, local bind transforms, aliases and profile provenance. Runtime JointIndex remains a derived dense index.
+- **MeshPartAsset**: stable part identity and references to geometry/material slots, plus optional AttachmentBinding and per-part visibility/alpha metadata. Existing MeshData remains the geometry payload.
+- **SkinBinding**: one record per rigged Mesh Part. It owns source-local palette entries in exact source order, each resolved to AvatarJointId; original source joint name/alias; source inverse-bind matrix; optional alternate inverse-bind matrix; and an explicit matrix-convention/source-provenance marker. It also owns or references the part's influence data, whose indices are PaletteIndex values rather than global JointIndex.
+- **BindShapeData**: preserve the source bind-shape matrix and any separately identified model-normalization transform. A composed normalized bind-shape may be cached as derived data, never substituted for the original source matrices.
+- **SL-specific metadata**: preserve pelvis offset and lock-scale-if-joint-position behavior as explicitly versioned skin-binding semantics. Do not silently fold these into the global SkeletonDefinition or discard them.
+- **Derived runtime binding**: build `PaletteIndex -> AvatarJointId -> JointIndex` at asset validation/runtime preparation. This table is derived and rebuildable; it is not serialized as the stable identity.
+- **CanonicalRigBinding**: keep it as an optional semantic/retargeting layer, not the source of SL deformation-joint identity. Validation must be policy/profile-aware so an SL skeleton is validated against its SL profile rather than forced to contain every unrelated Canonical Core bone.
+- **Validation layers**: generic UVW CSR validation; SL source-palette/bind-data validation; optional SL encoded-format constraints (four influences and local joint-index range); profile completeness; and renderer/runtime capability checks must remain distinct.
+
+Do not implement these proposals by adding fields directly to the current types without a separate design review. In particular, do not reinterpret existing `SkinInfluence::jointIndex` as PaletteIndex in place: that would silently change the current API contract and invalidate its existing validator assumptions.
+
+#### New regression and design-review requirements
+
+- **SLP-067 — Part-local palette identity:** two Mesh Parts with different source joint orders resolve to the same shared AvatarSkeleton pose while retaining independent PaletteIndex mappings.
+- **SLP-068 — Per-part inverse-bind independence:** two parts referencing the same AvatarJointId may retain different source inverse-bind matrices without overwriting each other.
+- **SLP-069 — Bind-shape independence:** each part retains its own bind-shape matrix and normalized derived matrix.
+- **SLP-070 — Alternate-bind independence:** optional alternate-bind entries remain aligned to their own part palette and are not mixed with the base inverse-bind list.
+- **SLP-071 — Source-palette permutation:** permuting a source palette while remapping vertex PaletteIndex values preserves deformation.
+- **SLP-072 — SL skeleton without generic Canonical Core:** an SL profile-valid skinned AvatarAsset is not rejected solely because unrelated Canonical Core semantic bindings are absent; the selected validation policy remains explicit.
+- **SLP-073 — Generic influence vs SL encoded limits:** generic CSR may retain more than four influences, while SL-target encoding validation rejects or explicitly reduces unsupported per-vertex influence counts according to a separately approved policy.
+- **SLP-074 — Pelvis offset preservation:** source pelvis offset survives import/serialization/round-trip without being conflated with skeleton root translation.
+- **SLP-075 — Builder source preservation:** the builder can construct a shared skeleton and multiple distinct part-local SkinBindings without replacing source bind data with only the global derived BindPose.
+
+**Evidence boundary:** this is a source-level type/validator audit of the pinned UVW `main` snapshot. No C++ code, schema, runtime, importer or tests were modified. The proposed types and requirements are architecture proposals only.
+
 ## 6. Attachment-point mapping
 
 The source inventory already records Viewer-resolved Bento attachment points 41–55 from pinned `avatar_lad.xml`. This design adopts that table as the source mapping candidate:
