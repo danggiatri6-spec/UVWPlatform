@@ -534,7 +534,7 @@ The following items remain open and must be approved/frozen before implementatio
 2. **Stable ID allocation:** numeric/string representation, reserved ranges, migration rules and no-reuse policy.
 3. **Bind-matrix convention:** exact source-to-UVW equations, bind-shape handling, mesh-space convention and reference fixture proving correctness.
 4. **SL joint override parity:** verified source precedence and behavior. Until verified, the deterministic UVW preview policy in §5.4 must not be marketed as Viewer-equivalent.
-5. **Attachment-point inventory:** exact supported rigid attachment names/IDs and mapping to AvatarJointId.
+5. **Attachment-point inventory:** exact supported rigid attachment names/IDs and mapping to AttachmentPointId, distinct from AvatarJointId.
 6. **Appearance subset:** exact supported alpha mask channels, texture channels, layer operations, material semantics and unsupported-feature behavior.
 7. **Mesh Part splitting rule:** how to handle one source geometry with multiple controllers or incompatible skin bindings.
 8. **Fixture licensing:** redistributable test asset list and provenance.
@@ -545,4 +545,4 @@ The following items remain open and must be approved/frozen before implementatio
 
 This document does not authorize implementation of the real SL DAE importer before the existing Phase 1 acceptance gate is approved. It does not authorize renumbering current BoneID/JointId values, changing the existing canonical bone table, adding new runtime dependencies, or claiming SL compatibility tiers as passed.
 
-The immediate next engineering task after architecture approval is a small schema/validator design review against the current `AvatarAsset`, `SkeletonDefinition`, `SkinningData`, `AppearanceData`, and `AvatarInstance` types. Implementation should then proceed in the phase order approved by the master technical specification.
+The immediate next engineering task after architecture approval is to freeze the verified SL Legacy/Bento joint and attachment-point inventory, then conduct a small schema/validator design review against the current `AvatarAsset`, `SkeletonDefinition`, `SkinningData`, `AppearanceData`, and `AvatarInstance` types. Implementation should then proceed in the phase order approved by the master technical specification.
