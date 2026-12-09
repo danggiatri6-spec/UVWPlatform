@@ -3,7 +3,9 @@
 
 #include <cmath>
 #include <memory>
-#include <string>\n#include <span>\n#include <vector>
+#include <string>
+#include <span>
+#include <vector>
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
