@@ -377,3 +377,59 @@ At the pinned Overte source baseline, the repository-root `LICENSE` states that 
 A targeted path check did not find an `interface/resources/avatar/animations/README.md` or `interface/resources/avatar/README.md` at this commit. This is not proof that no separate attribution or upstream content terms exist elsewhere; it only means those two obvious per-directory documentation paths did not provide an asset-specific grant in this check.
 
 **Decision:** retain Overte's FBX files as read-only audit fixtures and behavior references. Before copying any file into UVW, trace its provenance and applicable license/third-party terms, preserve notices, and record the permission basis for redistribution. If the rights cannot be established, use the files only within the permitted Overte-host workflow and create or license a separate UVW motion set.
+
+
+## 13. Overte FBX loading and cross-skeleton retargeting pipeline
+
+Audit baseline: `overte-org/overte@c06508dfa2adb1db9e52350247e1a1177df3d0fe`.
+
+### 13.1 Actual FBX loading path
+
+The inspected host path is:
+
+1. `AnimationCache` obtains and caches an `Animation` resource through the Qt `ResourceCache` / `QUrl` framework.
+2. When the download completes, `Animation::downloadFinished` starts an `AnimationReader` on `QThreadPool`.
+3. `AnimationReader::run` calls `FBXSerializer().read(_data, QVariantHash(), _url.path())` for `.fbx` resources.
+4. The parser returns an `HFMModel`; the resource exposes its joint names and `HFMAnimationFrame` data.
+5. `AnimClip` waits for the resource to load, then converts and retargets the source animation onto the active avatar skeleton. Once baked, it releases the original animation resource pointer.
+
+This is a mature host pipeline, but it is not a standalone FBX library boundary: the implementation depends on Qt resource/network classes, `DependencyManager`, `QThreadPool`, HFM types and Overte's `FBXSerializer`. UVW should not link these into `avatar_runtime`.
+
+### 13.2 Retarget algorithm worth extracting conceptually
+
+The function `copyAndRetargetFromNetworkAnim` in `libraries/animation/src/AnimClip.cpp` contains a concrete retargeting algorithm:
+
+- Build a name-based source/target joint index map.
+- For every source frame, combine each joint's pre-rotation, sampled rotation and post-rotation.
+- Convert source relative rotations to absolute rotations.
+- For joints present in both rigs, copy the source absolute rotation to the target joint.
+- For target joints missing from the animation, preserve the target default relative rotation composed with the already-evaluated parent absolute rotation.
+- Convert the completed target absolute rotations back to target-relative rotations.
+- Preserve each target joint's default scale.
+- Retarget translation as `targetDefaultTranslation + boneLengthScale * (sourceFrameTranslation - sourceFirstFrameTranslation)`.
+- Derive `boneLengthScale` from avatar/source Hips height, geometry/model unit scale and Hips-parent scale, with epsilon guards.
+
+This is materially better than nearest-vertex or nearest-joint matching. It provides a useful baseline for semantic joint-name mapping, preserving target defaults, and scaling translation deltas between different avatar sizes. It is still a simple name-based correspondence plus global translation scale: it does not by itself solve differing limb proportions, different joint hierarchies, twist distribution, retarget pose mismatch, or foot/hand contact constraints.
+
+### 13.3 Sampling, mirroring and additive behavior
+
+Additional behavior in `AnimClip`:
+
+- The header documents start/end positions as frames at 1/30 second.
+- It evaluates between neighboring baked poses using fractional frame interpolation.
+- It can lazily build mirrored pose frames through the target skeleton's mirror operation.
+- It supports additive animation relative to a base animation, with separate relative-delta and absolute-delta baking paths.
+- A source comment explicitly leaves mirrored relative animations as a TODO.
+
+The current UVW clip sampler is different: it stores time in seconds and samples explicit vector/quaternion key arrays. The two representations can interoperate after conversion, but they are not equivalent. A conversion policy must choose between preserving supported source interpolation metadata or baking source curves to a documented sample rate and error tolerance. Do not assume Overte's 30-fps graph frame convention is the source FBX's native frame rate.
+
+### 13.4 UVW reuse decision
+
+1. Reuse the **algorithmic lessons**, not the Qt/HFM classes: explicit joint map, source/target reference-pose handling, missing-joint default preservation, rotation-space conversion, translation-delta scaling and golden-pose comparison.
+2. Implement any future retargeter as a pure UVW module over canonical rig bindings, skeleton definitions, reference poses and pose buffers. It must return diagnostics for unmapped or ambiguous joints.
+3. Do not copy Overte's exact Hips-height formula without tests. First compare it against limb-length-aware alternatives on short/tall, broad/narrow and proportionally different rigs.
+4. Preserve target default scale unless a deliberate scale-retarget policy is specified; test non-uniform and negative scale separately.
+5. Add regression fixtures for same-rig playback, missing optional joints, extra source joints, different proportions, root translation, mirrored left/right limbs, additive deltas and foot/hand end-effector error.
+6. Keep this work outside Avatar Phase 1. It becomes eligible only after the project's Phase 1 gate and after the FBX importer/licensing boundary is decided.
+
+No Overte source code was copied into UVW by this audit. This section documents behavior from a static review of the pinned host implementation; no retargeter was implemented or tested here.
