@@ -235,3 +235,11 @@ TEST_CASE("HumanoidMapping detects missing required bones and duplicate assignme
     REQUIRE_FALSE(mapping.validate(skel, &errors));
     REQUIRE_FALSE(errors.empty());
 }
+
+TEST_CASE("SkeletonDefinition::findJoint supports non-owning string_view lookup", "[skeleton][lookup]") {
+    const SkeletonDefinition skel = buildCanonicalTestSkeleton();
+
+    const std::string_view existingName{"LeftHand"};
+    REQUIRE(skel.findJoint(existingName) == skel.findJoint("LeftHand"));
+    REQUIRE(skel.findJoint(std::string_view{"MissingJoint"}) == kInvalidJointIndex);
+}
