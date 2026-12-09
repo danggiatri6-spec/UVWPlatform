@@ -61,7 +61,7 @@ bool OverteEntityTreeAdapter::tryGetManagedEntityCount(
     if (!isOnOwnerThread()) {
         return false;
     }
-    countOut = _managedIds.size();
+    countOut = _managedEntities.size();
     return true;
 }
 
@@ -152,11 +152,18 @@ bool OverteEntityTreeAdapter::upsert(
 
     const EntityItemID entityId = toEntityItemId(descriptor.id);
     const auto existing = _tree->findEntityByEntityItemID(entityId);
-    const bool managed = _managedIds.contains(descriptor.id);
+    const auto managed = _managedEntities.find(descriptor.id);
 
-    if (existing && !managed) {
+    if (existing && managed == _managedEntities.end()) {
         setError(errorOut, "EntityTree UUID collision: refusing to overwrite an entity not created by this adapter.");
         return false;
+    }
+    if (existing) {
+        const auto tracked = managed->second.lock();
+        if (!tracked || tracked.get() != existing.get()) {
+            setError(errorOut, "EntityTree UUID was reused by a different item; refusing to overwrite it.");
+            return false;
+        }
     }
     if (existing && existing->getType() != static_cast<EntityTypes::EntityType>(descriptor.entityType)) {
         setError(errorOut, "Managed EntityTree entity type cannot be changed by upsert.");
@@ -178,7 +185,7 @@ bool OverteEntityTreeAdapter::upsert(
             setError(errorOut, "Overte EntityTree rejected entity creation.");
             return false;
         }
-        _managedIds.insert(descriptor.id);
+        _managedEntities.insert_or_assign(descriptor.id, created);
         return true;
     }
 
@@ -204,24 +211,43 @@ bool OverteEntityTreeAdapter::remove(
         setError(errorOut, "WorldEntityId must not be null.");
         return false;
     }
-    if (!_managedIds.contains(id)) {
-        const auto foreign = _tree->findEntityByEntityItemID(toEntityItemId(id));
-        if (foreign) {
+    const auto managed = _managedEntities.find(id);
+    const EntityItemID entityId = toEntityItemId(id);
+    const auto existing = _tree->findEntityByEntityItemID(entityId);
+
+    if (managed == _managedEntities.end()) {
+        if (existing) {
             setError(errorOut, "Refusing to delete an EntityTree item not owned by this adapter.");
             return false;
         }
         return true;
     }
 
-    const EntityItemID entityId = toEntityItemId(id);
-    if (_tree->findEntityByEntityItemID(entityId)) {
-        _tree->deleteEntity(entityId, false, true);
-        if (_tree->findEntityByEntityItemID(entityId)) {
-            setError(errorOut, "Overte EntityTree did not remove the managed entity.");
-            return false;
-        }
+    if (!existing) {
+        _managedEntities.erase(managed);
+        return true;
     }
-    _managedIds.erase(id);
+
+    const auto tracked = managed->second.lock();
+    if (!tracked || tracked.get() != existing.get()) {
+        setError(errorOut, "EntityTree UUID was reused by a different item; refusing to delete it.");
+        return false;
+    }
+
+    // EntityTree::deleteEntity recursively collects descendants. This adapter
+    // does not own parent/child projections, so never delete a managed root
+    // while another subsystem has attached children beneath it.
+    if (!existing->getChildren().empty()) {
+        setError(errorOut, "Refusing to delete a managed entity that has child entities.");
+        return false;
+    }
+
+    _tree->deleteEntity(entityId, false, true);
+    if (_tree->findEntityByEntityItemID(entityId)) {
+        setError(errorOut, "Overte EntityTree did not remove the managed entity.");
+        return false;
+    }
+    _managedEntities.erase(id);
     return true;
 }
 
