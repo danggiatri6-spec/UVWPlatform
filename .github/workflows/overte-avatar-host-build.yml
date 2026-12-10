@@ -47,8 +47,6 @@ jobs:
           set -euo pipefail
           test -n "${CONAN_PROFILE:-}"
           test -n "${CONAN_HOME:-}"
-          echo "CONAN_CACHE_ROOT=$CONAN_HOME" >> "$GITHUB_ENV"
-          echo "CONAN_PROFILE_KEY=$CONAN_PROFILE" >> "$GITHUB_ENV"
           conan --version
           cmake --version
 
@@ -74,13 +72,22 @@ jobs:
       - name: Restore pinned Overte Conan cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            ${{ env.CONAN_CACHE_ROOT }}/p
-            ${{ env.CONAN_CACHE_ROOT }}/d
-            ${{ env.CONAN_CACHE_ROOT }}/s
-          key: overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE_KEY }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+          path: ${{ github.workspace }}/.conan-cache
+          key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
           restore-keys: |
-            overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE_KEY }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-
+            overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-
+
+      - name: Restore Conan packages into the build image cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$CONAN_HOME"
+          for part in p d s; do
+            if [ -d "$GITHUB_WORKSPACE/.conan-cache/$part" ]; then
+              mkdir -p "$CONAN_HOME/$part"
+              cp -a "$GITHUB_WORKSPACE/.conan-cache/$part/." "$CONAN_HOME/$part/"
+            fi
+          done
 
       - name: Configure Conan remotes and install Overte dependencies
         working-directory: overte
@@ -100,15 +107,24 @@ jobs:
 
       # Save immediately after dependency installation so later CMake/compiler
       # failures do not discard a successfully populated dependency cache.
+      - name: Stage pinned Overte Conan cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.conan-cache"
+          for part in p d s; do
+            if [ -d "$CONAN_HOME/$part" ]; then
+              mkdir -p "$GITHUB_WORKSPACE/.conan-cache/$part"
+              cp -a "$CONAN_HOME/$part/." "$GITHUB_WORKSPACE/.conan-cache/$part/"
+            fi
+          done
+
       - name: Save pinned Overte Conan cache
         if: success()
         uses: actions/cache/save@v4
         with:
-          path: |
-            ${{ env.CONAN_CACHE_ROOT }}/p
-            ${{ env.CONAN_CACHE_ROOT }}/d
-            ${{ env.CONAN_CACHE_ROOT }}/s
-          key: overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE_KEY }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+          path: ${{ github.workspace }}/.conan-cache
+          key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
 
       # Work around the pinned Overte system-OpenSSL recipe's intermittent
       # CMakeDeps metadata issue (tracked upstream in overte-conan-recipes#1).
