@@ -345,16 +345,14 @@ bool OvertePoseBridge::resetToBindPose(
         return false;
     }
 
+    // Overte Rig::clearJointState() removes the override and restores the
+    // AnimSkeleton default relative pose. Writing the bind transform through
+    // setJointState() would leave an active override that masks later animation.
     for (const auto& entry : _mapping.entries) {
         if (entry.targetIndex < 0) {
             continue;
         }
-        sink.setJointState(
-            entry.targetIndex,
-            true,
-            entry.bindRotation,
-            entry.bindTranslation,
-            priority);
+        sink.clearJointState(entry.targetIndex);
     }
 
     _hasActivePose = false;

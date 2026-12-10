@@ -1,0 +1,171 @@
+name: Overte Avatar Host Build
+
+on:
+  pull_request:
+    branches:
+      - feature/platform-world-runtime-core
+    paths:
+      - "integrations/overte/**"
+      - "source/avatar_asset/**"
+      - "source/avatar_core/**"
+      - "source/avatar_runtime/**"
+      - "source/CMakeLists.txt"
+      - ".github/workflows/overte-avatar-host-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  avatar-host-build:
+    name: Compile UVW Avatar adapter against pinned Overte
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: docker.io/overte/overte-full-build:2026-11-29-ubuntu-22.04-amd64
+    steps:
+      - name: Check out UVW
+        uses: actions/checkout@v4
+        with:
+          path: uvw
+
+      - name: Check out pinned Overte source
+        uses: actions/checkout@v4
+        with:
+          repository: overte-org/overte
+          ref: 3b8f0feff1ef95a14d8d18030dee7601826138ba
+          path: overte
+          submodules: false
+
+      - name: Verify build image environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CONAN_PROFILE:-}"
+          test -n "${CONAN_HOME:-}"
+          conan --version
+          cmake --version
+
+      - name: Apply the exact pinned UVW host patches
+        working-directory: overte
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "3b8f0feff1ef95a14d8d18030dee7601826138ba"
+          git apply --check ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
+          git apply --check ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply --check ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
+          git apply ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
+          git apply ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          # The host build explicitly disables Sentry in CMake; omit its unused
+          # Conan dependency too, avoiding an unnecessary Sentry build dependency.
+          git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
+          git diff --check
+
+      # Reuse Conan package binaries and recipe/source metadata across CI runs.
+      # The key is tied to the pinned host, toolchain profile, dependency inputs,
+      # and the exact UVW host patches.
+      - name: Restore pinned Overte Conan cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ github.workspace }}/.conan-cache
+          key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+          restore-keys: |
+            overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-
+
+      - name: Restore Conan packages into the build image cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$CONAN_HOME"
+          for part in p d; do
+            if [ -d "$GITHUB_WORKSPACE/.conan-cache/$part" ]; then
+              mkdir -p "$CONAN_HOME/$part"
+              cp -a "$GITHUB_WORKSPACE/.conan-cache/$part/." "$CONAN_HOME/$part/"
+            fi
+          done
+
+      - name: Configure Conan remotes and install Overte dependencies
+        working-directory: overte
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          set -euo pipefail
+          conan remote update overte --url https://us-east-artifactory.overte.org/artifactory/api/conan/overte
+          conan remote update conancenter --url https://us-east-artifactory.overte.org/artifactory/api/conan/conan-center
+          conan install . \
+            -s compiler.cppstd=gnu20 \
+            -s build_type=Release \
+            -o 'Overte/*:qt_source=system' \
+            -b missing \
+            -pr="$CONAN_PROFILE" \
+            -of build
+
+      # Save immediately after dependency installation so later CMake/compiler
+      # failures do not discard a successfully populated dependency cache.
+      - name: Stage pinned Overte Conan cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.conan-cache"
+          for part in p d; do
+            if [ -d "$CONAN_HOME/$part" ]; then
+              mkdir -p "$GITHUB_WORKSPACE/.conan-cache/$part"
+              cp -a "$CONAN_HOME/$part/." "$GITHUB_WORKSPACE/.conan-cache/$part/"
+            fi
+          done
+
+      - name: Save pinned Overte Conan cache
+        if: success()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ github.workspace }}/.conan-cache
+          key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+
+      # Work around the pinned Overte system-OpenSSL recipe's intermittent
+      # CMakeDeps metadata issue (tracked upstream in overte-conan-recipes#1).
+      # The second install reuses the Conan cache; it should not rebuild dependencies.
+      - name: Refresh Conan-generated system OpenSSL metadata
+        working-directory: overte
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          conan install . \
+            -s compiler.cppstd=gnu20 \
+            -s build_type=Release \
+            -o 'Overte/*:qt_source=system' \
+            -b missing \
+            -pr="$CONAN_PROFILE" \
+            -of build
+
+      - name: Configure Overte with the UVW Avatar adapter
+        working-directory: overte
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --preset conan-release \
+            -DOVERTE_RENDERING_BACKEND=OpenGL \
+            -DOVERTE_BUILD_CLIENT=ON \
+            -DOVERTE_BUILD_SERVER=OFF \
+            -DOVERTE_BUILD_TOOLS=OFF \
+            -DOVERTE_BUILD_INSTALLER=OFF \
+            -DOVERTE_BUILD_TESTS=OFF \
+            -DOVERTE_DOWNLOAD_SERVERLESS_CONTENT=OFF \
+            -DOVERTE_USE_SENTRY=OFF \
+            -DUVW_SOURCE_ROOT="$GITHUB_WORKSPACE/uvw"
+
+      - name: Build the real Overte Avatar host target
+        working-directory: overte
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build --preset conan-release --target uvw_overte_avatar_adapter --parallel 4

@@ -109,8 +109,12 @@ bool AvatarModelInstance::addToScene(
         setError(errorOut, "Avatar Model is already attached to a different Scene.");
         return false;
     }
-    if (!_model->isLoaded() || !_model->isRenderable()) {
-        setError(errorOut, "Avatar Model Geometry is not loaded or renderable.");
+    // Do not require isRenderable() before the first add. In the pinned
+    // Overte Model implementation, mesh state is initialized by updateGeometry(),
+    // which Model::addToScene() invokes itself. Requiring isRenderable() here
+    // would reject a fresh model before that initialization can happen.
+    if (!_model->isLoaded()) {
+        setError(errorOut, "Avatar Model Geometry is not loaded.");
         return false;
     }
 

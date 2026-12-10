@@ -1,0 +1,22 @@
+diff --git a/conanfile.py b/conanfile.py
+--- a/conanfile.py
++++ b/conanfile.py
+@@ -76,6 +76,5 @@
+         self.requires("scribe/2019.02@overte/stable")
+         self.requires("sdl/2.32.10")
+-        self.requires("sentry-native/0.14.2") # Crash reporting
+         self.requires("spirv-cross/1.4.350.0")
+         self.requires("spirv-tools/1.4.350.0")
+         self.requires("steamworks/158a@overte/prebuild")
+diff --git a/cmake/macros/SetupHifiLibrary.cmake b/cmake/macros/SetupHifiLibrary.cmake
+--- a/cmake/macros/SetupHifiLibrary.cmake
++++ b/cmake/macros/SetupHifiLibrary.cmake
+@@ -16,5 +16,8 @@
+   # grab the implementation and header files
+   file(GLOB_RECURSE LIB_SRCS "src/*.h" "src/*.cpp" "src/*.c" "src/*.qrc")
++  if (TARGET_NAME STREQUAL "networking" AND NOT OVERTE_USE_SENTRY)
++    list(FILTER LIB_SRCS EXCLUDE REGEX "CrashHandlerSentry\\.cpp$")
++  endif()
+   list(APPEND ${TARGET_NAME}_SRCS ${LIB_SRCS})
+ 
+   # add compiler flags to AVX source files

@@ -12,6 +12,10 @@ This directory contains the versioned Overte host-side integration overlay and t
 
 The patches are deliberately pinned to one exact upstream commit. Do not apply them to a moving branch or another commit.
 
+## Automated patch applicability check
+
+The GitHub Actions workflow `.github/workflows/overte-host-patch-validation.yml` checks out the exact pinned Overte commit (`3b8f0feff1ef95a14d8d18030dee7601826138ba`), preflights both patches with `git apply --check`, applies them, runs `git diff --check`, and verifies the complete expected changed-file set. This proves patch applicability only; it does not compile the Qt-backed host targets or execute a live EntityTree/Scene test.
+
 ## Apply on Windows
 
 From PowerShell, run the script with the actual local Overte source path:
@@ -55,7 +59,7 @@ The pinned host overlay also adds `uvw::overte_entity_tree_adapter` after Overte
 
 The adapter accepts a UVW `WorldEntityId`, `WorldTransform`, Overte entity type, and base dimensions. It rejects any entity bounds that would be clamped beyond Overte's finite `HALF_TREE_SCALE` extent. It converts the large-world position relative to the adapter's immutable Region Origin, applies transform scale to dimensions, converts the identity through RFC 4122 UUID bytes, and uses Overte's native `EntityTree::addEntity`, `updateEntity`, `findEntityByEntityItemID`, and `deleteEntity` lifecycle.
 
-Ownership is deliberately conservative: an adapter instance tracks only IDs it successfully created. It refuses to overwrite or delete an existing EntityTree item that it did not create. An entity type cannot be changed by an upsert. The adapter is intended for the authoritative Region process and must be created and used on the owning Region/EntityTree thread. Overte still enforces its NodeList edit/rez permissions; this adapter does not bypass them and does not itself implement UVW game authority. The first implementation does not add cross-thread dispatch or durable ownership recovery.
+Ownership is deliberately conservative: an adapter instance tracks weak references to the exact EntityItem objects it successfully created, not only their UUIDs. It refuses to overwrite or delete an existing EntityTree item that it did not create, including a foreign item that later reuses a formerly managed UUID. Because Overte's delete path can recursively collect descendants, removal is refused while any child is attached beneath a managed item. An entity type cannot be changed by an upsert. The adapter captures its owner thread at construction and rejects upsert, remove, and managed-count reads from any other thread. It is intended to be constructed and used on the authoritative Region/EntityTree thread. Overte still enforces its NodeList edit/rez permissions; this adapter does not bypass them and does not itself implement UVW game authority. The first implementation does not add cross-thread dispatch or durable ownership recovery.
 
 Host build target (after applying the pinned patches and configuring with `UVW_SOURCE_ROOT`):
 
@@ -64,6 +68,29 @@ cmake --build "<existing-overte-build-dir>" --config Release --target uvw_overte
 ```
 
 This target is compiled against the real Qt-backed Overte `entities` library, not the standalone UVW CI. The standalone Ubuntu/Windows workspace tests cover the Qt-free coordinate and UUID primitives; a successful host build and a live EntityTree create/update/delete test are still required before calling this end-to-end integration verified.
+
+### Snapshot-to-EntityTree projection planning
+
+The Qt-free planner is implemented in:
+
+- `include/uvw/overte/OverteEntityTreeProjectionPlanner.hpp`
+- `src/OverteEntityTreeProjectionPlanner.cpp`
+- `tests/OverteEntityTreeProjectionPlannerTests.cpp`
+
+It accepts one immutable `WorldSnapshot`, host-supplied per-entity metadata (Overte entity type and base dimensions), and the last successfully applied descriptors. It produces a deterministic incremental plan tagged with the source tick:
+
+- upsert operations are generated only for new or changed descriptors, in stable `WorldEntityId` order;
+- removals are generated only for previously applied descriptors whose IDs are absent from the desired snapshot;
+- duplicate IDs, invalid records/metadata, missing metadata, and null/duplicate ownership IDs produce diagnostics;
+- any diagnostic invalidates the entire plan and clears all operations, so callers cannot accidentally apply a partial projection;
+- entity-type changes are rejected during planning because the current adapter deliberately does not mutate an existing EntityTree item's type;
+- parented records are rejected for now because the current descriptor does not carry an EntityTree parent relationship. The planner will not silently flatten a hierarchy.
+
+The planner compares the desired descriptor (identity, type, world transform, and base dimensions) against the last successfully applied descriptor. Exact value equality is used because both values are derived from the same authoritative snapshot stream; a changed descriptor emits an upsert. The host must apply the plan on the EntityTree owning thread, call the existing adapter only for emitted upserts/removals, and update its applied-descriptor state only after successful operations. Per-operation host failures and partial application therefore remain observable and require a subsequent planning pass. The planner is not a network protocol or EntityTree transaction executor. Foreign EntityTree items remain protected by the adapter's existing ownership checks.
+
+The Qt-free `OverteEntityTreeWriter` interface separates execution from the Qt-backed adapter. `OverteEntityTreeProjectionExecutor` applies a valid plan serially, rejects wrong-thread and stale-tick plans, preflights duplicate/overlapping/unmanaged operations, and updates its applied-descriptor state after each successful host operation. If an operation fails midway, the state records the successful prefix while leaving the last fully applied tick unchanged; the caller can take a fresh snapshot, re-plan against that partial state, and retry. The real adapter implements the same interface.
+
+The planner and executor are compiled into the Qt-free `uvw::overte_world_adapter` library and covered by standalone Catch2 tests on Ubuntu/Windows CI. The pinned Overte host patch also compiles the planner/executor alongside `OverteEntityTreeAdapter.cpp`. This still does not compile the Qt-backed adapter on standalone CI or prove a live EntityTree projection.
 
 ## Player ↔ AvatarManager session resolver
 

@@ -40,6 +40,9 @@ public:
     [[nodiscard]] virtual bool isOwningThread() const noexcept = 0;
     [[nodiscard]] virtual std::size_t modelJointCount() const noexcept = 0;
 
+    // Pinned Overte Rig::setJointState currently ignores both valid and priority.
+    // Use clearJointState() to release an override; priority is not arbitration.
+    // This bridge therefore assumes exclusive ownership of the joints it updates.
     virtual void setJointState(
         int index,
         bool valid,

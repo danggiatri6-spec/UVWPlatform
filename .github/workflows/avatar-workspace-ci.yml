@@ -8,6 +8,7 @@ on:
       - feature/avatar-animation-runtime-unification
       - feature/mpfb2-glb-morph-import
       - feature/platform-world-runtime-core
+      - feature/world-core-entity-tick-contract
     paths:
       - "source/**"
       - "integrations/overte/**"

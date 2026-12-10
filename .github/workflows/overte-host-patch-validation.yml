@@ -1,0 +1,74 @@
+name: Overte Host Patch Validation
+
+on:
+  push:
+    branches:
+      - feature/world-core-entity-tick-contract
+    paths:
+      - "integrations/overte/patches/**"
+      - ".github/workflows/overte-host-patch-validation.yml"
+  pull_request:
+    branches:
+      - feature/platform-world-runtime-core
+    paths:
+      - "integrations/overte/patches/**"
+      - ".github/workflows/overte-host-patch-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  patch-application:
+    name: Apply UVW overlay to pinned Overte source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out UVW
+        uses: actions/checkout@v4
+        with:
+          path: uvw
+
+      - name: Check out pinned Overte revision
+        uses: actions/checkout@v4
+        with:
+          repository: overte-org/overte
+          ref: 3b8f0feff1ef95a14d8d18030dee7601826138ba
+          path: overte
+
+      - name: Preflight all host patches
+        working-directory: overte
+        run: |
+          git apply --check ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
+          git apply --check ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply --check ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
+
+      - name: Apply host patches
+        working-directory: overte
+        run: |
+          git apply ../uvw/integrations/overte/patches/0001-inmemory-geometry-entrypoint.patch
+          git apply ../uvw/integrations/overte/patches/0002-static-avatar-hfm-adapter-target.patch
+          git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
+          git diff --check
+
+      - name: Verify all expected host integration files changed
+        working-directory: overte
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only | sort > /tmp/changed.txt
+          cat > /tmp/expected.txt <<'EOF'
+          cmake/macros/SetupHifiLibrary.cmake
+          conanfile.py
+          interface/CMakeLists.txt
+          libraries/entities/CMakeLists.txt
+          libraries/model-networking/CMakeLists.txt
+          libraries/model-networking/src/model-networking/ModelCache.cpp
+          libraries/model-networking/src/model-networking/ModelCache.h
+          libraries/render-utils/src/Model.cpp
+          libraries/render-utils/src/Model.h
+          EOF
+          diff -u /tmp/expected.txt /tmp/changed.txt
+          grep -Fq 'list(FILTER LIB_SRCS EXCLUDE REGEX "CrashHandlerSentry\\.cpp$")' cmake/macros/SetupHifiLibrary.cmake

@@ -1,6 +1,11 @@
 #include <uvw/world/WorldEntityId.hpp>
+#include <uvw/world/WorldEntityRecord.hpp>
+#include <uvw/world/WorldEntityStore.hpp>
 #include <uvw/world/WorldPosition.hpp>
+#include <uvw/world/WorldRuntime.hpp>
+#include <uvw/world/WorldSystem.hpp>
 #include <uvw/world/WorldTransform.hpp>
+#include <uvw/world/WorldTick.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -116,3 +121,226 @@ TEST_CASE("WorldTransform validates normalized rotation and non-zero finite scal
     t.scale = {-1.0, 1.0, 1.0};
     REQUIRE(t.isValid());
 }
+
+TEST_CASE("WorldTick is a monotonic comparable value identifier") {
+    const WorldTick first{41};
+    const WorldTick next{42};
+    REQUIRE(first < next);
+    REQUIRE(first != next);
+    REQUIRE(WorldTick{41} == first);
+}
+
+TEST_CASE("WorldEntityRecord validates identity, parent, revision, and transform") {
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x1, 0x2};
+    REQUIRE(record.isValid());
+
+    record.parent = WorldEntityId{0x3, 0x4};
+    REQUIRE(record.isValid());
+
+    record.parent = record.id;
+    REQUIRE_FALSE(record.isValid());
+
+    record.parent = WorldEntityId{};
+    REQUIRE_FALSE(record.isValid());
+
+    record.parent.reset();
+    record.revision = 0;
+    REQUIRE_FALSE(record.isValid());
+
+    record.revision = 1;
+    record.transform.position.offset.x = std::numeric_limits<double>::infinity();
+    REQUIRE_FALSE(record.isValid());
+}
+
+TEST_CASE("WorldEntityStore creates, finds, updates, and erases entities") {
+    WorldEntityStore store;
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x10, 0x01};
+
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::AlreadyExists);
+    REQUIRE(store.size() == 1);
+
+    auto found = store.find(record.id);
+    REQUIRE(found.has_value());
+    REQUIRE(found->revision == 1);
+
+    found->transform.position.offset.x = 12.0;
+    REQUIRE(store.update(*found, 1) == WorldEntityStoreStatus::Success);
+
+    const auto updated = store.find(record.id);
+    REQUIRE(updated.has_value());
+    REQUIRE(updated->revision == 2);
+    REQUIRE(updated->transform.position.offset.x == 12.0);
+
+    REQUIRE(store.update(*found, 1) == WorldEntityStoreStatus::RevisionConflict);
+    REQUIRE(store.erase(record.id, 1) == WorldEntityStoreStatus::RevisionConflict);
+    REQUIRE(store.erase(record.id, 2) == WorldEntityStoreStatus::Success);
+    REQUIRE_FALSE(store.find(record.id).has_value());
+    REQUIRE(store.size() == 0);
+}
+
+TEST_CASE("WorldEntityStore enforces parent existence and prevents cycles") {
+    WorldEntityStore store;
+    const WorldEntityId rootId{0x20, 0x01};
+    const WorldEntityId childId{0x20, 0x02};
+
+    WorldEntityRecord root;
+    root.id = rootId;
+    WorldEntityRecord child;
+    child.id = childId;
+    child.parent = rootId;
+
+    REQUIRE(store.create(child) == WorldEntityStoreStatus::ParentNotFound);
+    REQUIRE(store.create(root) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(child) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.erase(rootId, 1) == WorldEntityStoreStatus::HasChildren);
+
+    auto rootRecord = store.find(rootId);
+    REQUIRE(rootRecord.has_value());
+    rootRecord->parent = childId;
+    REQUIRE(store.update(*rootRecord, 1) == WorldEntityStoreStatus::ParentCycle);
+
+    REQUIRE(store.erase(childId, 1) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.erase(rootId, 1) == WorldEntityStoreStatus::Success);
+}
+
+TEST_CASE("WorldEntityStore snapshot has deterministic entity ID order") {
+    WorldEntityStore store;
+    WorldEntityRecord later;
+    later.id = WorldEntityId{0x30, 0x02};
+    WorldEntityRecord earlier;
+    earlier.id = WorldEntityId{0x30, 0x01};
+
+    REQUIRE(store.create(later) == WorldEntityStoreStatus::Success);
+    REQUIRE(store.create(earlier) == WorldEntityStoreStatus::Success);
+
+    const auto records = store.snapshot();
+    REQUIRE(records.size() == 2);
+    REQUIRE(records[0].id == earlier.id);
+    REQUIRE(records[1].id == later.id);
+}
+
+TEST_CASE("WorldEntityStore rejects invalid records and stale writes") {
+    WorldEntityStore store;
+    WorldEntityRecord invalid;
+    REQUIRE(store.create(invalid) == WorldEntityStoreStatus::InvalidRecord);
+
+    WorldEntityRecord record;
+    record.id = WorldEntityId{0x40, 0x01};
+    REQUIRE(store.create(record) == WorldEntityStoreStatus::Success);
+
+    auto replacement = store.find(record.id);
+    REQUIRE(replacement.has_value());
+    replacement->revision = 7;
+    REQUIRE(store.update(*replacement, 1) == WorldEntityStoreStatus::InvalidRecord);
+    REQUIRE(store.erase(record.id, 0) == WorldEntityStoreStatus::InvalidRecord);
+}
+
+
+TEST_CASE("WorldRuntime advances ticks and captures coherent entity snapshots") {
+    WorldRuntime runtime;
+    WorldEntityRecord first;
+    first.id = WorldEntityId{0x50, 0x02};
+    WorldEntityRecord second;
+    second.id = WorldEntityId{0x50, 0x01};
+
+    REQUIRE(runtime.createEntity(first) == WorldEntityStoreStatus::Success);
+    REQUIRE(runtime.createEntity(second) == WorldEntityStoreStatus::Success);
+
+    const auto initial = runtime.snapshot();
+    REQUIRE(initial.tick == WorldTick{0});
+    REQUIRE(initial.entities.size() == 2);
+    REQUIRE(initial.entities[0].id == second.id);
+    REQUIRE(initial.entities[1].id == first.id);
+
+    const auto advanced = runtime.advanceTick();
+    REQUIRE(advanced.has_value());
+    REQUIRE(*advanced == WorldTick{1});
+
+    auto moving = runtime.findEntity(first.id);
+    REQUIRE(moving.has_value());
+    moving->transform.position.offset.x = 25.0;
+    REQUIRE(runtime.updateEntity(*moving, 1) == WorldEntityStoreStatus::Success);
+
+    const auto afterUpdate = runtime.snapshot();
+    REQUIRE(afterUpdate.tick == WorldTick{1});
+    REQUIRE(afterUpdate.entities[1].revision == 2);
+    REQUIRE(afterUpdate.entities[1].transform.position.offset.x == 25.0);
+}
+
+TEST_CASE("WorldRuntime does not wrap an exhausted WorldTick") {
+    WorldRuntime runtime{WorldTick{std::numeric_limits<std::uint64_t>::max()}};
+    REQUIRE_FALSE(runtime.advanceTick().has_value());
+    REQUIRE(runtime.snapshot().tick.index == std::numeric_limits<std::uint64_t>::max());
+}
+
+
+TEST_CASE("WorldRuntime applies typed entity commands at one observed tick") {
+    WorldRuntime runtime;
+    const WorldEntityId id{0x60, 0x01};
+
+    WorldEntityRecord record;
+    record.id = id;
+    const auto created = runtime.apply(CreateEntityCommand{record});
+    REQUIRE(created.status == WorldEntityStoreStatus::Success);
+    REQUIRE(created.observedTick == WorldTick{0});
+
+    record.transform.position.offset.z = 9.0;
+    const auto updated = runtime.apply(UpdateEntityCommand{record, 1});
+    REQUIRE(updated.status == WorldEntityStoreStatus::Success);
+    REQUIRE(updated.observedTick == WorldTick{0});
+
+    const auto advanced = runtime.advanceTick();
+    REQUIRE(advanced.has_value());
+    REQUIRE(*advanced == WorldTick{1});
+
+    const auto erased = runtime.apply(DeleteEntityCommand{id, 2});
+    REQUIRE(erased.status == WorldEntityStoreStatus::Success);
+    REQUIRE(erased.observedTick == WorldTick{1});
+    REQUIRE_FALSE(runtime.findEntity(id).has_value());
+}
+
+TEST_CASE("WorldSystem transforms immutable snapshots into deferred commands") {
+    class MoveEntitySystem final : public WorldSystem {
+    public:
+        [[nodiscard]] std::vector<WorldCommand> run(
+            const WorldSnapshot& input) const override {
+            if (input.entities.empty()) {
+                return {};
+            }
+
+            WorldEntityRecord moved = input.entities.front();
+            moved.transform.position.offset.x += 4.0;
+            return {UpdateEntityCommand{moved, moved.revision}};
+        }
+    };
+
+    WorldRuntime runtime;
+    WorldEntityRecord entity;
+    entity.id = WorldEntityId{0x70, 0x01};
+    REQUIRE(runtime.createEntity(entity) == WorldEntityStoreStatus::Success);
+
+    const WorldSnapshot input = runtime.snapshot();
+    const MoveEntitySystem system;
+    const auto commands = system.run(input);
+
+    REQUIRE(commands.size() == 1);
+    REQUIRE(std::holds_alternative<UpdateEntityCommand>(commands.front()));
+
+    const auto unchanged = runtime.findEntity(entity.id);
+    REQUIRE(unchanged.has_value());
+    REQUIRE(unchanged->revision == 1);
+    REQUIRE(unchanged->transform.position.offset.x == 0.0);
+
+    const auto applied = runtime.apply(commands.front());
+    REQUIRE(applied.status == WorldEntityStoreStatus::Success);
+    REQUIRE(applied.observedTick == input.tick);
+
+    const auto moved = runtime.findEntity(entity.id);
+    REQUIRE(moved.has_value());
+    REQUIRE(moved->revision == 2);
+    REQUIRE(moved->transform.position.offset.x == 4.0);
+}
+
