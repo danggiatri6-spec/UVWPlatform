@@ -60,6 +60,7 @@ jobs:
           set -euo pipefail
           git diff --name-only | sort > /tmp/changed.txt
           cat > /tmp/expected.txt <<'EOF'
+          cmake/macros/SetupHifiLibrary.cmake
           conanfile.py
           interface/CMakeLists.txt
           libraries/entities/CMakeLists.txt
@@ -70,3 +71,4 @@ jobs:
           libraries/render-utils/src/Model.h
           EOF
           diff -u /tmp/expected.txt /tmp/changed.txt
+          grep -Fq 'list(FILTER LIB_SRCS EXCLUDE REGEX "CrashHandlerSentry\\.cpp$")' cmake/macros/SetupHifiLibrary.cmake
