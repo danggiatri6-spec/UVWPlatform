@@ -38,7 +38,9 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +        PUBLIC
 +            "${UVW_SOURCE_ROOT}/integrations/overte/include"
 +            "${CMAKE_SOURCE_DIR}/libraries/model-networking/src/model-networking"
-+            "${CMAKE_SOURCE_DIR}/libraries/render-utils/src")
++            "${CMAKE_SOURCE_DIR}/libraries/render-utils/src"
+            "${CMAKE_SOURCE_DIR}/libraries/hfm/src"
+            "${CMAKE_SOURCE_DIR}/libraries/shared/src")
 +    target_link_libraries(uvw_overte_avatar_adapter
 +        PUBLIC uvw::avatar_asset uvw::avatar_runtime model-baker model-networking render-utils)
 +
