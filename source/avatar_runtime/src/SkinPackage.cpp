@@ -302,6 +302,7 @@ RuntimeSkinOverride buildOverride(
         0,
         spec.sha256,
         spec.baseColorMediaType.empty() ? "image/png" : spec.baseColorMediaType,
+        {},
     };
     if (!spec.normalUri.empty()) {
         ov.normalTexture = uvw::asset::ResourceRef{
@@ -310,6 +311,7 @@ RuntimeSkinOverride buildOverride(
             0,
             spec.normalSha256,
             "image/png",
+            {},
         };
     }
     if (!spec.metallicRoughnessUri.empty()) {
@@ -720,13 +722,13 @@ bool applySkinPackage(
     const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
     if (skin.headSkin &&
         !target.appearanceState().setSkinOverride(
-            buildOverride(*headMat, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
+            buildOverride(headMat.value_or(0u), SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
         if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
         return false;
     }
     if (skin.bodySkin &&
         !target.appearanceState().setSkinOverride(
-            buildOverride(*bodyMat, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
+            buildOverride(bodyMat.value_or(0u), SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
         if (errorOut) *errorOut = "Failed to apply BodySkin override.";
         return false;
     }
