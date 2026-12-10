@@ -1,7 +1,7 @@
 diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-networking/CMakeLists.txt
 --- a/libraries/model-networking/CMakeLists.txt
 +++ b/libraries/model-networking/CMakeLists.txt
-@@ -8,2 +8,54 @@ include_hifi_library_headers(image)
+@@ -8,2 +8,55 @@ include_hifi_library_headers(image)
  include_hifi_library_headers(ktx)
  include_hifi_library_headers(material-networking)
 +
@@ -45,7 +45,8 @@ diff --git a/libraries/model-networking/CMakeLists.txt b/libraries/model-network
 +            "${CMAKE_SOURCE_DIR}/libraries/graphics/src"
 +            "${CMAKE_SOURCE_DIR}/libraries/image/src"
 +            "${CMAKE_SOURCE_DIR}/libraries/render/src"
-+            "${CMAKE_SOURCE_DIR}/libraries/graphics-scripting/src")
++            "${CMAKE_SOURCE_DIR}/libraries/graphics-scripting/src"
++            "${CMAKE_SOURCE_DIR}/libraries/animation/src")
 +    target_link_libraries(uvw_overte_avatar_adapter
 +        PUBLIC uvw::avatar_asset uvw::avatar_runtime model-baker model-networking render-utils)
 +
