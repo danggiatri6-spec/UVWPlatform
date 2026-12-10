@@ -47,6 +47,7 @@ jobs:
           set -euo pipefail
           test -n "${CONAN_PROFILE:-}"
           test -n "${CONAN_HOME:-}"
+          echo "CONAN_CACHE_ROOT=$CONAN_HOME" >> "$GITHUB_ENV"
           conan --version
           cmake --version
 
@@ -66,8 +67,23 @@ jobs:
           git apply ../uvw/integrations/overte/patches/0003-disable-unused-sentry-conan-dependency.patch
           git diff --check
 
+      # Reuse Conan package binaries and recipe/source metadata across CI runs.
+      # The key is tied to the pinned host, toolchain profile, dependency inputs,
+      # and the exact UVW host patches.
+      - name: Restore pinned Overte Conan cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.CONAN_CACHE_ROOT }}/p
+            ${{ env.CONAN_CACHE_ROOT }}/d
+            ${{ env.CONAN_CACHE_ROOT }}/s
+          key: overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+          restore-keys: |
+            overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-
+
       - name: Configure Conan remotes and install Overte dependencies
         working-directory: overte
+        timeout-minutes: 60
         shell: bash
         run: |
           set -euo pipefail
@@ -81,11 +97,24 @@ jobs:
             -pr="$CONAN_PROFILE" \
             -of build
 
+      # Save immediately after dependency installation so later CMake/compiler
+      # failures do not discard a successfully populated dependency cache.
+      - name: Save pinned Overte Conan cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.CONAN_CACHE_ROOT }}/p
+            ${{ env.CONAN_CACHE_ROOT }}/d
+            ${{ env.CONAN_CACHE_ROOT }}/s
+          key: overte-conan-${{ runner.os }}-ubuntu22-${{ env.CONAN_PROFILE }}-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
+
       # Work around the pinned Overte system-OpenSSL recipe's intermittent
       # CMakeDeps metadata issue (tracked upstream in overte-conan-recipes#1).
       # The second install reuses the Conan cache; it should not rebuild dependencies.
       - name: Refresh Conan-generated system OpenSSL metadata
         working-directory: overte
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
@@ -99,6 +128,7 @@ jobs:
 
       - name: Configure Overte with the UVW Avatar adapter
         working-directory: overte
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
@@ -115,6 +145,7 @@ jobs:
 
       - name: Build the real Overte Avatar host target
         working-directory: overte
+        timeout-minutes: 30
         shell: bash
         run: |
           set -euo pipefail
