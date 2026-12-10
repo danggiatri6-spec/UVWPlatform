@@ -71,6 +71,7 @@ jobs:
       # and the exact UVW host patches.
       - name: Restore pinned Overte Conan cache
         uses: actions/cache/restore@v4
+        continue-on-error: true
         with:
           path: ${{ github.workspace }}/.conan-cache
           key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
@@ -82,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$CONAN_HOME"
-          for part in p d s; do
+          for part in p d; do
             if [ -d "$GITHUB_WORKSPACE/.conan-cache/$part" ]; then
               mkdir -p "$CONAN_HOME/$part"
               cp -a "$GITHUB_WORKSPACE/.conan-cache/$part/." "$CONAN_HOME/$part/"
@@ -112,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/.conan-cache"
-          for part in p d s; do
+          for part in p d; do
             if [ -d "$CONAN_HOME/$part" ]; then
               mkdir -p "$GITHUB_WORKSPACE/.conan-cache/$part"
               cp -a "$CONAN_HOME/$part/." "$GITHUB_WORKSPACE/.conan-cache/$part/"
@@ -122,6 +123,7 @@ jobs:
       - name: Save pinned Overte Conan cache
         if: success()
         uses: actions/cache/save@v4
+        continue-on-error: true
         with:
           path: ${{ github.workspace }}/.conan-cache
           key: overte-conan-${{ runner.os }}-ubuntu22-3b8f0feff1ef95a14d8d18030dee7601826138ba-${{ hashFiles('overte/**/conanfile.py', 'overte/**/conanfile.txt', 'overte/**/conan.lock', 'uvw/integrations/overte/patches/*.patch') }}
