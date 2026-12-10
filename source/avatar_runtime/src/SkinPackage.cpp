@@ -675,10 +675,14 @@ bool applySkinPackage(
         return false;
     }
 
-    const auto headMat = skin.headSkin
-        ? findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin) : std::nullopt;
-    const auto bodyMat = skin.bodySkin
-        ? findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin) : std::nullopt;
+    std::optional<std::uint32_t> headMat;
+    std::optional<std::uint32_t> bodyMat;
+    if (skin.headSkin.has_value()) {
+        headMat = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::HeadSkin);
+    }
+    if (skin.bodySkin.has_value()) {
+        bodyMat = findUniqueMaterialByRole(asset, uvw::asset::MaterialSemanticRole::BodySkin);
+    }
     if (!skin.targetSourceTopology.empty()) {
         if ((headMat && !materialHasSourceTopology(asset, *headMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion)) ||
             (bodyMat && !materialHasSourceTopology(asset, *bodyMat, skin.targetSourceTopology, skin.targetSourceTopologyVersion))) {
@@ -721,17 +725,21 @@ bool applySkinPackage(
     }
 
     const std::string idPrefix = skin.skinId.empty() ? "skin_pkg" : skin.skinId;
-    if (skin.headSkin &&
-        !target.appearanceState().setSkinOverride(
-            buildOverride(headMat.value_or(0u), SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
-        if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
-        return false;
+    if (skin.headSkin.has_value()) {
+        const std::uint32_t materialIndex = headMat.has_value() ? *headMat : 0u;
+        if (!target.appearanceState().setSkinOverride(
+                buildOverride(materialIndex, SkinZone::Head, idPrefix + "_head", *skin.headSkin), asset)) {
+            if (errorOut) *errorOut = "Failed to apply HeadSkin override.";
+            return false;
+        }
     }
-    if (skin.bodySkin &&
-        !target.appearanceState().setSkinOverride(
-            buildOverride(bodyMat.value_or(0u), SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
-        if (errorOut) *errorOut = "Failed to apply BodySkin override.";
-        return false;
+    if (skin.bodySkin.has_value()) {
+        const std::uint32_t materialIndex = bodyMat.has_value() ? *bodyMat : 0u;
+        if (!target.appearanceState().setSkinOverride(
+                buildOverride(materialIndex, SkinZone::Body, idPrefix + "_body", *skin.bodySkin), asset)) {
+            if (errorOut) *errorOut = "Failed to apply BodySkin override.";
+            return false;
+        }
     }
     return true;
 }
