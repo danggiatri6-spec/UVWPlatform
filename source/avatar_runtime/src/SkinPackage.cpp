@@ -321,6 +321,7 @@ RuntimeSkinOverride buildOverride(
             0,
             spec.metallicRoughnessSha256,
             "image/png",
+            {},
         };
     }
     return ov;
