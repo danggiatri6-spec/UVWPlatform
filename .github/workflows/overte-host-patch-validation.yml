@@ -71,4 +71,4 @@ jobs:
           libraries/render-utils/src/Model.h
           EOF
           diff -u /tmp/expected.txt /tmp/changed.txt
-          grep -Fq 'list(FILTER LIB_SRCS EXCLUDE REGEX "CrashHandlerSentry\\\\.cpp$")' cmake/macros/SetupHifiLibrary.cmake
+          grep -Fq 'list(FILTER LIB_SRCS EXCLUDE REGEX "CrashHandlerSentry\\.cpp$")' cmake/macros/SetupHifiLibrary.cmake
